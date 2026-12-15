@@ -1,0 +1,668 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == '066509602f@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidConfession(val) {
+      return val in ['Adventiste', 'Catholique', 'Évangélique', 'Protestant', 'Orthodoxe', 'Autre', 'Je préfère ne pas préciser'];
+    }
+
+    function isValidPreferredConfession(val) {
+      return val in ['Toutes', 'Adventiste', 'Catholique', 'Évangélique', 'Protestant', 'Orthodoxe', 'Autre'];
+    }
+
+    function isValidBottleCategory(val) {
+      return val in ['Prière', 'Témoignage', 'Amitié', 'Romance chrétienne', 'Juste parler', 'Réflexion biblique', 'Encouragement'];
+    }
+
+    function isValidCommunityCategory(val) {
+      return val in ['Témoignage', 'Reconnaissance', 'Réflexion biblique', 'Question de foi', 'Encouragement', 'Expérience', 'Pensée', 'Discussion', 'Difficulté', 'Conseil'];
+    }
+
+    function isValidPrayerCategory(val) {
+      return val in ['Santé', 'Famille', 'Études', 'Travail', 'Vie spirituelle', 'Relations', 'Difficultés personnelles', 'Reconnaissance', 'Autres'];
+    }
+
+    function isValidUserStatus(val) {
+      return val in ['available', 'waiting_bottle', 'active_encounter', 'pending_revelation', 'ended_encounter', 'suspended', 'banned'];
+    }
+
+    function isValidBottleStatus(val) {
+      return val in ['waiting', 'assigned', 'accepted', 'declined', 'expired'];
+    }
+
+    function isValidEncounterStatus(val) {
+      return val in ['active', 'revealed', 'closed', 'expired'];
+    }
+
+    function isValidDecision(val) {
+      return val in ['pending', 'accept', 'decline'];
+    }
+
+    function isValidNotificationType(val) {
+      return val in ['bottle_received', 'bottle_accepted', 'new_message', 'day_4', 'ending_soon', 'community_reply', 'prayer_received', 'prayer_comment', 'revelation'];
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'firstName', 'email', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'firstName', 'email', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidString(data.firstName, 1, 60)
+        && isValidString(data.email, 3, 180)
+        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 10))
+        && data.age is int && data.age >= 18 && data.age <= 120
+        && isValidString(data.country, 2, 80)
+        && isValidConfession(data.confession)
+        && isValidPreferredConfession(data.preferredConfession)
+        && data.shareConfessionDefault is bool
+        && data.shareAgeDefault is bool
+        && data.notificationsEnabled is bool
+        && isValidUserStatus(data.status)
+        && data.activeEncounterId is string && data.activeEncounterId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBottle(data) {
+      return data.keys().hasAll(['senderId', 'recipientId', 'content', 'category', 'confession', 'shareConfession', 'preferredConfession', 'status', 'encounterId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['senderId', 'recipientId', 'content', 'category', 'confession', 'shareConfession', 'preferredConfession', 'status', 'encounterId', 'createdAt', 'updatedAt'])
+        && isValidId(data.senderId)
+        && data.recipientId is string && data.recipientId.size() <= 128
+        && isValidString(data.content, 10, 600)
+        && isValidBottleCategory(data.category)
+        && isValidConfession(data.confession)
+        && data.shareConfession is bool
+        && isValidPreferredConfession(data.preferredConfession)
+        && isValidBottleStatus(data.status)
+        && data.encounterId is string && data.encounterId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBottleQueue(data) {
+      return data.keys().hasAll(['bottleId', 'senderId', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bottleId', 'senderId', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.bottleId)
+        && isValidId(data.senderId)
+        && isValidString(data.content, 10, 600)
+        && isValidBottleCategory(data.category)
+        && data.sharedConfession is string && data.sharedConfession.size() <= 40
+        && data.preferredConfession is string && data.preferredConfession.size() <= 40
+        && data.status in ['waiting', 'taken', 'closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEncounter(data) {
+      return data.keys().hasAll(['bottleId', 'participantA', 'participantB', 'participants', 'category', 'openingMessage', 'sharedConfessionA', 'status', 'decisionA', 'decisionB', 'closedBy', 'startedAt', 'revealOpensAt', 'endsAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bottleId', 'participantA', 'participantB', 'participants', 'category', 'openingMessage', 'sharedConfessionA', 'status', 'decisionA', 'decisionB', 'closedBy', 'startedAt', 'revealOpensAt', 'endsAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.bottleId)
+        && isValidId(data.participantA)
+        && isValidId(data.participantB)
+        && data.participantA != data.participantB
+        && data.participants is list
+        && data.participants.size() == 2
+        && data.participants[0] is string
+        && data.participants[1] is string
+        && data.participantA in data.participants
+        && data.participantB in data.participants
+        && isValidString(data.category, 1, 40)
+        && isValidString(data.openingMessage, 1, 600)
+        && data.sharedConfessionA is string && data.sharedConfessionA.size() <= 40
+        && isValidEncounterStatus(data.status)
+        && isValidDecision(data.decisionA)
+        && isValidDecision(data.decisionB)
+        && data.closedBy is string && data.closedBy.size() <= 128
+        && data.startedAt is timestamp
+        && data.revealOpensAt is timestamp
+        && data.endsAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEncounterDecision(data, encounterId, userId) {
+      return data.keys().hasAll(['encounterId', 'userId', 'decision', 'updatedAt'])
+        && data.keys().hasOnly(['encounterId', 'userId', 'decision', 'updatedAt'])
+        && data.encounterId == encounterId
+        && data.userId == userId
+        && data.decision in ['accept', 'decline']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, encounterId) {
+      return data.keys().hasAll(['encounterId', 'senderId', 'text', 'wasFiltered', 'createdAt'])
+        && data.keys().hasOnly(['encounterId', 'senderId', 'text', 'wasFiltered', 'createdAt'])
+        && data.encounterId == encounterId
+        && isValidId(data.senderId)
+        && isValidString(data.text, 1, 1200)
+        && data.wasFiltered is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRevealedEncounter(data, encounterId) {
+      return data.keys().hasAll(['encounterId', 'participantA', 'participantB', 'participants', 'firstNameA', 'firstNameB', 'sharedInfoA', 'sharedInfoB', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['encounterId', 'participantA', 'participantB', 'participants', 'firstNameA', 'firstNameB', 'sharedInfoA', 'sharedInfoB', 'createdAt', 'updatedAt'])
+        && data.encounterId == encounterId
+        && isValidId(data.participantA)
+        && isValidId(data.participantB)
+        && data.participants is list
+        && data.participants.size() == 2
+        && data.participants[0] is string
+        && data.participants[1] is string
+        && data.firstNameA is string && data.firstNameA.size() <= 60
+        && data.firstNameB is string && data.firstNameB.size() <= 60
+        && data.sharedInfoA is string && data.sharedInfoA.size() <= 500
+        && data.sharedInfoB is string && data.sharedInfoB.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityPost(data) {
+      return data.keys().hasAll(['authorId', 'category', 'content', 'reactionCount', 'commentCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorId', 'category', 'content', 'reactionCount', 'commentCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.authorId)
+        && isValidCommunityCategory(data.category)
+        && isValidString(data.content, 5, 1200)
+        && data.reactionCount is int && data.reactionCount >= 0
+        && data.commentCount is int && data.commentCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityComment(data) {
+      return data.keys().hasAll(['postId', 'authorId', 'content', 'createdAt'])
+        && data.keys().hasOnly(['postId', 'authorId', 'content', 'createdAt'])
+        && isValidId(data.postId)
+        && isValidId(data.authorId)
+        && isValidString(data.content, 1, 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrayerRequest(data) {
+      return data.keys().hasAll(['authorId', 'title', 'content', 'category', 'isAnonymous', 'displayName', 'status', 'prayerCount', 'commentCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorId', 'title', 'content', 'category', 'isAnonymous', 'displayName', 'status', 'prayerCount', 'commentCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.authorId)
+        && data.title is string && data.title.size() <= 120
+        && isValidString(data.content, 5, 1000)
+        && isValidPrayerCategory(data.category)
+        && data.isAnonymous is bool
+        && data.displayName is string && data.displayName.size() <= 60
+        && data.status in ['demande', 'en_cours', 'exaucee']
+        && data.prayerCount is int && data.prayerCount >= 0
+        && data.commentCount is int && data.commentCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrayerComment(data) {
+      return data.keys().hasAll(['requestId', 'authorId', 'content', 'createdAt'])
+        && data.keys().hasOnly(['requestId', 'authorId', 'content', 'createdAt'])
+        && isValidId(data.requestId)
+        && isValidId(data.authorId)
+        && isValidString(data.content, 1, 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrayerReaction(data) {
+      return data.keys().hasAll(['requestId', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['requestId', 'userId', 'createdAt'])
+        && isValidId(data.requestId)
+        && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'type', 'title', 'body', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'title', 'body', 'read', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidNotificationType(data.type)
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.body, 1, 300)
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt'])
+        && data.keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt'])
+        && isValidId(data.reporterId)
+        && data.targetType in ['user', 'message', 'community_post', 'prayer_request', 'encounter']
+        && isValidString(data.targetId, 1, 128)
+        && isValidString(data.reason, 2, 120)
+        && data.details is string && data.details.size() <= 500
+        && data.status in ['open', 'reviewed', 'resolved']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBlockedUser(data) {
+      return data.keys().hasAll(['blockerId', 'blockedId', 'createdAt'])
+        && data.keys().hasOnly(['blockerId', 'blockedId', 'createdAt'])
+        && isValidId(data.blockerId)
+        && isValidId(data.blockedId)
+        && data.blockerId != data.blockedId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExclusion(data) {
+      return data.keys().hasAll(['userA', 'userB', 'participants', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['userA', 'userB', 'participants', 'reason', 'createdAt'])
+        && isValidId(data.userA)
+        && isValidId(data.userB)
+        && data.userA != data.userB
+        && data.participants is list
+        && data.participants.size() == 2
+        && data.participants[0] is string
+        && data.participants[1] is string
+        && isValidString(data.reason, 2, 60)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().status == 'available'
+        && incoming().activeEncounterId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && !(existing().status in ['suspended', 'banned'])
+            && incoming().status in ['available', 'waiting_bottle', 'active_encounter', 'pending_revelation', 'ended_encounter']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'firstName', 'birthDate', 'age', 'country', 'confession',
+              'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession',
+              'notificationsEnabled', 'status', 'activeEncounterId', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /bottles/{bottleId} {
+      allow get: if isValidId(bottleId) && isSignedIn() && (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid || isAdmin());
+      allow create: if isValidId(bottleId)
+        && isSignedIn()
+        && isValidBottle(incoming())
+        && incoming().senderId == request.auth.uid
+        && incoming().recipientId == ''
+        && incoming().status == 'waiting'
+        && incoming().encounterId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bottleId)
+        && isSignedIn()
+        && isValidBottle(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().senderId == request.auth.uid
+            && incoming().senderId == existing().senderId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && existing().status == 'waiting'
+            && incoming().status == 'expired'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'waiting'
+            && existing().senderId != request.auth.uid
+            && incoming().senderId == existing().senderId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().recipientId == request.auth.uid
+            && incoming().status in ['accepted', 'declined']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['recipientId', 'status', 'encounterId', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(bottleId) && isAdmin();
+    }
+
+    match /bottle_queue/{queueId} {
+      allow get: if isValidId(queueId) && isSignedIn() && (existing().status == 'waiting' || existing().senderId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().status == 'waiting' || existing().senderId == request.auth.uid || isAdmin());
+      allow create: if isValidId(queueId)
+        && isSignedIn()
+        && isValidBottleQueue(incoming())
+        && incoming().senderId == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(queueId)
+        && isSignedIn()
+        && isValidBottleQueue(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'waiting'
+            && (existing().senderId != request.auth.uid || incoming().status == 'closed')
+            && incoming().status in ['taken', 'closed']
+            && incoming().bottleId == existing().bottleId
+            && incoming().senderId == existing().senderId
+            && incoming().content == existing().content
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(queueId) && isAdmin();
+    }
+
+    match /encounters/{encounterId} {
+      allow get: if isValidId(encounterId) && isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
+      allow create: if isValidId(encounterId)
+        && isSignedIn()
+        && isValidEncounter(incoming())
+        && incoming().participantB == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().decisionA == 'pending'
+        && incoming().decisionB == 'pending'
+        && incoming().closedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().startedAt == request.time
+        && exists(/databases/$(database)/documents/bottles/$(incoming().bottleId))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeEncounterId == '';
+      allow update: if isValidId(encounterId)
+        && isSignedIn()
+        && isValidEncounter(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'active'
+            && request.auth.uid in existing().participants
+            && incoming().bottleId == existing().bottleId
+            && incoming().participantA == existing().participantA
+            && incoming().participantB == existing().participantB
+            && incoming().participants == existing().participants
+            && incoming().startedAt == existing().startedAt
+            && incoming().revealOpensAt == existing().revealOpensAt
+            && incoming().endsAt == existing().endsAt
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              // Action: reveal only when BOTH confidential decision docs say 'accept'
+              (incoming().status == 'revealed'
+                && incoming().decisionA == 'accept'
+                && incoming().decisionB == 'accept'
+                && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantA)).data.decision == 'accept'
+                && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantB)).data.decision == 'accept'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['decisionA', 'decisionB', 'status', 'updatedAt'])) ||
+              // Action: early leave or decline closure
+              (incoming().status in ['closed', 'expired']
+                && incoming().closedBy == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'closedBy', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isValidId(encounterId) && isAdmin();
+
+      // Confidential per-user revelation decisions (never readable by the other participant before mutual closure)
+      match /decisions/{userId} {
+        allow get: if isValidId(encounterId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if isAdmin();
+        allow create, update: if isValidId(encounterId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidEncounterDecision(incoming(), encounterId, userId)
+          && incoming().updatedAt == request.time
+          && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants
+          && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status == 'active';
+        allow delete: if isValidId(encounterId) && isValidId(userId) && isAdmin();
+      }
+
+      match /messages/{messageId} {
+        allow get: if isValidId(encounterId) && isValidId(messageId) && isSignedIn()
+          && (request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants || isAdmin());
+        allow list: if isSignedIn()
+          && (request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants || isAdmin());
+        allow create: if isValidId(encounterId) && isValidId(messageId) && isSignedIn()
+          && isValidMessage(incoming(), encounterId)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants
+          && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status in ['active', 'revealed'];
+        allow update, delete: if isValidId(encounterId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    match /revealed_encounters/{encounterId} {
+      allow get: if isValidId(encounterId) && isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
+      allow create: if isValidId(encounterId) && isSignedIn()
+        && isValidRevealedEncounter(incoming(), encounterId)
+        && request.auth.uid in incoming().participants
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/encounters/$(encounterId)).data.decisionA == 'accept'
+        && get(/databases/$(database)/documents/encounters/$(encounterId)).data.decisionB == 'accept'
+        && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status == 'revealed';
+      allow update: if isValidId(encounterId) && isSignedIn()
+        && isValidRevealedEncounter(incoming(), encounterId)
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == existing().participantA
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['firstNameA', 'sharedInfoA', 'updatedAt'])
+          ) ||
+          (
+            request.auth.uid == existing().participantB
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['firstNameB', 'sharedInfoB', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(encounterId) && isAdmin();
+    }
+
+    match /community_posts/{postId} {
+      allow get: if isValidId(postId) && isSignedIn();
+      allow list: if isSignedIn() && existing().reactionCount >= 0;
+      allow create: if isValidId(postId) && isSignedIn()
+        && isValidCommunityPost(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().reactionCount == 0
+        && incoming().commentCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(postId) && isSignedIn()
+        && isValidCommunityPost(incoming())
+        && (
+          isAdmin() ||
+          (
+            incoming().authorId == existing().authorId
+            && incoming().category == existing().category
+            && incoming().content == existing().content
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              (incoming().reactionCount == existing().reactionCount + 1 && incoming().diff(existing()).affectedKeys().hasOnly(['reactionCount', 'updatedAt'])) ||
+              (incoming().commentCount == existing().commentCount + 1 && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isValidId(postId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /community_comments/{commentId} {
+      allow get: if isValidId(commentId) && isSignedIn();
+      allow list: if isSignedIn() && existing().postId is string;
+      allow create: if isValidId(commentId) && isSignedIn()
+        && isValidCommunityComment(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/community_posts/$(incoming().postId));
+      allow delete: if isValidId(commentId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /prayer_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn();
+      allow list: if isSignedIn() && existing().prayerCount >= 0;
+      allow create: if isValidId(requestId) && isSignedIn()
+        && isValidPrayerRequest(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().prayerCount == 0
+        && incoming().commentCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) && isSignedIn()
+        && isValidPrayerRequest(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().authorId == request.auth.uid
+            && incoming().authorId == existing().authorId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            incoming().authorId == existing().authorId
+            && incoming().content == existing().content
+            && incoming().status == existing().status
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              (incoming().prayerCount == existing().prayerCount + 1
+                && incoming().diff(existing()).affectedKeys().hasOnly(['prayerCount', 'updatedAt'])
+                && existsAfter(/databases/$(database)/documents/prayer_reactions/$(requestId + '_' + request.auth.uid))) ||
+              (incoming().commentCount == existing().commentCount + 1
+                && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isValidId(requestId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /prayer_comments/{commentId} {
+      allow get: if isValidId(commentId) && isSignedIn();
+      allow list: if isSignedIn() && existing().requestId is string;
+      allow create: if isValidId(commentId) && isSignedIn()
+        && isValidPrayerComment(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/prayer_requests/$(incoming().requestId));
+      allow delete: if isValidId(commentId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /prayer_reactions/{reactionId} {
+      allow get: if isValidId(reactionId) && isSignedIn();
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isValidId(reactionId) && isSignedIn()
+        && isValidPrayerReaction(incoming())
+        && incoming().userId == request.auth.uid
+        && reactionId == incoming().requestId + '_' + request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/prayer_requests/$(incoming().requestId));
+      allow delete: if isValidId(reactionId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId) && isSignedIn()
+        && isValidNotification(incoming())
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isSignedIn()
+        && isValidNotification(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(reportId) && isSignedIn()
+        && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reportId) && isAdmin() && isValidReport(incoming());
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /blocked_users/{blockId} {
+      allow get: if isValidId(blockId) && isSignedIn() && (existing().blockerId == request.auth.uid || existing().blockedId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().blockerId == request.auth.uid || existing().blockedId == request.auth.uid || isAdmin());
+      allow create: if isValidId(blockId) && isSignedIn()
+        && isValidBlockedUser(incoming())
+        && incoming().blockerId == request.auth.uid
+        && blockId == incoming().blockerId + '_' + incoming().blockedId
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(blockId) && isSignedIn() && (existing().blockerId == request.auth.uid || isAdmin());
+    }
+
+    match /encounter_exclusions/{exclusionId} {
+      allow get: if isValidId(exclusionId) && isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
+      allow create: if isValidId(exclusionId) && isSignedIn()
+        && isValidExclusion(incoming())
+        && request.auth.uid in incoming().participants
+        && incoming().createdAt == request.time;
+      allow update, delete: if isValidId(exclusionId) && isAdmin();
+    }
+  }
+}

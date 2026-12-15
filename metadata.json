@@ -1,0 +1,6 @@
+{
+  "name": "DESTINA",
+  "description": "Laisse Dieu écrire la rencontre. Application chrétienne sociale, rencontres anonymes par bouteilles pendant 96 heures, mur communautaire et mur de prière.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

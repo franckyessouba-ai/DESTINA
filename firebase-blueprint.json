@@ -1,0 +1,332 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Profil privé d'un membre DESTINA (strictement isolé, jamais visible avant révélation mutuelle).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "birthDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "age": { "type": "integer" },
+        "country": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "confession": {
+          "type": "string",
+          "enum": ["Adventiste", "Catholique", "Évangélique", "Protestant", "Orthodoxe", "Autre", "Je préfère ne pas préciser"]
+        },
+        "shareConfessionDefault": { "type": "boolean" },
+        "shareAgeDefault": { "type": "boolean" },
+        "preferredConfession": {
+          "type": "string",
+          "enum": ["Toutes", "Adventiste", "Catholique", "Évangélique", "Protestant", "Orthodoxe", "Autre"]
+        },
+        "notificationsEnabled": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": ["available", "waiting_bottle", "active_encounter", "pending_revelation", "ended_encounter", "suspended", "banned"]
+        },
+        "activeEncounterId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "firstName", "email", "age", "country", "confession", "status", "createdAt", "updatedAt"]
+    },
+    "Bottle": {
+      "title": "Bottle",
+      "description": "Bouteille envoyée à la mer par un membre (anonymat strict).",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "content": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "category": {
+          "type": "string",
+          "enum": ["Prière", "Témoignage", "Amitié", "Romance chrétienne", "Juste parler", "Réflexion biblique", "Encouragement"]
+        },
+        "confession": {
+          "type": "string",
+          "enum": ["Adventiste", "Catholique", "Évangélique", "Protestant", "Orthodoxe", "Autre", "Je préfère ne pas préciser"]
+        },
+        "shareConfession": { "type": "boolean" },
+        "preferredConfession": {
+          "type": "string",
+          "enum": ["Toutes", "Adventiste", "Catholique", "Évangélique", "Protestant", "Orthodoxe", "Autre"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "assigned", "accepted", "declined", "expired"]
+        },
+        "encounterId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "content", "category", "confession", "shareConfession", "status", "createdAt", "updatedAt"]
+    },
+    "BottleQueueItem": {
+      "title": "BottleQueueItem",
+      "description": "Entrée anonymisée en attente d'attribution aléatoire.",
+      "type": "object",
+      "properties": {
+        "bottleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "content": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "category": {
+          "type": "string",
+          "enum": ["Prière", "Témoignage", "Amitié", "Romance chrétienne", "Juste parler", "Réflexion biblique", "Encouragement"]
+        },
+        "sharedConfession": { "type": "string", "maxLength": 40 },
+        "preferredConfession": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["waiting", "taken", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bottleId", "senderId", "content", "category", "sharedConfession", "status", "createdAt", "updatedAt"]
+    },
+    "Encounter": {
+      "title": "Encounter",
+      "description": "Rencontre anonyme unique limitée à 96 heures avec révélation exclusivement mutuelle.",
+      "type": "object",
+      "properties": {
+        "bottleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantA": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantB": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participants": { "type": "array" },
+        "category": { "type": "string", "maxLength": 40 },
+        "openingMessage": { "type": "string", "maxLength": 600 },
+        "sharedConfessionA": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "revealed", "closed", "expired"] },
+        "decisionA": { "type": "string", "enum": ["pending", "accept", "decline"] },
+        "decisionB": { "type": "string", "enum": ["pending", "accept", "decline"] },
+        "closedBy": { "type": "string", "maxLength": 128 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "revealOpensAt": { "type": "string", "format": "date-time" },
+        "endsAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bottleId", "participantA", "participantB", "participants", "category", "status", "decisionA", "decisionB", "startedAt", "revealOpensAt", "endsAt", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Message échangé dans une rencontre anonyme (toujours affiché sous « Anonymat »).",
+      "type": "object",
+      "properties": {
+        "encounterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "wasFiltered": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["encounterId", "senderId", "text", "wasFiltered", "createdAt"]
+    },
+    "RevealedEncounter": {
+      "title": "RevealedEncounter",
+      "description": "Espace d'échange volontaire après révélation strictement mutuelle.",
+      "type": "object",
+      "properties": {
+        "encounterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantA": { "type": "string", "maxLength": 128 },
+        "participantB": { "type": "string", "maxLength": 128 },
+        "participants": { "type": "array" },
+        "firstNameA": { "type": "string", "maxLength": 60 },
+        "firstNameB": { "type": "string", "maxLength": 60 },
+        "sharedInfoA": { "type": "string", "maxLength": 500 },
+        "sharedInfoB": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["encounterId", "participantA", "participantB", "participants", "createdAt", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Publication anonyme sur le mur communautaire.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": {
+          "type": "string",
+          "enum": ["Témoignage", "Reconnaissance", "Réflexion biblique", "Question de foi", "Encouragement", "Expérience", "Pensée", "Discussion", "Difficulté", "Conseil"]
+        },
+        "content": { "type": "string", "minLength": 5, "maxLength": 1200 },
+        "reactionCount": { "type": "integer" },
+        "commentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "category", "content", "reactionCount", "commentCount", "createdAt", "updatedAt"]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Commentaire anonyme sur le mur communautaire.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "content", "createdAt"]
+    },
+    "PrayerRequest": {
+      "title": "PrayerRequest",
+      "description": "Demande d'intercession sur le mur de prière (distinct du mur communautaire).",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "content": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "category": {
+          "type": "string",
+          "enum": ["Santé", "Famille", "Études", "Travail", "Vie spirituelle", "Relations", "Difficultés personnelles", "Reconnaissance", "Autres"]
+        },
+        "isAnonymous": { "type": "boolean" },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["demande", "en_cours", "exaucee"] },
+        "prayerCount": { "type": "integer" },
+        "commentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "content", "category", "isAnonymous", "status", "prayerCount", "commentCount", "createdAt", "updatedAt"]
+    },
+    "PrayerComment": {
+      "title": "PrayerComment",
+      "description": "Commentaire anonyme d'encouragement sous une demande de prière.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "authorId", "content", "createdAt"]
+    },
+    "PrayerReaction": {
+      "title": "PrayerReaction",
+      "description": "Réaction unique 'Je prie pour toi' par utilisateur et demande.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "userId", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Notification privée destinée à un membre.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 300 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "body", "read", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Signalement de sécurité transmis à la modération.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["user", "message", "community_post", "prayer_request", "encounter"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "status", "createdAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Blocage utilisateur empêchant toute rencontre future.",
+      "type": "object",
+      "properties": {
+        "blockerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerId", "blockedId", "createdAt"]
+    },
+    "EncounterExclusion": {
+      "title": "EncounterExclusion",
+      "description": "Exclusion permanente bilatérale après fin de rencontre sans révélation mutuelle.",
+      "type": "object",
+      "properties": {
+        "userA": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userB": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participants": { "type": "array" },
+        "reason": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userA", "userB", "participants", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Profils privés (PII strictement réservée au propriétaire et à l'administrateur)."
+    },
+    "/bottles/{bottleId}": {
+      "schema": { "$ref": "#/entities/Bottle" },
+      "description": "Bouteilles créées par les utilisateurs."
+    },
+    "/bottle_queue/{queueId}": {
+      "schema": { "$ref": "#/entities/BottleQueueItem" },
+      "description": "File d'attente des bouteilles disponibles pour attribution aléatoire."
+    },
+    "/encounters/{encounterId}": {
+      "schema": { "$ref": "#/entities/Encounter" },
+      "description": "Rencontres anonymes uniques de 96 heures."
+    },
+    "/encounters/{encounterId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Messages temps réel d'une rencontre anonyme."
+    },
+    "/revealed_encounters/{encounterId}": {
+      "schema": { "$ref": "#/entities/RevealedEncounter" },
+      "description": "Rencontres dont la révélation a été mutuellement acceptée."
+    },
+    "/community_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Publications anonymes du mur communautaire."
+    },
+    "/community_comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommunityComment" },
+      "description": "Commentaires anonymes du mur communautaire."
+    },
+    "/prayer_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PrayerRequest" },
+      "description": "Demandes de prière sur le mur d'intercession."
+    },
+    "/prayer_comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PrayerComment" },
+      "description": "Commentaires d'encouragement sous les demandes de prière."
+    },
+    "/prayer_reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/PrayerReaction" },
+      "description": "Réactions uniques de prière (id: requestId_userId)."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Notifications privées par utilisateur."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Signalements pour la modération."
+    },
+    "/blocked_users/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Utilisateurs bloqués (id: blockerId_blockedId)."
+    },
+    "/encounter_exclusions/{exclusionId}": {
+      "schema": { "$ref": "#/entities/EncounterExclusion" },
+      "description": "Exclusions permanentes bilatérales entre deux comptes."
+    }
+  }
+}

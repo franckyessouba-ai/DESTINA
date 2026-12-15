@@ -1,0 +1,567 @@
+export const BOTTLE_CATEGORIES = [
+  'Prière',
+  'Témoignage',
+  'Amitié',
+  'Romance chrétienne',
+  'Juste parler',
+  'Réflexion biblique',
+  'Encouragement',
+] as const;
+
+export type BottleCategory = (typeof BOTTLE_CATEGORIES)[number];
+
+export const CONFESSIONS = [
+  'Adventiste',
+  'Catholique',
+  'Évangélique',
+  'Protestant',
+  'Orthodoxe',
+  'Autre',
+  'Je préfère ne pas préciser',
+] as const;
+
+export type Confession = (typeof CONFESSIONS)[number];
+
+export const PREFERRED_CONFESSIONS = [
+  'Toutes',
+  'Adventiste',
+  'Catholique',
+  'Évangélique',
+  'Protestant',
+  'Orthodoxe',
+  'Autre',
+] as const;
+
+export type PreferredConfession = (typeof PREFERRED_CONFESSIONS)[number];
+
+export const COMMUNITY_CATEGORIES = [
+  'Témoignage',
+  'Reconnaissance',
+  'Réflexion biblique',
+  'Question de foi',
+  'Encouragement',
+  'Expérience',
+  'Pensée',
+  'Discussion',
+  'Difficulté',
+  'Conseil',
+] as const;
+
+export type CommunityCategory = (typeof COMMUNITY_CATEGORIES)[number];
+
+export const PRAYER_CATEGORIES = [
+  'Santé',
+  'Famille',
+  'Études',
+  'Travail',
+  'Vie spirituelle',
+  'Relations',
+  'Difficultés personnelles',
+  'Reconnaissance',
+  'Autres',
+] as const;
+
+export type PrayerCategory = (typeof PRAYER_CATEGORIES)[number];
+
+export type PrayerStatus = 'demande' | 'en_cours' | 'exaucee';
+
+export type UserStatus =
+  | 'available'
+  | 'waiting_bottle'
+  | 'active_encounter'
+  | 'pending_revelation'
+  | 'ended_encounter'
+  | 'suspended'
+  | 'banned';
+
+export type BottleStatus = 'waiting' | 'assigned' | 'accepted' | 'declined' | 'expired';
+
+export type EncounterStatus = 'active' | 'revealed' | 'closed' | 'expired';
+
+export type RevelationDecision = 'pending' | 'accept' | 'decline';
+
+export type AppScreen =
+  | 'home'
+  | 'bottle'
+  | 'chat'
+  | 'revelation'
+  | 'community'
+  | 'prayers'
+  | 'space'
+  | 'admin';
+
+export type BottleViewMode = 'hub' | 'write' | 'receive' | 'log';
+
+export interface DestinaUser {
+  uid: string;
+  firstName: string;
+  email: string;
+  birthDate?: string;
+  age: number;
+  country: string;
+  confession: Confession;
+  shareConfessionDefault: boolean;
+  shareAgeDefault: boolean;
+  preferredConfession: PreferredConfession;
+  notificationsEnabled: boolean;
+  status: UserStatus;
+  activeEncounterId: string;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface BottleRecord {
+  id: string;
+  senderId: string;
+  recipientId: string;
+  content: string;
+  category: BottleCategory;
+  confession: Confession;
+  shareConfession: boolean;
+  preferredConfession: PreferredConfession;
+  status: BottleStatus;
+  encounterId: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface IncomingBottle {
+  id: string; // queueId or bottleId
+  bottleId: string;
+  senderId: string;
+  content: string;
+  category: BottleCategory;
+  sharedConfession: string; // "" if hidden
+  preferredConfession: string;
+  status: 'waiting' | 'taken' | 'closed';
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface EncounterRecord {
+  id: string;
+  bottleId: string;
+  participantA: string;
+  participantB: string;
+  participants: string[];
+  category: string;
+  openingMessage: string;
+  sharedConfessionA: string;
+  status: EncounterStatus;
+  decisionA: RevelationDecision;
+  decisionB: RevelationDecision;
+  closedBy: string;
+  startedAtMs: number;
+  revealOpensAtMs: number;
+  endsAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  encounterId: string;
+  senderId: string;
+  text: string;
+  wasFiltered: boolean;
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface RevealedEncounter {
+  encounterId: string;
+  participantA: string;
+  participantB: string;
+  participants: string[];
+  firstNameA: string;
+  firstNameB: string;
+  sharedInfoA: string;
+  sharedInfoB: string;
+  isDemo?: boolean;
+}
+
+export interface CommunityPost {
+  id: string;
+  authorId: string;
+  category: CommunityCategory;
+  content: string;
+  reactionCount: number;
+  commentCount: number;
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface CommunityComment {
+  id: string;
+  postId: string;
+  authorId: string;
+  content: string;
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface PrayerRequest {
+  id: string;
+  authorId: string;
+  title: string;
+  content: string;
+  category: PrayerCategory;
+  isAnonymous: boolean;
+  displayName: string;
+  status: PrayerStatus;
+  prayerCount: number;
+  commentCount: number;
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface PrayerComment {
+  id: string;
+  requestId: string;
+  authorId: string;
+  content: string;
+  createdAtMs: number;
+  isDemo?: boolean;
+}
+
+export interface DestinaNotification {
+  id: string;
+  userId: string;
+  type: string;
+  title: string;
+  body: string;
+  read: boolean;
+  createdAtMs: number;
+}
+
+export interface ReportRecord {
+  id: string;
+  reporterId: string;
+  targetType: 'user' | 'message' | 'community_post' | 'prayer_request' | 'encounter';
+  targetId: string;
+  reason: string;
+  details: string;
+  status: 'open' | 'reviewed' | 'resolved';
+  createdAtMs: number;
+}
+
+export const DAILY_VERSES = [
+  {
+    reference: 'Jérémie 29:11',
+    text: 'Car je connais les projets que j’ai formés sur vous, dit l’Éternel, projets de paix et non de malheur, afin de vous donner un avenir et de l’espérance.',
+  },
+  {
+    reference: 'Psaume 37:5',
+    text: 'Recommande ton sort à l’Éternel, mets en lui ta confiance, et il agira.',
+  },
+  {
+    reference: '1 Corinthiens 13:7',
+    text: 'Elle excuse tout, elle croit tout, elle espère tout, elle supporte tout.',
+  },
+  {
+    reference: 'Proverbes 3:5',
+    text: 'Confie-toi en l’Éternel de tout ton cœur, et ne t’appuie pas sur ta sagesse.',
+  },
+  {
+    reference: 'Matthieu 18:20',
+    text: 'Car là où deux ou trois sont assemblés en mon nom, je suis au milieu d’eux.',
+  },
+  {
+    reference: 'Ésaïe 40:31',
+    text: 'Mais ceux qui se confient en l’Éternel renouvellent leur force.',
+  },
+];
+
+export function getDailyVerse(): { reference: string; text: string } {
+  const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
+  return DAILY_VERSES[dayOfYear % DAILY_VERSES.length];
+}
+
+export const USER_STATUS_LABELS: Record<UserStatus, string> = {
+  available: 'Disponible',
+  waiting_bottle: 'Bouteille en attente',
+  active_encounter: 'Rencontre en cours',
+  pending_revelation: 'Révélation en attente',
+  ended_encounter: 'Rencontre terminée',
+  suspended: 'Compte suspendu',
+  banned: 'Compte banni',
+};
+
+export const PRAYER_STATUS_LABELS: Record<PrayerStatus, string> = {
+  demande: 'Demande de prière',
+  en_cours: 'En cours de prière',
+  exaucee: 'Prière exaucée',
+};
+
+export const HOURS_72_MS = 72 * 60 * 60 * 1000;
+export const HOURS_96_MS = 96 * 60 * 60 * 1000;
+
+export function formatRelativeDate(timestampMs: number): string {
+  const diffMs = Math.max(0, Date.now() - timestampMs);
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return "À l'instant";
+  if (diffMin < 60) return `Il y a ${diffMin} min`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `Il y a ${diffHours} h`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return 'Hier';
+  if (diffDays < 7) return `Il y a ${diffDays} jours`;
+  return new Date(timestampMs).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+}
+
+export function formatTime(timestampMs: number): string {
+  return new Date(timestampMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+
+export function getCountdownState(startedAtMs: number, endsAtMs: number, nowMs: number) {
+  const elapsedMs = Math.max(0, nowMs - startedAtMs);
+  const remainingMs = Math.max(0, endsAtMs - nowMs);
+  const totalHours = 96;
+  const elapsedHours = Math.min(totalHours, elapsedMs / (60 * 60 * 1000));
+  const remainingHours = Math.ceil(remainingMs / (60 * 60 * 1000));
+  const remainingDays = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
+  const remHoursMod = Math.floor((remainingMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+  const remMinutesMod = Math.floor((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
+
+  let dayNumber = 1;
+  if (elapsedHours >= 72) dayNumber = 4;
+  else if (elapsedHours >= 48) dayNumber = 3;
+  else if (elapsedHours >= 24) dayNumber = 2;
+
+  const isRevealWindow = elapsedHours >= 72 && remainingMs > 0;
+  const isExpired = remainingMs <= 0;
+
+  let summary = 'Jour 1 · 3 jours restants';
+  if (isExpired) summary = 'Temps écoulé · 96 h atteintes';
+  else if (isRevealWindow) summary = 'Jour 4 · Révélation possible';
+  else if (dayNumber === 3) summary = 'Jour 3 · 1 jour restant';
+  else if (dayNumber === 2) summary = 'Jour 2 · 2 jours restants';
+
+  return {
+    elapsedHours,
+    remainingMs,
+    remainingHours,
+    remainingDays,
+    remHoursMod,
+    remMinutesMod,
+    dayNumber,
+    isRevealWindow,
+    isExpired,
+    summary,
+    progressPct: Math.min(100, Math.max(0, (elapsedMs / HOURS_96_MS) * 100)),
+  };
+}
+
+export function makeExclusionId(uidA: string, uidB: string): string {
+  return [uidA, uidB].sort().join('_');
+}
+
+export function calculateAge(birthDateStr: string): number {
+  const birth = new Date(birthDateStr);
+  if (Number.isNaN(birth.getTime())) return 0;
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const monthDiff = today.getMonth() - birth.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
+    age -= 1;
+  }
+  return age;
+}
+
+export const DEMO_BANNER_LABEL = 'Données de démonstration';
+
+export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
+  {
+    id: 'demo-bottle-1',
+    bottleId: 'demo-bottle-1',
+    senderId: 'demo_sender_1',
+    content:
+      "Bonjour à toi qui trouveras cette bouteille. En ce moment, j'apprends à lâcher prise et à faire confiance au temps de Dieu plutôt qu'au mien. Comment gardes-tu la paix quand tu attends une réponse importante ?",
+    category: 'Réflexion biblique',
+    sharedConfession: 'Catholique',
+    preferredConfession: 'Toutes',
+    status: 'waiting',
+    createdAtMs: Date.now() - 45 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-bottle-2',
+    bottleId: 'demo-bottle-2',
+    senderId: 'demo_sender_2',
+    content:
+      "Je n'ai jamais écrit dans une bouteille auparavant, mais l'idée de parler simplement, sans image ni jugement, me touche beaucoup. Si tu cherches une amitié chrétienne sincère et bienveillante, je serais heureux d'échanger.",
+    category: 'Amitié',
+    sharedConfession: '',
+    preferredConfession: 'Toutes',
+    status: 'waiting',
+    createdAtMs: Date.now() - 3 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-bottle-3',
+    bottleId: 'demo-bottle-3',
+    senderId: 'demo_sender_3',
+    content:
+      "Ce matin en lisant le Psaume 23, j'ai compris que même les vallées sombres ont un berger présent à nos côtés. Je confie ce mot à la mer pour encourager quelqu'un qui traverse un moment de doute.",
+    category: 'Encouragement',
+    sharedConfession: 'Évangélique',
+    preferredConfession: 'Toutes',
+    status: 'waiting',
+    createdAtMs: Date.now() - 6 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+];
+
+export const DEMO_COMMUNITY_POSTS: CommunityPost[] = [
+  {
+    id: 'demo-post-1',
+    authorId: 'demo_author_1',
+    category: 'Témoignage',
+    content:
+      "Après deux années de recherche d'emploi et beaucoup de moments de découragement, j'ai finalement signé un contrat dans une équipe respectueuse. Je veux remercier tous ceux qui ont prié avec moi dans le silence. Dieu est fidèle même quand le chemin semble long.",
+    reactionCount: 28,
+    commentCount: 2,
+    createdAtMs: Date.now() - 2 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-post-2',
+    authorId: 'demo_author_2',
+    category: 'Réflexion biblique',
+    content:
+      "« Ne vous inquiétez de rien ; mais en toute chose faites connaître vos besoins à Dieu par des prières et des supplications, avec des actions de grâces. » (Philippiens 4:6). Ce verset m'a rappelé aujourd'hui que la gratitude précède souvent la paix du cœur.",
+    reactionCount: 41,
+    commentCount: 1,
+    createdAtMs: Date.now() - 7 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-post-3',
+    authorId: 'demo_author_3',
+    category: 'Question de foi',
+    content:
+      "Comment faites-vous pour préserver un vrai temps de silence et de prière quotidienne quand vos journées de travail et de famille sont très chargées ? Vos conseils pratiques m'aideraient beaucoup.",
+    reactionCount: 19,
+    commentCount: 1,
+    createdAtMs: Date.now() - 18 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+];
+
+export const DEMO_COMMUNITY_COMMENTS: CommunityComment[] = [
+  {
+    id: 'demo-cc-1',
+    postId: 'demo-post-1',
+    authorId: 'demo_c_1',
+    content: "Quelle joie de lire ce témoignage ! Félicitations, cela redonne beaucoup d'espérance à ceux qui attendent encore.",
+    createdAtMs: Date.now() - 90 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-cc-2',
+    postId: 'demo-post-1',
+    authorId: 'demo_c_2',
+    content: 'Sois béni(e) dans cette nouvelle étape !',
+    createdAtMs: Date.now() - 40 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-cc-3',
+    postId: 'demo-post-2',
+    authorId: 'demo_c_3',
+    content: "Merci pour ce rappel, j'avais besoin de lire ce verset ce soir.",
+    createdAtMs: Date.now() - 4 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-cc-4',
+    postId: 'demo-post-3',
+    authorId: 'demo_c_4',
+    content: "Dix minutes le matin avant même de regarder mon téléphone ont transformé mes journées.",
+    createdAtMs: Date.now() - 10 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+];
+
+export const DEMO_PRAYER_REQUESTS: PrayerRequest[] = [
+  {
+    id: 'demo-prayer-1',
+    authorId: 'demo_p_1',
+    title: 'Intervention chirurgicale de ma mère',
+    content:
+      "Ma mère passe une opération délicate jeudi matin. Merci de porter avec moi cette intention pour que les médecins soient guidés et qu'elle retrouve toute sa force.",
+    category: 'Santé',
+    isAnonymous: true,
+    displayName: 'Anonymat',
+    status: 'en_cours',
+    prayerCount: 34,
+    commentCount: 2,
+    createdAtMs: Date.now() - 3 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-prayer-2',
+    authorId: 'demo_p_2',
+    title: 'Paix et réconciliation en famille',
+    content:
+      "Un malentendu ancien a éloigné deux personnes que j'aime profondément. Je prie pour des paroles douces et un cœur prêt au pardon.",
+    category: 'Famille',
+    isAnonymous: true,
+    displayName: 'Anonymat',
+    status: 'demande',
+    prayerCount: 21,
+    commentCount: 1,
+    createdAtMs: Date.now() - 12 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-prayer-3',
+    authorId: 'demo_p_3',
+    title: 'Examens réussis avec sérénité',
+    content:
+      "Merci à tous ceux qui ont prié pour mes soutenances : les résultats sont tombés ce matin et tout est validé ! Gloire à Dieu.",
+    category: 'Reconnaissance',
+    isAnonymous: true,
+    displayName: 'Anonymat',
+    status: 'exaucee',
+    prayerCount: 47,
+    commentCount: 1,
+    createdAtMs: Date.now() - 26 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+];
+
+export const DEMO_PRAYER_COMMENTS: PrayerComment[] = [
+  {
+    id: 'demo-pc-1',
+    requestId: 'demo-prayer-1',
+    authorId: 'demo_pc_1',
+    content: "En union de prière pour ta maman et toute votre famille. Que la paix du Christ vous enveloppe.",
+    createdAtMs: Date.now() - 2 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-pc-2',
+    requestId: 'demo-prayer-1',
+    authorId: 'demo_pc_2',
+    content: 'Je prie avec toi pour une guérison rapide et paisible.',
+    createdAtMs: Date.now() - 45 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-pc-3',
+    requestId: 'demo-prayer-2',
+    authorId: 'demo_pc_3',
+    content: "Que l'Esprit de sagesse prépare les cœurs au dialogue et au pardon.",
+    createdAtMs: Date.now() - 8 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-pc-4',
+    requestId: 'demo-prayer-3',
+    authorId: 'demo_pc_4',
+    content: 'Quelle belle nouvelle ! Merci pour ce retour qui fortifie notre foi.',
+    createdAtMs: Date.now() - 20 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+];

@@ -1,0 +1,309 @@
+import React, { useState } from 'react';
+import {
+  CheckCircle2,
+  LogOut,
+  Shield,
+  Trash2,
+} from 'lucide-react';
+import {
+  CONFESSIONS,
+  PREFERRED_CONFESSIONS,
+  type Confession,
+  type DestinaUser,
+  type PreferredConfession,
+} from '../types/destina';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface MySpaceScreenProps {
+  user: DestinaUser;
+  bottleCount: number;
+  blockedUserIds: string[];
+  isAdmin: boolean;
+  isDemoMode: boolean;
+  onSavePreferences: (updates: {
+    firstName: string;
+    country: string;
+    confession: Confession;
+    preferredConfession: PreferredConfession;
+    shareConfessionDefault: boolean;
+    shareAgeDefault: boolean;
+    notificationsEnabled: boolean;
+  }) => Promise<void>;
+  onUnblock: (blockedId: string) => Promise<void>;
+  onOpenAdmin: () => void;
+  onSignOut: () => Promise<void>;
+  onDeleteAccount: () => Promise<void>;
+}
+
+export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
+  user,
+  bottleCount,
+  blockedUserIds,
+  isAdmin,
+  isDemoMode,
+  onSavePreferences,
+  onUnblock,
+  onOpenAdmin,
+  onSignOut,
+  onDeleteAccount,
+}) => {
+  const [firstName, setFirstName] = useState(user.firstName);
+  const [country, setCountry] = useState(user.country);
+  const [confession, setConfession] = useState<Confession>(user.confession);
+  const [preferredConfession, setPreferredConfession] = useState<PreferredConfession>(
+    user.preferredConfession
+  );
+  const [shareConfessionDefault, setShareConfessionDefault] = useState(
+    user.shareConfessionDefault
+  );
+  const [shareAgeDefault, setShareAgeDefault] = useState(user.shareAgeDefault);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    user.notificationsEnabled
+  );
+
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setSaved(false);
+    try {
+      await onSavePreferences({
+        firstName,
+        country,
+        confession,
+        preferredConfession,
+        shareConfessionDefault,
+        shareAgeDefault,
+        notificationsEnabled,
+      });
+      setSaved(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 pb-8 max-w-3xl">
+      <header className="flex items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white">
+            Mon espace
+          </h1>
+          <p className="mt-1 text-sm text-[#A9C5DC]">
+            Espace strictement privé. Aucun profil public n’existe sur DESTINA.
+          </p>
+        </div>
+        <PWAInstallButton compact />
+      </header>
+
+      <form
+        onSubmit={handleSave}
+        className="rounded-3xl border border-[#A9C5DC]/18 bg-[#142B50]/75 p-5 sm:p-7 space-y-5"
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs text-[#A9C5DC] mb-1">Prénom (privé)</label>
+            <input
+              type="text"
+              required
+              maxLength={60}
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[#A9C5DC] mb-1">Âge vérifié (18+)</label>
+            <div className="flex min-h-[44px] items-center rounded-xl border border-[#A9C5DC]/12 bg-[#0A1633]/50 px-3.5 text-sm text-[#A9C5DC] tabular-nums">
+              {user.age} ans
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs text-[#A9C5DC] mb-1">Pays</label>
+            <input
+              type="text"
+              required
+              maxLength={80}
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[#A9C5DC] mb-1">Confession</label>
+            <select
+              value={confession}
+              onChange={(e) => setConfession(e.target.value as Confession)}
+              className="w-full min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+            >
+              {CONFESSIONS.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs text-[#A9C5DC] mb-1">
+            Préférence de rencontre par défaut
+          </label>
+          <select
+            value={preferredConfession}
+            onChange={(e) => setPreferredConfession(e.target.value as PreferredConfession)}
+            className="w-full min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+          >
+            {PREFERRED_CONFESSIONS.map((c) => (
+              <option key={c} value={c}>
+                {c === 'Toutes' ? 'Toutes les confessions' : c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-3 border-t border-[#A9C5DC]/12 pt-4">
+          <label className="flex items-center justify-between gap-4 text-sm text-white cursor-pointer">
+            <span>Partager ma confession par défaut sur mes bouteilles</span>
+            <input
+              type="checkbox"
+              checked={shareConfessionDefault}
+              onChange={(e) => setShareConfessionDefault(e.target.checked)}
+              className="h-4.5 w-4.5 rounded accent-[#D4AF37]"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-4 text-sm text-white cursor-pointer">
+            <span>Autoriser l’affichage de mon âge si demandé</span>
+            <input
+              type="checkbox"
+              checked={shareAgeDefault}
+              onChange={(e) => setShareAgeDefault(e.target.checked)}
+              className="h-4.5 w-4.5 rounded accent-[#D4AF37]"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-4 text-sm text-white cursor-pointer">
+            <span>Notifications de bouteilles, messages et prières</span>
+            <input
+              type="checkbox"
+              checked={notificationsEnabled}
+              onChange={(e) => setNotificationsEnabled(e.target.checked)}
+              className="h-4.5 w-4.5 rounded accent-[#D4AF37]"
+            />
+          </label>
+        </div>
+
+        {saved && (
+          <p className="flex items-center gap-1.5 text-xs text-emerald-300">
+            <CheckCircle2 className="h-4 w-4" />
+            <span>Paramètres enregistrés.</span>
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="min-h-[44px] rounded-xl bg-[#D4AF37] px-6 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
+        >
+          {saving ? 'Enregistrement…' : 'Enregistrer les modifications'}
+        </button>
+      </form>
+
+      {/* Summary & Blocked Users */}
+      <section className="rounded-3xl border border-[#A9C5DC]/16 bg-[#142B50]/65 p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-[#A9C5DC]">Bouteilles dans mon carnet</span>
+          <span className="font-semibold text-white tabular-nums">{bottleCount}</span>
+        </div>
+
+        <div className="border-t border-[#A9C5DC]/12 pt-4">
+          <p className="text-xs font-medium text-[#A9C5DC] mb-2">
+            Comptes bloqués ({blockedUserIds.length})
+          </p>
+          {blockedUserIds.length === 0 ? (
+            <p className="text-xs text-[#A9C5DC]/65">Aucun compte bloqué actuellement.</p>
+          ) : (
+            <div className="space-y-2">
+              {blockedUserIds.map((bid) => (
+                <div
+                  key={bid}
+                  className="flex items-center justify-between rounded-xl bg-[#0A1633]/60 px-3.5 py-2 text-xs"
+                >
+                  <span className="text-[#A9C5DC]">Membre masqué</span>
+                  <button
+                    onClick={() => void onUnblock(bid)}
+                    className="text-[#D4AF37] hover:underline"
+                  >
+                    Débloquer
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Actions */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        {isAdmin && (
+          <button
+            onClick={onOpenAdmin}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-5 text-sm font-medium text-[#E5CA70] hover:bg-[#D4AF37]/20"
+          >
+            <Shield className="h-4 w-4" />
+            <span>Ouvrir la modération</span>
+          </button>
+        )}
+        <button
+          onClick={() => void onSignOut()}
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#A9C5DC]/25 bg-[#142B50]/60 px-5 text-sm font-medium text-white hover:bg-[#142B50]"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>{isDemoMode ? 'Quitter la démonstration' : 'Déconnexion'}</span>
+        </button>
+        {!isDemoMode && (
+          <button
+            onClick={() => setConfirmDelete(true)}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-rose-400/35 bg-rose-500/10 px-5 text-sm font-medium text-rose-200 hover:bg-rose-500/20"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span>Supprimer mon compte</span>
+          </button>
+        )}
+      </div>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6">
+            <h2 className="font-display text-2xl text-white">Supprimer définitivement ?</h2>
+            <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">
+              Votre profil privé DESTINA sera supprimé immédiatement. Cette action est irréversible.
+            </p>
+            <div className="mt-5 flex items-center gap-3">
+              <button
+                onClick={() => setConfirmDelete(false)}
+                className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 text-xs text-[#A9C5DC]"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={async () => {
+                  setConfirmDelete(false);
+                  await onDeleteAccount();
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-rose-500 text-xs font-semibold text-white"
+              >
+                Supprimer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

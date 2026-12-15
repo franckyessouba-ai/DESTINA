@@ -1,0 +1,273 @@
+import React, { useState } from 'react';
+import {
+  Bell,
+  ChevronRight,
+  HeartHandshake,
+  MailOpen,
+  MessageCircle,
+  Send,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  formatRelativeDate,
+  getCountdownState,
+  getDailyVerse,
+  USER_STATUS_LABELS,
+  type AppScreen,
+  type DestinaNotification,
+  type DestinaUser,
+  type EncounterRecord,
+} from '../types/destina';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface HomeScreenProps {
+  user: DestinaUser;
+  activeEncounter: EncounterRecord | null;
+  notifications: DestinaNotification[];
+  serverNowMs: number;
+  isDemoMode: boolean;
+  onNavigate: (screen: AppScreen, bottleTab?: 'write' | 'receive' | 'log') => void;
+  onMarkNotificationRead: (id: string) => void;
+}
+
+const BOTTLE_IMG = '/src/assets/images/destina_bottle_floating_1797354529437.jpg';
+
+export const HomeScreen: React.FC<HomeScreenProps> = ({
+  user,
+  activeEncounter,
+  notifications,
+  serverNowMs,
+  isDemoMode,
+  onNavigate,
+  onMarkNotificationRead,
+}) => {
+  const [notifOpen, setNotifOpen] = useState(false);
+  const verse = getDailyVerse();
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const countdown = activeEncounter
+    ? getCountdownState(activeEncounter.startedAtMs, activeEncounter.endsAtMs, serverNowMs)
+    : null;
+
+  const statusText = activeEncounter
+    ? activeEncounter.status === 'revealed'
+      ? 'Révélation mutuelle validée'
+      : countdown?.isRevealWindow
+      ? USER_STATUS_LABELS.pending_revelation
+      : USER_STATUS_LABELS.active_encounter
+    : USER_STATUS_LABELS[user.status] || USER_STATUS_LABELS.available;
+
+  return (
+    <div className="space-y-6 pb-8">
+      {/* Compact Header */}
+      <header className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-semibold tracking-[0.12em] text-[#D4AF37]">
+            DESTINA
+          </h1>
+          <p className="text-xs text-[#A9C5DC]">
+            Laisse Dieu écrire la rencontre.
+            {isDemoMode ? ' · Mode démonstration' : ''}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="hidden sm:block">
+            <PWAInstallButton compact />
+          </div>
+          <button
+            onClick={() => setNotifOpen(true)}
+            aria-label="Notifications"
+            className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#A9C5DC]/20 bg-[#142B50]/70 text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/40"
+          >
+            <Bell className="h-5 w-5" />
+            {unreadCount > 0 && (
+              <span className="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-[#D4AF37]" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* Active Encounter Card (when present) */}
+      {activeEncounter && (
+        <button
+          onClick={() =>
+            onNavigate(activeEncounter.status === 'revealed' ? 'revelation' : 'chat')
+          }
+          className="w-full rounded-3xl border border-[#D4AF37]/45 bg-[#142B50]/90 p-5 text-left transition hover:border-[#D4AF37]"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#D4AF37]/20 text-[#D4AF37]">
+                <MessageCircle className="h-6 w-6" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-[#D4AF37]">
+                  {activeEncounter.status === 'revealed'
+                    ? 'Rencontre révélée'
+                    : countdown?.summary || 'Rencontre en cours'}
+                </p>
+                <p className="truncate font-display text-2xl font-semibold text-white">
+                  Discussion avec Anonymat
+                </p>
+                <p className="text-xs text-[#A9C5DC] truncate">
+                  {activeEncounter.category} · Une seule rencontre active à la fois
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-5 w-5 shrink-0 text-[#D4AF37]" />
+          </div>
+          {activeEncounter.status === 'active' && countdown && (
+            <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[#0A1633]">
+              <div
+                className="h-full rounded-full bg-[#D4AF37] transition-all"
+                style={{ width: `${countdown.progressPct}%` }}
+              />
+            </div>
+          )}
+        </button>
+      )}
+
+      {/* Main focal ocean & bottle block */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <section className="lg:col-span-7 overflow-hidden rounded-3xl border border-[#A9C5DC]/18 bg-[#142B50]/75 flex flex-col">
+          <div className="relative h-48 sm:h-56 overflow-hidden">
+            <img
+              src={BOTTLE_IMG}
+              alt="Bouteille flottant sur l'océan nocturne"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover animate-destina-float"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#142B50] via-[#142B50]/35 to-transparent" />
+            <div className="absolute bottom-3 left-5 right-5 flex items-center justify-between text-xs text-[#A9C5DC]">
+              <span>État : <strong className="text-white">{statusText}</strong></span>
+              <span className="tabular-nums">Bonjour {user.firstName}</span>
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+            <div>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-white">
+                Confiez vos mots à la mer
+              </h2>
+              <p className="mt-1.5 text-sm text-[#A9C5DC] leading-relaxed">
+                {activeEncounter
+                  ? 'Votre rencontre active occupe tout votre espace de dialogue. Vous pourrez recevoir une nouvelle bouteille une fois celle-ci terminée.'
+                  : 'Aucune recherche ni sélection de profil : écrivez sincèrement ou découvrez la bouteille que la mer vous apporte.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                onClick={() => onNavigate('bottle', 'write')}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-5 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.98]"
+              >
+                <Send className="h-4 w-4 shrink-0" />
+                <span>Lancer une bouteille</span>
+              </button>
+              <button
+                onClick={() => onNavigate('bottle', 'receive')}
+                disabled={Boolean(activeEncounter)}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#A9C5DC]/28 bg-[#0A1633]/60 px-5 py-3 text-sm font-medium text-white transition hover:border-[#D4AF37]/60 disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <MailOpen className="h-4 w-4 shrink-0 text-[#D4AF37]" />
+                <span>Recevoir une bouteille</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Right column: Verse of the day & 2 community pillars */}
+        <div className="lg:col-span-5 flex flex-col gap-5">
+          <div className="rounded-3xl border border-[#A9C5DC]/18 bg-[#142B50]/65 p-6">
+            <p className="text-xs text-[#D4AF37]">Verset du jour · {verse.reference}</p>
+            <p className="mt-3 font-display text-2xl italic leading-snug text-white">
+              « {verse.text} »
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4 flex-1">
+            <button
+              onClick={() => onNavigate('community')}
+              className="flex items-center justify-between gap-4 rounded-2xl border border-[#A9C5DC]/18 bg-[#142B50]/65 p-5 text-left transition hover:border-[#D4AF37]/45"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0A1633] text-[#D4AF37]">
+                  <Users className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-white">Mur communautaire</p>
+                  <p className="text-xs text-[#A9C5DC]">Témoignages & réflexions anonymes</p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[#A9C5DC]" />
+            </button>
+
+            <button
+              onClick={() => onNavigate('prayers')}
+              className="flex items-center justify-between gap-4 rounded-2xl border border-[#A9C5DC]/18 bg-[#142B50]/65 p-5 text-left transition hover:border-[#D4AF37]/45"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0A1633] text-[#D4AF37]">
+                  <HeartHandshake className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-white">Mur de prière</p>
+                  <p className="text-xs text-[#A9C5DC]">Intercession & prières exaucées</p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[#A9C5DC]" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Notifications Drawer */}
+      {notifOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#060D20]/75 backdrop-blur-sm">
+          <div className="flex h-full w-full max-w-sm flex-col border-l border-[#A9C5DC]/20 bg-[#0F2142] p-5">
+            <div className="flex items-center justify-between border-b border-[#A9C5DC]/15 pb-4">
+              <h2 className="font-display text-2xl text-white">Notifications</h2>
+              <button
+                onClick={() => setNotifOpen(false)}
+                aria-label="Fermer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 flex-1 overflow-y-auto space-y-3">
+              {notifications.length === 0 ? (
+                <p className="py-10 text-center text-sm text-[#A9C5DC]">
+                  Aucune notification pour le moment.
+                </p>
+              ) : (
+                notifications.map((n) => (
+                  <button
+                    key={n.id}
+                    onClick={() => {
+                      if (!n.read) onMarkNotificationRead(n.id);
+                    }}
+                    className={`w-full rounded-2xl border p-4 text-left transition ${
+                      n.read
+                        ? 'border-[#A9C5DC]/12 bg-[#0A1633]/40 text-[#A9C5DC]'
+                        : 'border-[#D4AF37]/35 bg-[#142B50] text-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className={n.read ? 'text-[#A9C5DC]' : 'text-[#D4AF37]'}>{n.title}</span>
+                      <span className="text-[#A9C5DC]/70">{formatRelativeDate(n.createdAtMs)}</span>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed opacity-90">{n.body}</p>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
