@@ -19,7 +19,7 @@ import {
   type DestinaUser,
   type EncounterRecord,
 } from '../types/destina';
-import { PWAInstallButton } from './PWAInstallButton';
+import { IOSInstallBanner, PWAInstallButton } from './PWAInstallButton';
 
 interface HomeScreenProps {
   user: DestinaUser;
@@ -73,9 +73,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden sm:block">
-            <PWAInstallButton compact />
-          </div>
+          <PWAInstallButton compact />
           <button
             onClick={() => setNotifOpen(true)}
             aria-label="Notifications"
@@ -88,6 +86,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </button>
         </div>
       </header>
+
+      {/* Easy 3-step iPhone install banner (shown only on iOS when not yet installed) */}
+      <IOSInstallBanner />
 
       {/* Active Encounter Card (when present) */}
       {activeEncounter && (
