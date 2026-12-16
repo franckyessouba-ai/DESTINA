@@ -23,6 +23,7 @@ import {
   HOURS_72_MS,
   HOURS_96_MS,
   makeExclusionId,
+  oppositeGender,
   type BottleCategory,
   type BottleRecord,
   type ChatMessage,
@@ -33,6 +34,7 @@ import {
   type DestinaNotification,
   type DestinaUser,
   type EncounterRecord,
+  type Gender,
   type IncomingBottle,
   type PrayerCategory,
   type PrayerComment,
@@ -75,6 +77,7 @@ export async function getUserProfile(uid: string): Promise<DestinaUser | null> {
       uid: d.uid,
       firstName: d.firstName,
       email: d.email,
+      gender: d.gender === 'homme' || d.gender === 'femme' ? d.gender : undefined,
       birthDate: d.birthDate,
       age: d.age,
       country: d.country,
@@ -98,6 +101,7 @@ export async function createUserProfile(
   payload: {
     firstName: string;
     email: string;
+    gender: Gender;
     birthDate: string;
     age: number;
     country: string;
@@ -110,6 +114,7 @@ export async function createUserProfile(
       uid,
       firstName: payload.firstName.trim().slice(0, 60),
       email: payload.email.trim().slice(0, 180),
+      gender: payload.gender,
       birthDate: payload.birthDate.slice(0, 10),
       age: Math.max(18, Math.min(120, Math.round(payload.age))),
       country: payload.country.trim().slice(0, 80),
@@ -132,6 +137,7 @@ export async function updateUserProfile(
   uid: string,
   updates: Partial<{
     firstName: string;
+    gender: Gender;
     birthDate: string;
     age: number;
     country: string;
@@ -163,6 +169,11 @@ export async function launchBottle(params: {
   shareConfession: boolean;
   preferredConfession: PreferredConfession;
 }): Promise<string> {
+  const senderGender = params.user.gender;
+  if (senderGender !== 'homme' && senderGender !== 'femme') {
+    throw new Error('Veuillez renseigner votre sexe dans votre profil avant d’envoyer une bouteille.');
+  }
+  const targetGender = oppositeGender(senderGender);
   const uid = params.user.uid;
   const trimmed = params.content.trim().slice(0, 600);
   const bottleRef = doc(collection(db, 'bottles'));
@@ -176,6 +187,8 @@ export async function launchBottle(params: {
     const batch = writeBatch(db);
     batch.set(bottleRef, {
       senderId: uid,
+      senderGender,
+      targetGender,
       recipientId: '',
       content: trimmed,
       category: params.category,
@@ -190,6 +203,8 @@ export async function launchBottle(params: {
     batch.set(queueRef, {
       bottleId: bottleRef.id,
       senderId: uid,
+      senderGender,
+      targetGender,
       content: trimmed,
       category: params.category,
       sharedConfession,
@@ -220,9 +235,16 @@ export async function fetchMyBottles(uid: string): Promise<BottleRecord[]> {
     const map = new Map<string, BottleRecord>();
     for (const s of [...sentSnap.docs, ...recvSnap.docs]) {
       const d = s.data();
+      const sGender: Gender = d.senderGender === 'homme' ? 'homme' : 'femme';
+      const tGender: Gender =
+        d.targetGender === 'homme' || d.targetGender === 'femme'
+          ? d.targetGender
+          : oppositeGender(sGender);
       map.set(s.id, {
         id: s.id,
         senderId: d.senderId,
+        senderGender: sGender,
+        targetGender: tGender,
         recipientId: d.recipientId || '',
         content: d.content,
         category: d.category,
@@ -242,8 +264,19 @@ export async function fetchMyBottles(uid: string): Promise<BottleRecord[]> {
 }
 
 export async function findRandomEligibleBottle(user: DestinaUser): Promise<IncomingBottle | null> {
+  const userGender = user.gender;
+  if (userGender !== 'homme' && userGender !== 'femme') {
+    throw new Error('Veuillez renseigner votre sexe avant de recevoir une bouteille.');
+  }
+  const requiredSenderGender = oppositeGender(userGender);
+
   try {
-    const q = query(collection(db, 'bottle_queue'), where('status', '==', 'waiting'), limit(40));
+    const q = query(
+      collection(db, 'bottle_queue'),
+      where('status', '==', 'waiting'),
+      where('targetGender', '==', userGender),
+      limit(40)
+    );
     const exclQ = query(
       collection(db, 'encounter_exclusions'),
       where('participants', 'array-contains', user.uid),
@@ -274,6 +307,8 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
       const d = docSnap.data();
       if (d.senderId === user.uid) return;
       if (excludedUsers.has(d.senderId)) return;
+      // Strict opposite-gender guarantee (Homme <-> Femme only)
+      if (d.senderGender !== requiredSenderGender || d.targetGender !== userGender) return;
       if (
         d.preferredConfession &&
         d.preferredConfession !== 'Toutes' &&
@@ -293,6 +328,8 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
         id: docSnap.id,
         bottleId: d.bottleId,
         senderId: d.senderId,
+        senderGender: d.senderGender,
+        targetGender: d.targetGender,
         content: d.content,
         category: d.category,
         sharedConfession: d.sharedConfession || '',
@@ -327,12 +364,22 @@ export async function acceptBottleAndCreateEncounter(
     await runTransaction(db, async (tx) => {
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) throw new Error('Profil utilisateur introuvable.');
-      if (userSnap.data().activeEncounterId) {
-        throw new Error('Vous avez déjà une rencontre active.');
+      const userData = userSnap.data();
+      // Allow new encounters if previous encounter is revealed or ended (user can keep multiple revealed connections)
+      if (userData.activeEncounterId && userData.status === 'active_encounter') {
+        throw new Error('Vous avez déjà une rencontre anonyme active en cours.');
+      }
+      const myGender = userData.gender;
+      if (myGender !== 'homme' && myGender !== 'femme') {
+        throw new Error('Veuillez renseigner votre sexe avant d’accepter une bouteille.');
       }
       const qSnap = await tx.get(queueRef);
       if (!qSnap.exists() || qSnap.data().status !== 'waiting') {
         throw new Error("Cette bouteille n'est plus disponible.");
+      }
+      const qData = qSnap.data();
+      if (qData.targetGender !== myGender || qData.senderGender === myGender) {
+        throw new Error('Cette bouteille n’est pas compatible avec votre profil.');
       }
 
       tx.set(encounterRef, {
@@ -527,6 +574,11 @@ export async function submitRevelationDecision(params: {
           decisionA: 'accept',
           decisionB: 'accept',
           status: 'revealed',
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(userRef, {
+          status: 'available',
+          activeEncounterId: '',
           updatedAt: serverTimestamp(),
         });
         tx.set(doc(db, 'revealed_encounters', encounter.id), {
@@ -1055,6 +1107,7 @@ export async function fetchAdminUsers(): Promise<DestinaUser[]> {
         uid: d.uid,
         firstName: d.firstName,
         email: d.email,
+        gender: d.gender === 'homme' || d.gender === 'femme' ? d.gender : undefined,
         age: d.age,
         country: d.country,
         confession: d.confession,

@@ -9,41 +9,56 @@ import {
   Users,
 } from 'lucide-react';
 import type { AppScreen } from '../types/destina';
+import type { LanguageCode } from '../data/translations';
+import { TRANSLATIONS } from '../data/translations';
+import { LanguageSelector } from './LanguageSelector';
 
 interface NavigationBarProps {
   currentScreen: AppScreen;
   hasActiveEncounter: boolean;
   isAdmin: boolean;
+  currentLang: LanguageCode;
+  onSelectLang: (lang: LanguageCode) => void;
   onNavigate: (screen: AppScreen) => void;
 }
-
-const NAV_ITEMS: { id: AppScreen; label: string; icon: React.FC<{ className?: string }> }[] = [
-  { id: 'home', label: 'Accueil', icon: Home },
-  { id: 'bottle', label: 'Bouteille', icon: Compass },
-  { id: 'community', label: 'Communauté', icon: Users },
-  { id: 'prayers', label: 'Prières', icon: HeartHandshake },
-  { id: 'space', label: 'Mon espace', icon: User },
-];
 
 export const NavigationBar: React.FC<NavigationBarProps> = ({
   currentScreen,
   hasActiveEncounter,
   isAdmin,
+  currentLang,
+  onSelectLang,
   onNavigate,
 }) => {
+  const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
+
+  const NAV_ITEMS: { id: AppScreen; label: string; icon: React.FC<{ className?: string }> }[] = [
+    { id: 'home', label: t.home, icon: Home },
+    { id: 'bottle', label: t.bottles, icon: Compass },
+    { id: 'community', label: t.community, icon: Users },
+    { id: 'prayers', label: t.prayers, icon: HeartHandshake },
+    { id: 'space', label: t.space, icon: User },
+  ];
+
   return (
     <>
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:flex-col border-r border-[#A9C5DC]/15 bg-[#0A1633]/92 backdrop-blur-md z-30 px-4 py-6">
-        <button
-          onClick={() => onNavigate('home')}
-          className="px-3 text-left font-display text-3xl font-semibold tracking-[0.16em] text-[#D4AF37]"
-        >
-          DESTINA
-        </button>
+        <div className="flex items-center justify-between">
+          <button
+            onClick={() => onNavigate('home')}
+            className="text-left font-display text-3xl font-semibold tracking-[0.16em] text-[#D4AF37]"
+          >
+            {t.appName}
+          </button>
+        </div>
         <p className="mt-1 px-3 text-xs text-[#A9C5DC]/80">
-          Laisse Dieu écrire la rencontre.
+          {t.slogan}
         </p>
+
+        <div className="mt-4 px-3">
+          <LanguageSelector currentLang={currentLang} onSelectLang={onSelectLang} compact />
+        </div>
 
         <nav className="mt-8 flex-1 space-y-1.5">
           {NAV_ITEMS.map((item) => {

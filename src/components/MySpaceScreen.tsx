@@ -7,9 +7,12 @@ import {
 } from 'lucide-react';
 import {
   CONFESSIONS,
+  GENDER_LABELS,
+  GENDERS,
   PREFERRED_CONFESSIONS,
   type Confession,
   type DestinaUser,
+  type Gender,
   type PreferredConfession,
 } from '../types/destina';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -22,6 +25,7 @@ interface MySpaceScreenProps {
   isDemoMode: boolean;
   onSavePreferences: (updates: {
     firstName: string;
+    gender?: Gender;
     country: string;
     confession: Confession;
     preferredConfession: PreferredConfession;
@@ -48,6 +52,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   onDeleteAccount,
 }) => {
   const [firstName, setFirstName] = useState(user.firstName);
+  const [gender, setGender] = useState<Gender>(user.gender || 'femme');
   const [country, setCountry] = useState(user.country);
   const [confession, setConfession] = useState<Confession>(user.confession);
   const [preferredConfession, setPreferredConfession] = useState<PreferredConfession>(
@@ -72,6 +77,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
     try {
       await onSavePreferences({
         firstName,
+        ...(isDemoMode ? { gender } : {}),
         country,
         confession,
         preferredConfession,
@@ -121,6 +127,39 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
               {user.age} ans
             </div>
           </div>
+        </div>
+
+        <div>
+          <label className="block text-xs text-[#A9C5DC] mb-1">
+            Sexe (mise en relation stricte : Femme ↔ Homme)
+          </label>
+          {isDemoMode ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              {GENDERS.map((g) => (
+                <button
+                  type="button"
+                  key={g}
+                  onClick={() => setGender(g)}
+                  className={`min-h-[44px] rounded-xl border text-sm font-medium transition ${
+                    gender === g
+                      ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#E5CA70]'
+                      : 'border-[#A9C5DC]/20 bg-[#0A1633] text-[#A9C5DC] hover:text-white'
+                  }`}
+                >
+                  {GENDER_LABELS[g]}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex min-h-[44px] items-center justify-between rounded-xl border border-[#A9C5DC]/12 bg-[#0A1633]/50 px-3.5 text-sm text-[#A9C5DC]">
+              <span>{user.gender ? GENDER_LABELS[user.gender] : 'Non renseigné'}</span>
+              <span className="text-[11px] text-[#A9C5DC]/65">
+                {user.gender === 'femme'
+                  ? 'Reçoit des bouteilles d’hommes'
+                  : 'Reçoit des bouteilles de femmes'}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

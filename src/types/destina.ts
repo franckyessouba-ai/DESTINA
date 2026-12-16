@@ -10,6 +10,19 @@ export const BOTTLE_CATEGORIES = [
 
 export type BottleCategory = (typeof BOTTLE_CATEGORIES)[number];
 
+export const GENDERS = ['femme', 'homme'] as const;
+
+export type Gender = (typeof GENDERS)[number];
+
+export const GENDER_LABELS: Record<Gender, string> = {
+  femme: 'Femme',
+  homme: 'Homme',
+};
+
+export function oppositeGender(gender: Gender): Gender {
+  return gender === 'femme' ? 'homme' : 'femme';
+}
+
 export const CONFESSIONS = [
   'Adventiste',
   'Catholique',
@@ -96,6 +109,7 @@ export interface DestinaUser {
   uid: string;
   firstName: string;
   email: string;
+  gender?: Gender;
   birthDate?: string;
   age: number;
   country: string;
@@ -113,6 +127,8 @@ export interface DestinaUser {
 export interface BottleRecord {
   id: string;
   senderId: string;
+  senderGender: Gender;
+  targetGender: Gender;
   recipientId: string;
   content: string;
   category: BottleCategory;
@@ -130,6 +146,8 @@ export interface IncomingBottle {
   id: string; // queueId or bottleId
   bottleId: string;
   senderId: string;
+  senderGender: Gender;
+  targetGender: Gender;
   content: string;
   category: BottleCategory;
   sharedConfession: string; // "" if hidden
@@ -272,10 +290,8 @@ export const DAILY_VERSES = [
   },
 ];
 
-export function getDailyVerse(): { reference: string; text: string } {
-  const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
-  return DAILY_VERSES[dayOfYear % DAILY_VERSES.length];
-}
+import { getDailyVerse } from '../data/bibleVerses365';
+export { getDailyVerse };
 
 export const USER_STATUS_LABELS: Record<UserStatus, string> = {
   available: 'Disponible',
@@ -372,9 +388,11 @@ export const DEMO_BANNER_LABEL = 'Données de démonstration';
 
 export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
   {
-    id: 'demo-bottle-1',
-    bottleId: 'demo-bottle-1',
-    senderId: 'demo_sender_1',
+    id: 'demo-bottle-m-1',
+    bottleId: 'demo-bottle-m-1',
+    senderId: 'demo_sender_m1',
+    senderGender: 'homme',
+    targetGender: 'femme',
     content:
       "Bonjour à toi qui trouveras cette bouteille. En ce moment, j'apprends à lâcher prise et à faire confiance au temps de Dieu plutôt qu'au mien. Comment gardes-tu la paix quand tu attends une réponse importante ?",
     category: 'Réflexion biblique',
@@ -385,12 +403,14 @@ export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
     isDemo: true,
   },
   {
-    id: 'demo-bottle-2',
-    bottleId: 'demo-bottle-2',
-    senderId: 'demo_sender_2',
+    id: 'demo-bottle-m-2',
+    bottleId: 'demo-bottle-m-2',
+    senderId: 'demo_sender_m2',
+    senderGender: 'homme',
+    targetGender: 'femme',
     content:
-      "Je n'ai jamais écrit dans une bouteille auparavant, mais l'idée de parler simplement, sans image ni jugement, me touche beaucoup. Si tu cherches une amitié chrétienne sincère et bienveillante, je serais heureux d'échanger.",
-    category: 'Amitié',
+      "Je n'ai jamais écrit dans une bouteille auparavant, mais l'idée de parler simplement, sans image ni jugement, me touche beaucoup. Si tu cherches un échange chrétien sincère et respectueux, je serais heureux de te lire.",
+    category: 'Romance chrétienne',
     sharedConfession: '',
     preferredConfession: 'Toutes',
     status: 'waiting',
@@ -398,9 +418,11 @@ export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
     isDemo: true,
   },
   {
-    id: 'demo-bottle-3',
-    bottleId: 'demo-bottle-3',
-    senderId: 'demo_sender_3',
+    id: 'demo-bottle-m-3',
+    bottleId: 'demo-bottle-m-3',
+    senderId: 'demo_sender_m3',
+    senderGender: 'homme',
+    targetGender: 'femme',
     content:
       "Ce matin en lisant le Psaume 23, j'ai compris que même les vallées sombres ont un berger présent à nos côtés. Je confie ce mot à la mer pour encourager quelqu'un qui traverse un moment de doute.",
     category: 'Encouragement',
@@ -408,6 +430,51 @@ export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
     preferredConfession: 'Toutes',
     status: 'waiting',
     createdAtMs: Date.now() - 6 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-bottle-f-1',
+    bottleId: 'demo-bottle-f-1',
+    senderId: 'demo_sender_f1',
+    senderGender: 'femme',
+    targetGender: 'homme',
+    content:
+      "Bonsoir à toi qui ouvres ce message. J'aime la simplicité d'une conversation où l'on découvre d'abord la foi, les valeurs et la douceur des mots avant le reste. Quel passage biblique t'accompagne en ce moment ?",
+    category: 'Réflexion biblique',
+    sharedConfession: 'Protestant',
+    preferredConfession: 'Toutes',
+    status: 'waiting',
+    createdAtMs: Date.now() - 55 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-bottle-f-2',
+    bottleId: 'demo-bottle-f-2',
+    senderId: 'demo_sender_f2',
+    senderGender: 'femme',
+    targetGender: 'homme',
+    content:
+      "Je confie ces lignes à la mer avec paix. J'aimerais échanger dans le respect et la prière avec quelqu'un qui souhaite construire quelque chose de vrai, sans précipitation.",
+    category: 'Romance chrétienne',
+    sharedConfession: 'Catholique',
+    preferredConfession: 'Toutes',
+    status: 'waiting',
+    createdAtMs: Date.now() - 4 * 60 * 60 * 1000,
+    isDemo: true,
+  },
+  {
+    id: 'demo-bottle-f-3',
+    bottleId: 'demo-bottle-f-3',
+    senderId: 'demo_sender_f3',
+    senderGender: 'femme',
+    targetGender: 'homme',
+    content:
+      "Aujourd'hui je rends grâce pour une petite victoire toute simple : avoir pris le temps de prier avant de répondre avec impatience. Et toi, quelle petite grâce as-tu remarquée cette semaine ?",
+    category: 'Témoignage',
+    sharedConfession: '',
+    preferredConfession: 'Toutes',
+    status: 'waiting',
+    createdAtMs: Date.now() - 7 * 60 * 60 * 1000,
     isDemo: true,
   },
 ];

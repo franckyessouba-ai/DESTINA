@@ -39,6 +39,10 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
+    function isValidGender(val) {
+      return val in ['homme', 'femme'];
+    }
+
     function isValidConfession(val) {
       return val in ['Adventiste', 'Catholique', 'Évangélique', 'Protestant', 'Orthodoxe', 'Autre', 'Je préfère ne pas préciser'];
     }
@@ -81,12 +85,13 @@ service cloud.firestore {
 
     // --- Validation Blueprints (Anti-Update-Gap) ---
     function isValidUser(data, userId) {
-      return data.keys().hasAll(['uid', 'firstName', 'email', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'firstName', 'email', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['uid', 'firstName', 'email', 'gender', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'firstName', 'email', 'gender', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
         && data.uid == userId
         && isValidId(data.uid)
         && isValidString(data.firstName, 1, 60)
         && isValidString(data.email, 3, 180)
+        && isValidGender(data.gender)
         && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 10))
         && data.age is int && data.age >= 18 && data.age <= 120
         && isValidString(data.country, 2, 80)
@@ -102,9 +107,12 @@ service cloud.firestore {
     }
 
     function isValidBottle(data) {
-      return data.keys().hasAll(['senderId', 'recipientId', 'content', 'category', 'confession', 'shareConfession', 'preferredConfession', 'status', 'encounterId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['senderId', 'recipientId', 'content', 'category', 'confession', 'shareConfession', 'preferredConfession', 'status', 'encounterId', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['senderId', 'senderGender', 'targetGender', 'recipientId', 'content', 'category', 'confession', 'shareConfession', 'preferredConfession', 'status', 'encounterId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['senderId', 'senderGender', 'targetGender', 'recipientId', 'content', 'category', 'confession', 'shareConfession', 'preferredConfession', 'status', 'encounterId', 'createdAt', 'updatedAt'])
         && isValidId(data.senderId)
+        && isValidGender(data.senderGender)
+        && isValidGender(data.targetGender)
+        && data.targetGender != data.senderGender
         && data.recipientId is string && data.recipientId.size() <= 128
         && isValidString(data.content, 10, 600)
         && isValidBottleCategory(data.category)
@@ -118,10 +126,13 @@ service cloud.firestore {
     }
 
     function isValidBottleQueue(data) {
-      return data.keys().hasAll(['bottleId', 'senderId', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['bottleId', 'senderId', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['bottleId', 'senderId', 'senderGender', 'targetGender', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bottleId', 'senderId', 'senderGender', 'targetGender', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
         && isValidId(data.bottleId)
         && isValidId(data.senderId)
+        && isValidGender(data.senderGender)
+        && isValidGender(data.targetGender)
+        && data.targetGender != data.senderGender
         && isValidString(data.content, 10, 600)
         && isValidBottleCategory(data.category)
         && data.sharedConfession is string && data.sharedConfession.size() <= 40
@@ -324,8 +335,9 @@ service cloud.firestore {
             && incoming().updatedAt == request.time
             && !(existing().status in ['suspended', 'banned'])
             && incoming().status in ['available', 'waiting_bottle', 'active_encounter', 'pending_revelation', 'ended_encounter']
+            && ((!('gender' in existing()) && isValidGender(incoming().gender)) || incoming().gender == existing().gender)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'firstName', 'birthDate', 'age', 'country', 'confession',
+              'firstName', 'gender', 'birthDate', 'age', 'country', 'confession',
               'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession',
               'notificationsEnabled', 'status', 'activeEncounterId', 'updatedAt'
             ])
@@ -341,6 +353,8 @@ service cloud.firestore {
         && isSignedIn()
         && isValidBottle(incoming())
         && incoming().senderId == request.auth.uid
+        && incoming().senderGender == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
+        && incoming().targetGender != incoming().senderGender
         && incoming().recipientId == ''
         && incoming().status == 'waiting'
         && incoming().encounterId == ''
@@ -364,6 +378,11 @@ service cloud.firestore {
             existing().status == 'waiting'
             && existing().senderId != request.auth.uid
             && incoming().senderId == existing().senderId
+            && incoming().senderGender == existing().senderGender
+            && incoming().targetGender == existing().targetGender
+            && isValidGender(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender)
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender == existing().targetGender
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender != existing().senderGender
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && incoming().recipientId == request.auth.uid
@@ -381,6 +400,8 @@ service cloud.firestore {
         && isSignedIn()
         && isValidBottleQueue(incoming())
         && incoming().senderId == request.auth.uid
+        && incoming().senderGender == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
+        && incoming().targetGender != incoming().senderGender
         && incoming().status == 'waiting'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -391,7 +412,17 @@ service cloud.firestore {
           isAdmin() ||
           (
             existing().status == 'waiting'
-            && (existing().senderId != request.auth.uid || incoming().status == 'closed')
+            && incoming().senderGender == existing().senderGender
+            && incoming().targetGender == existing().targetGender
+            && (
+              (existing().senderId == request.auth.uid && incoming().status == 'closed') ||
+              (
+                existing().senderId != request.auth.uid
+                && isValidGender(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender)
+                && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender == existing().targetGender
+                && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender != existing().senderGender
+              )
+            )
             && incoming().status in ['taken', 'closed']
             && incoming().bottleId == existing().bottleId
             && incoming().senderId == existing().senderId
@@ -419,6 +450,9 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().startedAt == request.time
         && exists(/databases/$(database)/documents/bottles/$(incoming().bottleId))
+        && isValidGender(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender)
+        && get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.targetGender == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
+        && get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.senderGender != get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeEncounterId == '';
       allow update: if isValidId(encounterId)
         && isSignedIn()

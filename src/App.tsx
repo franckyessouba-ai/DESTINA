@@ -63,6 +63,7 @@ import {
   DEMO_PRAYER_REQUESTS,
   HOURS_72_MS,
   HOURS_96_MS,
+  oppositeGender,
   type AppScreen,
   type BottleCategory,
   type BottleRecord,
@@ -75,6 +76,7 @@ import {
   type DestinaNotification,
   type DestinaUser,
   type EncounterRecord,
+  type Gender,
   type IncomingBottle,
   type PrayerCategory,
   type PrayerComment,
@@ -85,6 +87,7 @@ import {
   type RevealedEncounter,
   type RevelationDecision,
 } from './types/destina';
+import type { LanguageCode } from './data/translations';
 
 const OCEAN_IMG = '/src/assets/images/destina_ocean_night_1797354531528.jpg';
 
@@ -92,6 +95,7 @@ const DEMO_USER: DestinaUser = {
   uid: 'demo_current_user',
   firstName: 'Visiteur',
   email: 'demo@destina.app',
+  gender: 'femme',
   age: 26,
   country: 'France',
   confession: 'Je préfère ne pas préciser',
@@ -102,6 +106,13 @@ const DEMO_USER: DestinaUser = {
   status: 'available',
   activeEncounterId: '',
 };
+
+function getEligibleDemoBottles(userGender: Gender): IncomingBottle[] {
+  const requiredSender = oppositeGender(userGender);
+  return DEMO_INCOMING_BOTTLES.filter(
+    (b) => b.senderGender === requiredSender && b.targetGender === userGender
+  );
+}
 
 export default function App() {
   const { nowMs: serverNowMs } = useServerClock();
@@ -123,6 +134,7 @@ export default function App() {
   // Navigation
   const [screen, setScreen] = useState<AppScreen>('home');
   const [bottleTab, setBottleTab] = useState<BottleViewMode>('write');
+  const [currentLang, setCurrentLang] = useState<LanguageCode>('fr');
 
   // Domain Data
   const [myBottles, setMyBottles] = useState<BottleRecord[]>([]);
@@ -278,7 +290,8 @@ export default function App() {
       pcMap[c.requestId] = [...(pcMap[c.requestId] || []), c];
     });
     setCommentsByPrayer(pcMap);
-    setIncomingBottle(DEMO_INCOMING_BOTTLES[0]);
+    setIncomingBottle(getEligibleDemoBottles(DEMO_USER.gender || 'femme')[0] || null);
+    setDemoQueueIndex(0);
     setNotifications([
       {
         id: 'demo-notif-1',
@@ -303,9 +316,12 @@ export default function App() {
   }) => {
     if (!userProfile) return;
     if (isDemoMode) {
+      const senderGender: Gender = userProfile.gender || 'femme';
       const demoBottle: BottleRecord = {
         id: `demo-sent-${Date.now()}`,
         senderId: userProfile.uid,
+        senderGender,
+        targetGender: oppositeGender(senderGender),
         recipientId: '',
         content: payload.content,
         category: payload.category,
@@ -339,7 +355,8 @@ export default function App() {
     try {
       if (isDemoMode) {
         await new Promise((r) => window.setTimeout(r, 450));
-        setIncomingBottle(DEMO_INCOMING_BOTTLES[demoQueueIndex % DEMO_INCOMING_BOTTLES.length]);
+        const pool = getEligibleDemoBottles(userProfile.gender || 'femme');
+        setIncomingBottle(pool.length > 0 ? pool[demoQueueIndex % pool.length] : null);
         return;
       }
       const found = await findRandomEligibleBottle(userProfile);
@@ -356,6 +373,10 @@ export default function App() {
     if (!userProfile) return;
     if (activeEncounter) {
       showToast('Une seule rencontre active est autorisée à la fois.', 'info');
+      return;
+    }
+    if (!userProfile.gender || bottle.senderGender === userProfile.gender || bottle.targetGender !== userProfile.gender) {
+      showToast('Cette bouteille n’est pas compatible avec votre profil (Homme ↔ Femme uniquement).', 'info');
       return;
     }
     if (isDemoMode || bottle.isDemo) {
@@ -412,9 +433,10 @@ export default function App() {
   const handleDeclineBottle = async (bottle: IncomingBottle) => {
     if (!userProfile) return;
     if (isDemoMode || bottle.isDemo) {
-      const nextIdx = (demoQueueIndex + 1) % DEMO_INCOMING_BOTTLES.length;
+      const pool = getEligibleDemoBottles(userProfile.gender || 'femme');
+      const nextIdx = pool.length > 0 ? (demoQueueIndex + 1) % pool.length : 0;
       setDemoQueueIndex(nextIdx);
-      setIncomingBottle(DEMO_INCOMING_BOTTLES[nextIdx]);
+      setIncomingBottle(pool.length > 0 ? pool[nextIdx] : null);
       showToast('La bouteille est repartie à la mer.', 'info');
       return;
     }
@@ -478,9 +500,12 @@ export default function App() {
           participantA: activeEncounter.participantA,
           participantB: userProfile.uid,
           participants: activeEncounter.participants,
-          firstNameA: 'Gabriel (exemple)',
+          firstNameA: userProfile.gender === 'homme' ? 'Claire (exemple)' : 'Gabriel (exemple)',
           firstNameB: userProfile.firstName,
-          sharedInfoA: 'Lyon · Passionné de musique louange et de randonnée (donnée de démonstration).',
+          sharedInfoA:
+            userProfile.gender === 'homme'
+              ? 'Bordeaux · Passionnée de chant et de lecture biblique (donnée de démonstration).'
+              : 'Lyon · Passionné de musique louange et de randonnée (donnée de démonstration).',
           sharedInfoB: '',
           isDemo: true,
         };
@@ -708,6 +733,7 @@ export default function App() {
   // Actions: Space & Moderation
   const handleSavePreferences = async (updates: {
     firstName: string;
+    gender?: Gender;
     country: string;
     confession: Confession;
     preferredConfession: PreferredConfession;
@@ -716,11 +742,23 @@ export default function App() {
     notificationsEnabled: boolean;
   }) => {
     if (!userProfile) return;
+    const genderChanged = isDemoMode && updates.gender && updates.gender !== userProfile.gender;
     setUserProfile((p) => (p ? { ...p, ...updates } : p));
-    if (!isDemoMode) {
-      await updateUserProfile(userProfile.uid, updates);
+    if (genderChanged && updates.gender) {
+      const pool = getEligibleDemoBottles(updates.gender);
+      setDemoQueueIndex(0);
+      setIncomingBottle(pool[0] || null);
     }
-    showToast('Préférences enregistrées.');
+    if (!isDemoMode) {
+      const { gender: _ignored, ...safeUpdates } = updates;
+      void _ignored;
+      await updateUserProfile(userProfile.uid, safeUpdates);
+    }
+    showToast(
+      genderChanged
+        ? `Mode démonstration mis à jour : seules les bouteilles de ${updates.gender === 'femme' ? 'hommes' : 'femmes'} sont affichées.`
+        : 'Préférences enregistrées.'
+    );
   };
 
   const handleSubmitReport = async (payload: {
@@ -812,6 +850,22 @@ export default function App() {
     );
   }
 
+  // Legacy signed-in profile created before opposite-gender rule requires selecting sex once
+  if (fbUser && userProfile && !isDemoMode && !userProfile.gender) {
+    return (
+      <AuthScreen
+        mode="complete-gender"
+        firebaseUid={fbUser.uid}
+        firebaseEmail={fbUser.email || ''}
+        onBack={() => void fbSignOut(auth)}
+        onAuthenticated={async () => {
+          const prof = await getUserProfile(fbUser.uid);
+          if (prof) setUserProfile(prof);
+        }}
+      />
+    );
+  }
+
   // Auth screen
   if (showAuth && !userProfile) {
     return (
@@ -850,6 +904,8 @@ export default function App() {
         currentScreen={screen}
         hasActiveEncounter={Boolean(activeEncounter)}
         isAdmin={isAdmin}
+        currentLang={currentLang}
+        onSelectLang={setCurrentLang}
         onNavigate={(s) => handleNavigate(s)}
       />
 

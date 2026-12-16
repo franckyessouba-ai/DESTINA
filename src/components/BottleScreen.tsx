@@ -11,6 +11,7 @@ import {
 import {
   BOTTLE_CATEGORIES,
   formatRelativeDate,
+  GENDER_LABELS,
   PREFERRED_CONFESSIONS,
   type BottleCategory,
   type BottleRecord,
@@ -135,7 +136,8 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
             Les Bouteilles
           </h1>
           <p className="mt-1 text-sm text-[#A9C5DC]">
-            Tu confies tes mots à la mer, sans choisir ton interlocuteur.
+            Tu confies tes mots à la mer. Chaque bouteille est strictement remise entre un homme et
+            une femme.
           </p>
         </div>
 
@@ -228,6 +230,12 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
 
           {launchingPhase === 'idle' && (
             <form onSubmit={handleLaunch} className="space-y-5">
+              <div className="rounded-xl border border-[#D4AF37]/25 bg-[#0A1633]/55 px-4 py-2.5 text-xs text-[#E5CA70]">
+                {user.gender === 'femme'
+                  ? 'Votre bouteille sera remise exclusivement à un homme.'
+                  : 'Votre bouteille sera remise exclusivement à une femme.'}
+              </div>
+
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-medium text-white">
@@ -358,8 +366,8 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                 Aucune nouvelle bouteille pour l’instant
               </h2>
               <p className="mt-2 text-sm text-[#A9C5DC]">
-                L’océan est calme en ce moment. Vous pouvez réessayer dans quelques instants ou
-                lancer votre propre bouteille.
+                L’océan est calme pour l’instant. Seules les bouteilles écrites par{' '}
+                {user.gender === 'femme' ? 'des hommes' : 'des femmes'} vous sont présentées.
               </p>
               <button
                 onClick={() => void onSearchIncoming()}
@@ -396,7 +404,9 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                   <div className="text-center py-4 max-w-md mx-auto">
                     <MailOpen className="mx-auto h-10 w-10 text-[#D4AF37]" />
                     <h2 className="mt-3 font-display text-3xl text-white">
-                      Une bouteille est arrivée
+                      {incomingBottle.senderGender === 'homme'
+                        ? 'La bouteille d’un homme est arrivée'
+                        : 'La bouteille d’une femme est arrivée'}
                     </h2>
                     <p className="mt-2 text-sm text-[#A9C5DC]">
                       Catégorie : {incomingBottle.category}
@@ -414,7 +424,9 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                 ) : (
                   <div className="space-y-5">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#A9C5DC]">
-                      <span className="font-semibold text-[#D4AF37]">Plume Anonyme</span>
+                      <span className="font-semibold text-[#D4AF37]">
+                        Plume Anonyme · {GENDER_LABELS[incomingBottle.senderGender]}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span>{incomingBottle.category}</span>
                       {incomingBottle.sharedConfession && (

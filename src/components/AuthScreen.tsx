@@ -7,12 +7,12 @@ import {
 } from 'firebase/auth';
 import { ArrowLeft, CheckCircle2, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { auth, googleProvider } from '../lib/firebase';
-import { createUserProfile } from '../services/destinaService';
-import { calculateAge, CONFESSIONS, type Confession } from '../types/destina';
+import { createUserProfile, updateUserProfile } from '../services/destinaService';
+import { calculateAge, CONFESSIONS, GENDER_LABELS, GENDERS, type Confession, type Gender } from '../types/destina';
 import { OceanBackdrop } from './OceanBackdrop';
 
 interface AuthScreenProps {
-  mode: 'login' | 'register' | 'complete-profile';
+  mode: 'login' | 'register' | 'complete-profile' | 'complete-gender';
   firebaseUid?: string;
   firebaseEmail?: string;
   initialDisplayName?: string;
@@ -30,10 +30,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onBack,
   onAuthenticated,
 }) => {
-  const [tab, setTab] = useState<'login' | 'register' | 'forgot' | 'complete-profile'>(initialMode);
+  const [tab, setTab] = useState<'login' | 'register' | 'forgot' | 'complete-profile' | 'complete-gender'>(initialMode);
   const [email, setEmail] = useState(firebaseEmail || '');
   const [password, setPassword] = useState('');
   const [firstName, setFirstName] = useState(initialDisplayName.split(' ')[0] || '');
+  const [gender, setGender] = useState<Gender | null>(null);
   const [birthDate, setBirthDate] = useState('1998-05-15');
   const [country, setCountry] = useState('France');
   const [confession, setConfession] = useState<Confession>('Je préfère ne pas préciser');
@@ -106,9 +107,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   };
 
-  const validateOnboarding = (): number | null => {
+  const validateOnboarding = (): { age: number; gender: Gender } | null => {
     if (!firstName.trim()) {
       setError('Veuillez indiquer votre prénom (il restera privé jusqu’à une révélation mutuelle).');
+      return null;
+    }
+    if (!gender) {
+      setError('Veuillez préciser si vous êtes une femme ou un homme (nécessaire pour la mise en relation Homme ↔ Femme).');
       return null;
     }
     const age = calculateAge(birthDate);
@@ -124,22 +129,23 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       setError('Veuillez confirmer que vous avez 18 ans ou plus et accepter la politique de confidentialité.');
       return null;
     }
-    return age;
+    return { age, gender };
   };
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const age = validateOnboarding();
-    if (age === null) return;
+    const validated = validateOnboarding();
+    if (!validated) return;
     setLoading(true);
     try {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       await createUserProfile(cred.user.uid, {
         firstName,
         email: email.trim(),
+        gender: validated.gender,
         birthDate,
-        age,
+        age: validated.age,
         country,
         confession,
       });
@@ -154,18 +160,37 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const handleCompleteProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const age = validateOnboarding();
-    if (age === null || !firebaseUid) return;
+    const validated = validateOnboarding();
+    if (!validated || !firebaseUid) return;
     setLoading(true);
     try {
       await createUserProfile(firebaseUid, {
         firstName,
         email: firebaseEmail || email.trim(),
+        gender: validated.gender,
         birthDate,
-        age,
+        age: validated.age,
         country,
         confession,
       });
+      onAuthenticated();
+    } catch (err) {
+      setError(mapAuthError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCompleteGender = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!gender || !firebaseUid) {
+      setError('Veuillez préciser si vous êtes une femme ou un homme.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await updateUserProfile(firebaseUid, { gender });
       onAuthenticated();
     } catch (err) {
       setError(mapAuthError(err));
@@ -193,13 +218,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               DESTINA
             </span>
             <p className="mt-1 text-xs text-[#A9C5DC]">
-              {tab === 'complete-profile'
+              {tab === 'complete-gender'
+                ? 'Mise à jour requise pour le respect des rencontres Homme ↔ Femme'
+                : tab === 'complete-profile'
                 ? 'Dernière étape pour préserver votre confidentialité'
                 : 'Vos informations personnelles restent strictement privées.'}
             </p>
           </div>
 
-          {tab !== 'complete-profile' && (
+          {tab !== 'complete-profile' && tab !== 'complete-gender' && (
             <>
               <button
                 type="button"
@@ -352,6 +379,45 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </form>
           )}
 
+          {tab === 'complete-gender' && (
+            <form onSubmit={handleCompleteGender} className="mt-5 space-y-4">
+              <p className="text-xs text-[#A9C5DC] leading-relaxed">
+                Sur DESTINA, chaque bouteille est strictement remise à une personne du sexe opposé
+                (<strong className="text-white">Femme ↔ Homme</strong>). Veuillez préciser votre sexe
+                pour continuer.
+              </p>
+              <div>
+                <label className="mb-1.5 block text-xs text-[#A9C5DC]">Je suis</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {GENDERS.map((g) => (
+                    <button
+                      type="button"
+                      key={g}
+                      onClick={() => setGender(g)}
+                      className={`min-h-[48px] rounded-xl border text-sm font-semibold transition ${
+                        gender === g
+                          ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#E5CA70]'
+                          : 'border-[#A9C5DC]/20 bg-[#0A1633] text-[#A9C5DC] hover:text-white'
+                      }`}
+                    >
+                      {GENDER_LABELS[g]}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-[#A9C5DC]/70">
+                  Ce choix est définitif et ne peut plus être modifié après validation.
+                </p>
+              </div>
+              <button
+                type="submit"
+                disabled={loading || !gender}
+                className="w-full min-h-[48px] rounded-xl bg-[#D4AF37] px-4 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] disabled:opacity-50"
+              >
+                {loading ? 'Enregistrement...' : 'Valider et continuer'}
+              </button>
+            </form>
+          )}
+
           {(tab === 'register' || tab === 'complete-profile') && (
             <form
               onSubmit={tab === 'register' ? handleRegister : handleCompleteProfile}
@@ -368,6 +434,29 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   placeholder="Ex : Claire"
                   className="w-full min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
                 />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs text-[#A9C5DC]">Je suis (requis · définitif)</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {GENDERS.map((g) => (
+                    <button
+                      type="button"
+                      key={g}
+                      onClick={() => setGender(g)}
+                      className={`min-h-[44px] rounded-xl border text-sm font-medium transition ${
+                        gender === g
+                          ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#E5CA70]'
+                          : 'border-[#A9C5DC]/20 bg-[#0A1633] text-[#A9C5DC] hover:text-white'
+                      }`}
+                    >
+                      {GENDER_LABELS[g]}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1 text-[11px] text-[#A9C5DC]/70">
+                  La bouteille associe strictement un homme et une femme.
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
