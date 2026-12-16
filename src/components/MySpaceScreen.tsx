@@ -10,6 +10,8 @@ import {
   GENDER_LABELS,
   GENDERS,
   PREFERRED_CONFESSIONS,
+  getAnonymousTag,
+  validateWallPseudo,
   type Confession,
   type DestinaUser,
   type Gender,
@@ -25,6 +27,7 @@ interface MySpaceScreenProps {
   isDemoMode: boolean;
   onSavePreferences: (updates: {
     firstName: string;
+    wallPseudo?: string;
     gender?: Gender;
     country: string;
     confession: Confession;
@@ -52,6 +55,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   onDeleteAccount,
 }) => {
   const [firstName, setFirstName] = useState(user.firstName);
+  const [wallPseudo, setWallPseudo] = useState(user.wallPseudo || '');
   const [gender, setGender] = useState<Gender>(user.gender || 'femme');
   const [country, setCountry] = useState(user.country);
   const [confession, setConfession] = useState<Confession>(user.confession);
@@ -68,15 +72,24 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [pseudoError, setPseudoError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const pseudoCheck = validateWallPseudo(wallPseudo, firstName);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!pseudoCheck.valid) {
+      setPseudoError(pseudoCheck.error);
+      return;
+    }
+    setPseudoError(null);
     setSaving(true);
     setSaved(false);
     try {
       await onSavePreferences({
         firstName,
+        wallPseudo: wallPseudo.trim(),
         ...(isDemoMode ? { gender } : {}),
         country,
         confession,
@@ -127,6 +140,36 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
               {user.age} ans
             </div>
           </div>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs text-[#A9C5DC]">
+              Pseudo anonyme (Mur communautaire)
+            </label>
+            <span className="text-[11px] text-[#A9C5DC]/65 tabular-nums">
+              {wallPseudo.trim().length} / 32
+            </span>
+          </div>
+          <input
+            type="text"
+            maxLength={32}
+            value={wallPseudo}
+            onChange={(e) => {
+              setWallPseudo(e.target.value);
+              setPseudoError(null);
+            }}
+            placeholder={`Ex. ColombeDePaix (par défaut : ${getAnonymousTag(user.uid)})`}
+            className="w-full min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white placeholder-[#A9C5DC]/45 focus:border-[#D4AF37] focus:outline-none"
+          />
+          {!pseudoCheck.valid || pseudoError ? (
+            <p className="mt-1 text-xs text-rose-300">{pseudoError || pseudoCheck.error}</p>
+          ) : (
+            <p className="mt-1 text-[11px] text-[#A9C5DC]/65">
+              Doit être différent de votre vrai prénom. En messagerie privée, votre identité
+              reste affichée sous « {getAnonymousTag(user.uid)} » jusqu’à révélation mutuelle.
+            </p>
+          )}
         </div>
 
         <div>

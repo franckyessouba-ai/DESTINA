@@ -31,6 +31,7 @@ import {
   fetchCommunityComments,
   fetchCommunityPosts,
   fetchMyBottles,
+  fetchMyCommunityReactions,
   fetchMyPrayerReactionIds,
   fetchNotifications,
   fetchPrayerComments,
@@ -52,6 +53,7 @@ import {
   submitRevelationDecision,
   togglePrayForRequest,
   unblockUser,
+  updateCommunityPost,
   updatePrayerStatus,
   updateUserProfile,
 } from './services/destinaService';
@@ -72,6 +74,7 @@ import {
   type CommunityCategory,
   type CommunityComment,
   type CommunityPost,
+  type CommunityReactionType,
   type Confession,
   type DestinaNotification,
   type DestinaUser,
@@ -149,7 +152,9 @@ export default function App() {
 
   const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>([]);
   const [commentsByPost, setCommentsByPost] = useState<Record<string, CommunityComment[]>>({});
-  const [reactedPostIds, setReactedPostIds] = useState<Set<string>>(new Set());
+  const [myCommunityReactions, setMyCommunityReactions] = useState<
+    Record<string, CommunityReactionType>
+  >({});
 
   const [prayerRequests, setPrayerRequests] = useState<PrayerRequest[]>([]);
   const [prayedIds, setPrayedIds] = useState<Set<string>>(new Set());
@@ -208,16 +213,19 @@ export default function App() {
   // Load real Firestore data when signed in with complete profile
   const loadRealData = useCallback(async (profile: DestinaUser) => {
     try {
-      const [bottles, posts, prayers, reactedPrayers, notifs, blocks] = await Promise.all([
-        fetchMyBottles(profile.uid),
-        fetchCommunityPosts(),
-        fetchPrayerRequests(),
-        fetchMyPrayerReactionIds(profile.uid),
-        fetchNotifications(profile.uid),
-        fetchBlockedUsers(profile.uid),
-      ]);
+      const [bottles, posts, myPostReactions, prayers, reactedPrayers, notifs, blocks] =
+        await Promise.all([
+          fetchMyBottles(profile.uid),
+          fetchCommunityPosts(),
+          fetchMyCommunityReactions(profile.uid),
+          fetchPrayerRequests(),
+          fetchMyPrayerReactionIds(profile.uid),
+          fetchNotifications(profile.uid),
+          fetchBlockedUsers(profile.uid),
+        ]);
       setMyBottles(bottles);
       setCommunityPosts(posts.length > 0 ? posts : DEMO_COMMUNITY_POSTS);
+      setMyCommunityReactions(myPostReactions);
       setPrayerRequests(prayers.length > 0 ? prayers : DEMO_PRAYER_REQUESTS);
       setPrayedIds(reactedPrayers);
       setNotifications(notifs);
@@ -579,15 +587,37 @@ export default function App() {
   };
 
   // Actions: Community Wall
-  const handleCreatePost = async (category: CommunityCategory, content: string) => {
+  const handleSaveWallPseudo = async (pseudo: string) => {
+    if (!userProfile) return;
+    const clean = pseudo.trim().slice(0, 32);
+    setUserProfile((p) => (p ? { ...p, wallPseudo: clean } : p));
+    if (!isDemoMode) {
+      await updateUserProfile(userProfile.uid, { wallPseudo: clean });
+    }
+    showToast(
+      clean
+        ? `Votre pseudo sur le mur est maintenant « ${clean} ».`
+        : 'Votre nom sur le mur utilisera votre identifiant anonyme par défaut.'
+    );
+  };
+
+  const handleCreatePost = async (
+    category: CommunityCategory,
+    content: string,
+    wallpaperId: string,
+    authorPseudo: string
+  ) => {
     if (!userProfile) return;
     if (isDemoMode) {
       const p: CommunityPost = {
         id: `demo-post-${Date.now()}`,
         authorId: userProfile.uid,
+        authorPseudo,
         category,
         content,
+        wallpaperId,
         reactionCount: 0,
+        reactionCounts: {},
         commentCount: 0,
         createdAtMs: Date.now(),
         isDemo: true,
@@ -596,20 +626,109 @@ export default function App() {
       showToast('Publication ajoutée anonymement.');
       return;
     }
-    await createCommunityPost(userProfile.uid, category, content);
-    const fresh = await fetchCommunityPosts();
-    setCommunityPosts(fresh);
-    showToast('Publication ajoutée anonymement.');
+    try {
+      const res = await createCommunityPost(
+        userProfile.uid,
+        category,
+        content,
+        wallpaperId,
+        authorPseudo
+      );
+      const fresh = await fetchCommunityPosts();
+      setCommunityPosts(fresh);
+      if (res.wasFiltered && res.warningMessage) {
+        showToast(res.warningMessage, 'info');
+      } else {
+        showToast('Publication ajoutée anonymement.');
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Impossible de publier ce message.',
+        'info'
+      );
+    }
   };
 
-  const handleReactPost = async (post: CommunityPost) => {
-    if (reactedPostIds.has(post.id)) return;
-    setReactedPostIds((prev) => new Set(prev).add(post.id));
+  const handleUpdatePost = async (
+    post: CommunityPost,
+    category: CommunityCategory,
+    content: string,
+    wallpaperId: string,
+    authorPseudo: string
+  ) => {
+    if (!userProfile) return;
+    if (isDemoMode || post.isDemo) {
+      setCommunityPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id ? { ...p, authorPseudo, category, content, wallpaperId } : p
+        )
+      );
+      showToast('Publication modifiée.');
+      return;
+    }
+    try {
+      const res = await updateCommunityPost(
+        post.id,
+        category,
+        content,
+        wallpaperId,
+        authorPseudo
+      );
+      setCommunityPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id
+            ? { ...p, authorPseudo, category, content: res.sanitizedText, wallpaperId }
+            : p
+        )
+      );
+      if (res.wasFiltered && res.warningMessage) {
+        showToast(res.warningMessage, 'info');
+      } else {
+        showToast('Publication modifiée.');
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Impossible de modifier la publication.',
+        'info'
+      );
+    }
+  };
+
+  const handleReactPost = async (post: CommunityPost, type: CommunityReactionType) => {
+    if (!userProfile) return;
+    const prevType = myCommunityReactions[post.id] || null;
+    const nextType: CommunityReactionType | null = prevType === type ? null : type;
+
+    setMyCommunityReactions((prev) => {
+      const copy = { ...prev };
+      if (nextType) copy[post.id] = nextType;
+      else delete copy[post.id];
+      return copy;
+    });
+
     setCommunityPosts((prev) =>
-      prev.map((p) => (p.id === post.id ? { ...p, reactionCount: p.reactionCount + 1 } : p))
+      prev.map((p) => {
+        if (p.id !== post.id) return p;
+        const nextCounts: Partial<Record<CommunityReactionType, number>> = {
+          ...(p.reactionCounts || {}),
+        };
+        let nextTotal = p.reactionCount || 0;
+        if (prevType) {
+          const val = Math.max(0, (nextCounts[prevType] || 0) - 1);
+          if (val > 0) nextCounts[prevType] = val;
+          else delete nextCounts[prevType];
+          nextTotal = Math.max(0, nextTotal - 1);
+        }
+        if (nextType) {
+          nextCounts[nextType] = (nextCounts[nextType] || 0) + 1;
+          nextTotal += 1;
+        }
+        return { ...p, reactionCount: nextTotal, reactionCounts: nextCounts };
+      })
     );
+
     if (!isDemoMode && !post.isDemo) {
-      await reactCommunityPost(post.id);
+      await reactCommunityPost(post, userProfile.uid, nextType, prevType);
     }
   };
 
@@ -627,22 +746,65 @@ export default function App() {
     setCommentsByPost((prev) => ({ ...prev, [postId]: list }));
   };
 
-  const handleAddPostComment = async (post: CommunityPost, content: string) => {
+  const handleAddPostComment = async (
+    post: CommunityPost,
+    content: string,
+    authorPseudo: string
+  ) => {
     if (!userProfile) return;
-    const optimistic: CommunityComment = {
-      id: `c-${Date.now()}`,
-      postId: post.id,
-      authorId: userProfile.uid,
-      content,
-      createdAtMs: Date.now(),
-      isDemo: post.isDemo || isDemoMode,
-    };
-    setCommentsByPost((prev) => ({ ...prev, [post.id]: [...(prev[post.id] || []), optimistic] }));
-    setCommunityPosts((prev) =>
-      prev.map((p) => (p.id === post.id ? { ...p, commentCount: p.commentCount + 1 } : p))
-    );
-    if (!isDemoMode && !post.isDemo) {
-      await addCommunityComment(post.id, userProfile.uid, content);
+    if (isDemoMode || post.isDemo) {
+      const optimistic: CommunityComment = {
+        id: `c-${Date.now()}`,
+        postId: post.id,
+        authorId: userProfile.uid,
+        authorPseudo,
+        content,
+        createdAtMs: Date.now(),
+        isDemo: true,
+      };
+      setCommentsByPost((prev) => ({
+        ...prev,
+        [post.id]: [...(prev[post.id] || []), optimistic],
+      }));
+      setCommunityPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id ? { ...p, commentCount: p.commentCount + 1 } : p
+        )
+      );
+      return;
+    }
+    try {
+      const res = await addCommunityComment(
+        post.id,
+        userProfile.uid,
+        content,
+        authorPseudo
+      );
+      const optimistic: CommunityComment = {
+        id: `c-${Date.now()}`,
+        postId: post.id,
+        authorId: userProfile.uid,
+        authorPseudo,
+        content: res.sanitizedText,
+        createdAtMs: Date.now(),
+      };
+      setCommentsByPost((prev) => ({
+        ...prev,
+        [post.id]: [...(prev[post.id] || []), optimistic],
+      }));
+      setCommunityPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id ? { ...p, commentCount: p.commentCount + 1 } : p
+        )
+      );
+      if (res.wasFiltered && res.warningMessage) {
+        showToast(res.warningMessage, 'info');
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Impossible de publier ce commentaire.',
+        'info'
+      );
     }
   };
 
@@ -733,6 +895,7 @@ export default function App() {
   // Actions: Space & Moderation
   const handleSavePreferences = async (updates: {
     firstName: string;
+    wallPseudo?: string;
     gender?: Gender;
     country: string;
     confession: Confession;
@@ -993,10 +1156,14 @@ export default function App() {
           {screen === 'community' && (
             <CommunityWallScreen
               currentUid={userProfile.uid}
+              userFirstName={userProfile.firstName}
+              userWallPseudo={userProfile.wallPseudo || ''}
               posts={communityPosts}
               commentsByPost={commentsByPost}
-              reactedPostIds={reactedPostIds}
+              myReactions={myCommunityReactions}
+              onSaveWallPseudo={handleSaveWallPseudo}
               onCreatePost={handleCreatePost}
+              onUpdatePost={handleUpdatePost}
               onReactPost={handleReactPost}
               onDeletePost={handleDeletePost}
               onLoadComments={handleLoadPostComments}

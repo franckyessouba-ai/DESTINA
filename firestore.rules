@@ -86,10 +86,11 @@ service cloud.firestore {
     // --- Validation Blueprints (Anti-Update-Gap) ---
     function isValidUser(data, userId) {
       return data.keys().hasAll(['uid', 'firstName', 'email', 'gender', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'firstName', 'email', 'gender', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'firstName', 'wallPseudo', 'email', 'gender', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
         && data.uid == userId
         && isValidId(data.uid)
         && isValidString(data.firstName, 1, 60)
+        && (!('wallPseudo' in data) || (data.wallPseudo is string && data.wallPseudo.size() <= 32))
         && isValidString(data.email, 3, 180)
         && isValidGender(data.gender)
         && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 10))
@@ -206,23 +207,46 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCommunityReactionType(val) {
+      return val in ['like', 'heart', 'amen', 'encourage', 'support', 'joy'];
+    }
+
+    function isValidReactionCounts(m) {
+      return m is map
+        && m.keys().hasOnly(['like', 'heart', 'amen', 'encourage', 'support', 'joy']);
+    }
+
     function isValidCommunityPost(data) {
       return data.keys().hasAll(['authorId', 'category', 'content', 'reactionCount', 'commentCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['authorId', 'category', 'content', 'reactionCount', 'commentCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorId', 'authorPseudo', 'category', 'content', 'wallpaperId', 'reactionCount', 'reactionCounts', 'commentCount', 'createdAt', 'updatedAt'])
         && isValidId(data.authorId)
+        && (!('authorPseudo' in data) || (data.authorPseudo is string && data.authorPseudo.size() <= 32))
         && isValidCommunityCategory(data.category)
         && isValidString(data.content, 5, 1200)
+        && (!('wallpaperId' in data) || (data.wallpaperId is string && data.wallpaperId.size() <= 60))
         && data.reactionCount is int && data.reactionCount >= 0
+        && (!('reactionCounts' in data) || isValidReactionCounts(data.reactionCounts))
         && data.commentCount is int && data.commentCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityReaction(data) {
+      return data.keys().hasAll(['postId', 'userId', 'type', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['postId', 'userId', 'type', 'createdAt', 'updatedAt'])
+        && isValidId(data.postId)
+        && isValidId(data.userId)
+        && isValidCommunityReactionType(data.type)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidCommunityComment(data) {
       return data.keys().hasAll(['postId', 'authorId', 'content', 'createdAt'])
-        && data.keys().hasOnly(['postId', 'authorId', 'content', 'createdAt'])
+        && data.keys().hasOnly(['postId', 'authorId', 'authorPseudo', 'content', 'createdAt'])
         && isValidId(data.postId)
         && isValidId(data.authorId)
+        && (!('authorPseudo' in data) || (data.authorPseudo is string && data.authorPseudo.size() <= 32))
         && isValidString(data.content, 1, 500)
         && data.createdAt is timestamp;
     }
@@ -337,7 +361,7 @@ service cloud.firestore {
             && incoming().status in ['available', 'waiting_bottle', 'active_encounter', 'pending_revelation', 'ended_encounter']
             && ((!('gender' in existing()) && isValidGender(incoming().gender)) || incoming().gender == existing().gender)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'firstName', 'gender', 'birthDate', 'age', 'country', 'confession',
+              'firstName', 'wallPseudo', 'gender', 'birthDate', 'age', 'country', 'confession',
               'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession',
               'notificationsEnabled', 'status', 'activeEncounterId', 'updatedAt'
             ])
@@ -563,14 +587,26 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
+            existing().authorId == request.auth.uid
+            && incoming().authorId == existing().authorId
+            && incoming().reactionCount == existing().reactionCount
+            && incoming().commentCount == existing().commentCount
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['authorPseudo', 'category', 'content', 'wallpaperId', 'updatedAt'])
+          ) ||
+          (
             incoming().authorId == existing().authorId
             && incoming().category == existing().category
             && incoming().content == existing().content
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && (
-              (incoming().reactionCount == existing().reactionCount + 1 && incoming().diff(existing()).affectedKeys().hasOnly(['reactionCount', 'updatedAt'])) ||
-              (incoming().commentCount == existing().commentCount + 1 && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']))
+              (incoming().reactionCount >= existing().reactionCount - 1
+                && incoming().reactionCount <= existing().reactionCount + 1
+                && incoming().diff(existing()).affectedKeys().hasOnly(['reactionCount', 'reactionCounts', 'updatedAt'])) ||
+              (incoming().commentCount == existing().commentCount + 1
+                && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']))
             )
           )
         );
@@ -586,6 +622,27 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && exists(/databases/$(database)/documents/community_posts/$(incoming().postId));
       allow delete: if isValidId(commentId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /community_reactions/{reactionId} {
+      allow get: if isValidId(reactionId) && isSignedIn();
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isValidId(reactionId) && isSignedIn()
+        && isValidCommunityReaction(incoming())
+        && incoming().userId == request.auth.uid
+        && reactionId == incoming().postId + '_' + request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/community_posts/$(incoming().postId));
+      allow update: if isValidId(reactionId) && isSignedIn()
+        && isValidCommunityReaction(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().postId == existing().postId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'updatedAt']);
+      allow delete: if isValidId(reactionId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     match /prayer_requests/{requestId} {

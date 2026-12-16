@@ -19,6 +19,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { filterContactInfo, type ContactFilterResult } from '../lib/contactFilter';
+import { moderateText } from '../lib/moderationFilter';
 import {
   HOURS_72_MS,
   HOURS_96_MS,
@@ -30,6 +31,7 @@ import {
   type CommunityCategory,
   type CommunityComment,
   type CommunityPost,
+  type CommunityReactionType,
   type Confession,
   type DestinaNotification,
   type DestinaUser,
@@ -76,6 +78,7 @@ export async function getUserProfile(uid: string): Promise<DestinaUser | null> {
     return {
       uid: d.uid,
       firstName: d.firstName,
+      wallPseudo: typeof d.wallPseudo === 'string' ? d.wallPseudo : '',
       email: d.email,
       gender: d.gender === 'homme' || d.gender === 'femme' ? d.gender : undefined,
       birthDate: d.birthDate,
@@ -137,6 +140,7 @@ export async function updateUserProfile(
   uid: string,
   updates: Partial<{
     firstName: string;
+    wallPseudo: string;
     gender: Gender;
     birthDate: string;
     age: number;
@@ -689,10 +693,13 @@ export async function fetchCommunityPosts(): Promise<CommunityPost[]> {
         return {
           id: s.id,
           authorId: d.authorId,
+          authorPseudo: typeof d.authorPseudo === 'string' && d.authorPseudo ? d.authorPseudo : undefined,
           category: d.category,
           content: d.content,
           reactionCount: d.reactionCount || 0,
+          reactionCounts: d.reactionCounts || {},
           commentCount: d.commentCount || 0,
+          wallpaperId: typeof d.wallpaperId === 'string' && d.wallpaperId ? d.wallpaperId : 'solid-midnight',
           createdAtMs: toMs(d.createdAt),
         } as CommunityPost;
       })
@@ -705,32 +712,145 @@ export async function fetchCommunityPosts(): Promise<CommunityPost[]> {
 export async function createCommunityPost(
   authorId: string,
   category: CommunityCategory,
-  content: string
-): Promise<string> {
+  content: string,
+  wallpaperId = 'solid-midnight',
+  authorPseudo = ''
+): Promise<{ id: string; wasFiltered: boolean; warningMessage: string | null }> {
+  const mod = moderateText(content.trim().slice(0, 1200));
+  if (mod.containsSevereThreat) {
+    throw new Error(
+      'Ce message contient des propos graves ou menaçants et ne peut pas être publié. Merci de garder des paroles respectueuses.'
+    );
+  }
+  const cleanPseudo = authorPseudo.trim().slice(0, 32);
   try {
     const ref = await addDoc(collection(db, 'community_posts'), {
       authorId,
+      authorPseudo: cleanPseudo,
       category,
-      content: content.trim().slice(0, 1200),
+      content: mod.sanitizedText,
+      wallpaperId: wallpaperId.slice(0, 60),
       reactionCount: 0,
+      reactionCounts: {},
       commentCount: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return ref.id;
+    return {
+      id: ref.id,
+      wasFiltered: mod.wasFiltered,
+      warningMessage: mod.warningMessage,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, 'community_posts');
   }
 }
 
-export async function reactCommunityPost(postId: string): Promise<void> {
+export async function updateCommunityPost(
+  postId: string,
+  category: CommunityCategory,
+  content: string,
+  wallpaperId = 'solid-midnight',
+  authorPseudo = ''
+): Promise<{ sanitizedText: string; wasFiltered: boolean; warningMessage: string | null }> {
+  const mod = moderateText(content.trim().slice(0, 1200));
+  if (mod.containsSevereThreat) {
+    throw new Error(
+      'Ce message contient des propos graves ou menaçants et ne peut pas être publié.'
+    );
+  }
+  const cleanPseudo = authorPseudo.trim().slice(0, 32);
   try {
     await updateDoc(doc(db, 'community_posts', postId), {
-      reactionCount: increment(1),
+      authorPseudo: cleanPseudo,
+      category,
+      content: mod.sanitizedText,
+      wallpaperId: wallpaperId.slice(0, 60),
       updatedAt: serverTimestamp(),
     });
+    return {
+      sanitizedText: mod.sanitizedText,
+      wasFiltered: mod.wasFiltered,
+      warningMessage: mod.warningMessage,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `community_posts/${postId}`);
+  }
+}
+
+export async function fetchMyCommunityReactions(
+  uid: string
+): Promise<Record<string, CommunityReactionType>> {
+  try {
+    const q = query(
+      collection(db, 'community_reactions'),
+      where('userId', '==', uid),
+      limit(150)
+    );
+    const snap = await getDocs(q);
+    const map: Record<string, CommunityReactionType> = {};
+    snap.docs.forEach((s) => {
+      const d = s.data();
+      if (d.postId && d.type) {
+        map[d.postId as string] = d.type as CommunityReactionType;
+      }
+    });
+    return map;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'community_reactions');
+  }
+}
+
+export async function reactCommunityPost(
+  post: CommunityPost,
+  userId: string,
+  nextType: CommunityReactionType | null,
+  prevType: CommunityReactionType | null
+): Promise<void> {
+  const postRef = doc(db, 'community_posts', post.id);
+  const reactionRef = doc(db, 'community_reactions', `${post.id}_${userId}`);
+  const nextCounts: Partial<Record<CommunityReactionType, number>> = {
+    ...(post.reactionCounts || {}),
+  };
+
+  let nextTotal = post.reactionCount || 0;
+  if (prevType) {
+    const prevVal = Math.max(0, (nextCounts[prevType] || 0) - 1);
+    if (prevVal > 0) nextCounts[prevType] = prevVal;
+    else delete nextCounts[prevType];
+    nextTotal = Math.max(0, nextTotal - 1);
+  }
+  if (nextType) {
+    nextCounts[nextType] = (nextCounts[nextType] || 0) + 1;
+    nextTotal += 1;
+  }
+
+  try {
+    const batch = writeBatch(db);
+    if (!nextType) {
+      batch.delete(reactionRef);
+    } else if (!prevType) {
+      batch.set(reactionRef, {
+        postId: post.id,
+        userId,
+        type: nextType,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(reactionRef, {
+        type: nextType,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.update(postRef, {
+      reactionCount: nextTotal,
+      reactionCounts: nextCounts,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `community_posts/${post.id}`);
   }
 }
 
@@ -757,6 +877,7 @@ export async function fetchCommunityComments(postId: string): Promise<CommunityC
           id: s.id,
           postId: d.postId,
           authorId: d.authorId,
+          authorPseudo: typeof d.authorPseudo === 'string' && d.authorPseudo ? d.authorPseudo : undefined,
           content: d.content,
           createdAtMs: toMs(d.createdAt),
         } as CommunityComment;
@@ -770,15 +891,24 @@ export async function fetchCommunityComments(postId: string): Promise<CommunityC
 export async function addCommunityComment(
   postId: string,
   authorId: string,
-  content: string
-): Promise<void> {
+  content: string,
+  authorPseudo = ''
+): Promise<{ sanitizedText: string; wasFiltered: boolean; warningMessage: string | null }> {
+  const mod = moderateText(content.trim().slice(0, 500));
+  if (mod.containsSevereThreat) {
+    throw new Error(
+      'Ce commentaire contient des propos graves ou menaçants et ne peut pas être publié.'
+    );
+  }
+  const cleanPseudo = authorPseudo.trim().slice(0, 32);
   try {
     const batch = writeBatch(db);
     const cRef = doc(collection(db, 'community_comments'));
     batch.set(cRef, {
       postId,
       authorId,
-      content: content.trim().slice(0, 500),
+      authorPseudo: cleanPseudo,
+      content: mod.sanitizedText,
       createdAt: serverTimestamp(),
     });
     batch.update(doc(db, 'community_posts', postId), {
@@ -786,6 +916,11 @@ export async function addCommunityComment(
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
+    return {
+      sanitizedText: mod.sanitizedText,
+      wasFiltered: mod.wasFiltered,
+      warningMessage: mod.warningMessage,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'community_comments');
   }

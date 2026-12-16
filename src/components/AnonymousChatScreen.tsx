@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {
   formatTime,
+  getAnonymousTag,
   getCountdownState,
   type ChatMessage,
   type EncounterRecord,
@@ -54,6 +55,10 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const scrollEndRef = useRef<HTMLDivElement>(null);
 
   const countdown = getCountdownState(encounter.startedAtMs, encounter.endsAtMs, serverNowMs);
+  const otherUid =
+    encounter.participantA === currentUid ? encounter.participantB : encounter.participantA;
+  const otherTag = getAnonymousTag(otherUid);
+  const myTag = getAnonymousTag(currentUid);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -104,7 +109,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
           </button>
           <div className="min-w-0">
             <h1 className="font-display text-2xl font-semibold text-white truncate">
-              Anonymat
+              {otherTag}
             </h1>
             <p className="text-xs text-[#A9C5DC] truncate tabular-nums">
               {encounter.category} · {countdown.summary} ({remainingFormatted})
@@ -207,12 +212,15 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
 
         {messages.map((msg) => {
           const isMine = msg.senderId === currentUid;
+          const senderTag = isMine ? myTag : getAnonymousTag(msg.senderId);
           return (
             <div
               key={msg.id}
               className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
             >
-              <span className="mb-1 px-1 text-[11px] text-[#A9C5DC]/80">Anonymat</span>
+              <span className="mb-1 px-1 text-[11px] text-[#A9C5DC]/80 tabular-nums">
+                {senderTag}
+              </span>
               <div
                 className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                   isMine
@@ -260,7 +268,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           maxLength={1200}
-          placeholder="Écrire à Anonymat…"
+          placeholder={`Écrire à ${otherTag}…`}
           className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#142B50]/70 px-4 text-sm text-white placeholder-[#A9C5DC]/45 focus:border-[#D4AF37] focus:outline-none"
         />
         <button

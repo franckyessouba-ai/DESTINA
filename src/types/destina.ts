@@ -108,6 +108,7 @@ export type BottleViewMode = 'hub' | 'write' | 'receive' | 'log';
 export interface DestinaUser {
   uid: string;
   firstName: string;
+  wallPseudo?: string;
   email: string;
   gender?: Gender;
   birthDate?: string;
@@ -198,12 +199,37 @@ export interface RevealedEncounter {
   isDemo?: boolean;
 }
 
+export const COMMUNITY_REACTION_TYPES = [
+  'like',
+  'heart',
+  'amen',
+  'encourage',
+  'support',
+  'joy',
+] as const;
+
+export type CommunityReactionType = (typeof COMMUNITY_REACTION_TYPES)[number];
+
+export const COMMUNITY_REACTION_META: Record<
+  CommunityReactionType,
+  { emoji: string; label: string }
+> = {
+  like: { emoji: '👍', label: "J'aime" },
+  heart: { emoji: '❤️', label: 'Amour' },
+  amen: { emoji: '🙏', label: 'Amen' },
+  encourage: { emoji: '✨', label: 'Courage' },
+  support: { emoji: '🤝', label: 'Soutien' },
+  joy: { emoji: '😊', label: 'Joie' },
+};
+
 export interface CommunityPost {
   id: string;
   authorId: string;
+  authorPseudo?: string;
   category: CommunityCategory;
   content: string;
   reactionCount: number;
+  reactionCounts?: Partial<Record<CommunityReactionType, number>>;
   commentCount: number;
   createdAtMs: number;
   wallpaperId?: string;
@@ -214,6 +240,7 @@ export interface CommunityComment {
   id: string;
   postId: string;
   authorId: string;
+  authorPseudo?: string;
   content: string;
   createdAtMs: number;
   isDemo?: boolean;
@@ -373,6 +400,58 @@ export function makeExclusionId(uidA: string, uidB: string): string {
   return [uidA, uidB].sort().join('_');
 }
 
+export function getAnonymousNumber(uid: string): number {
+  let hash = 0;
+  for (let i = 0; i < uid.length; i += 1) {
+    hash = (hash * 31 + uid.charCodeAt(i)) >>> 0;
+  }
+  return 1000 + (hash % 9000);
+}
+
+export function getAnonymousTag(uid: string): string {
+  return `Anonyme #${getAnonymousNumber(uid)}`;
+}
+
+function normalizeNameForCompare(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '');
+}
+
+export function validateWallPseudo(
+  pseudo: string,
+  realFirstName: string
+): { valid: boolean; error: string | null } {
+  const trimmed = pseudo.trim();
+  if (!trimmed) {
+    return { valid: true, error: null };
+  }
+  if (trimmed.length < 2) {
+    return {
+      valid: false,
+      error: 'Le pseudo doit contenir au moins 2 caractères.',
+    };
+  }
+  if (trimmed.length > 32) {
+    return {
+      valid: false,
+      error: 'Le pseudo ne doit pas dépasser 32 caractères.',
+    };
+  }
+  const normPseudo = normalizeNameForCompare(trimmed);
+  const normReal = normalizeNameForCompare(realFirstName || '');
+  if (normReal.length >= 2 && (normPseudo === normReal || normPseudo.includes(normReal))) {
+    return {
+      valid: false,
+      error: 'Votre pseudo anonyme doit être différent de votre vrai prénom.',
+    };
+  }
+  return { valid: true, error: null };
+}
+
 export function calculateAge(birthDateStr: string): number {
   const birth = new Date(birthDateStr);
   if (Number.isNaN(birth.getTime())) return 0;
@@ -484,34 +563,43 @@ export const DEMO_COMMUNITY_POSTS: CommunityPost[] = [
   {
     id: 'demo-post-1',
     authorId: 'demo_author_1',
+    authorPseudo: 'ÉtoileDuMatin',
     category: 'Témoignage',
     content:
       "Après deux années de recherche d'emploi et beaucoup de moments de découragement, j'ai finalement signé un contrat dans une équipe respectueuse. Je veux remercier tous ceux qui ont prié avec moi dans le silence. Dieu est fidèle même quand le chemin semble long.",
     reactionCount: 28,
+    reactionCounts: { amen: 14, heart: 9, like: 5 },
     commentCount: 2,
     createdAtMs: Date.now() - 2 * 60 * 60 * 1000,
+    wallpaperId: 'grad-gold-beige',
     isDemo: true,
   },
   {
     id: 'demo-post-2',
     authorId: 'demo_author_2',
+    authorPseudo: 'ColombeDePaix',
     category: 'Réflexion biblique',
     content:
       "« Ne vous inquiétez de rien ; mais en toute chose faites connaître vos besoins à Dieu par des prières et des supplications, avec des actions de grâces. » (Philippiens 4:6). Ce verset m'a rappelé aujourd'hui que la gratitude précède souvent la paix du cœur.",
     reactionCount: 41,
+    reactionCounts: { amen: 21, encourage: 12, heart: 8 },
     commentCount: 1,
     createdAtMs: Date.now() - 7 * 60 * 60 * 1000,
+    wallpaperId: 'grad-ocean-turq',
     isDemo: true,
   },
   {
     id: 'demo-post-3',
     authorId: 'demo_author_3',
+    authorPseudo: 'PèlerinSerein',
     category: 'Question de foi',
     content:
       "Comment faites-vous pour préserver un vrai temps de silence et de prière quotidienne quand vos journées de travail et de famille sont très chargées ? Vos conseils pratiques m'aideraient beaucoup.",
     reactionCount: 19,
+    reactionCounts: { like: 9, support: 7, amen: 3 },
     commentCount: 1,
     createdAtMs: Date.now() - 18 * 60 * 60 * 1000,
+    wallpaperId: 'solid-midnight',
     isDemo: true,
   },
 ];
@@ -521,6 +609,7 @@ export const DEMO_COMMUNITY_COMMENTS: CommunityComment[] = [
     id: 'demo-cc-1',
     postId: 'demo-post-1',
     authorId: 'demo_c_1',
+    authorPseudo: 'BriseDouce',
     content: "Quelle joie de lire ce témoignage ! Félicitations, cela redonne beaucoup d'espérance à ceux qui attendent encore.",
     createdAtMs: Date.now() - 90 * 60 * 1000,
     isDemo: true,
@@ -529,6 +618,7 @@ export const DEMO_COMMUNITY_COMMENTS: CommunityComment[] = [
     id: 'demo-cc-2',
     postId: 'demo-post-1',
     authorId: 'demo_c_2',
+    authorPseudo: 'EspoirFidèle',
     content: 'Sois béni(e) dans cette nouvelle étape !',
     createdAtMs: Date.now() - 40 * 60 * 1000,
     isDemo: true,
@@ -537,6 +627,7 @@ export const DEMO_COMMUNITY_COMMENTS: CommunityComment[] = [
     id: 'demo-cc-3',
     postId: 'demo-post-2',
     authorId: 'demo_c_3',
+    authorPseudo: 'PhareDeNuit',
     content: "Merci pour ce rappel, j'avais besoin de lire ce verset ce soir.",
     createdAtMs: Date.now() - 4 * 60 * 60 * 1000,
     isDemo: true,
@@ -545,6 +636,7 @@ export const DEMO_COMMUNITY_COMMENTS: CommunityComment[] = [
     id: 'demo-cc-4',
     postId: 'demo-post-3',
     authorId: 'demo_c_4',
+    authorPseudo: 'SourceDeJoie',
     content: "Dix minutes le matin avant même de regarder mon téléphone ont transformé mes journées.",
     createdAtMs: Date.now() - 10 * 60 * 60 * 1000,
     isDemo: true,
