@@ -5,6 +5,7 @@ import { CheckCircle2, Info, X } from 'lucide-react';
 import { AdminScreen } from './components/AdminScreen';
 import { AnonymousChatScreen } from './components/AnonymousChatScreen';
 import { AuthScreen } from './components/AuthScreen';
+import { BibleScreen } from './components/BibleScreen';
 import { BottleScreen } from './components/BottleScreen';
 import { CommunityWallScreen } from './components/CommunityWallScreen';
 import { HomeScreen } from './components/HomeScreen';
@@ -16,8 +17,21 @@ import { OfflineIndicator } from './components/PWAInstallButton';
 import { ReportModal } from './components/ReportModal';
 import { RevelationScreen } from './components/RevelationScreen';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import { parseBibleReference } from './data/bibleBooks';
 import { useServerClock } from './hooks/useServerClock';
 import { auth, db, handleFirestoreError, isCurrentUserAdmin, OperationType, testConnection } from './lib/firebase';
+import {
+  fetchBibleProgress,
+  fetchPublishedBibleResources,
+  loadLocalBibleProgress,
+  saveBibleProgress,
+  saveLocalBibleProgress,
+} from './services/bibleFirestoreService';
+import type {
+  BibleReferenceTarget,
+  BibleResourceDoc,
+  BibleSubSection,
+} from './types/bible';
 import {
   acceptBottleAndCreateEncounter,
   addCommunityComment,
@@ -32,6 +46,7 @@ import {
   fetchCommunityPosts,
   fetchMyBottles,
   fetchMyCommunityReactions,
+  fetchMyCommunityViewIds,
   fetchMyPrayerReactionIds,
   fetchNotifications,
   fetchPrayerComments,
@@ -40,13 +55,13 @@ import {
   getMyDecision,
   getRevealedEncounter,
   getUserProfile,
-  incrementCommunityPostView,
   launchBottle,
   leaveEncounterEarly,
   markNotificationRead,
   parseEncounterDoc,
   parseMessageDoc,
   reactCommunityPost,
+  recordCommunityPostView,
   runServerContactFilter,
   saveRevealedProfileShare,
   sendEncounterMessage,
@@ -91,7 +106,7 @@ import {
   type RevealedEncounter,
   type RevelationDecision,
 } from './types/destina';
-import type { LanguageCode } from './data/translations';
+import { SUPPORTED_LANGUAGES, type LanguageCode } from './data/translations';
 
 const OCEAN_IMG = '/src/assets/images/destina_ocean_night_1797354531528.jpg';
 
@@ -138,7 +153,29 @@ export default function App() {
   // Navigation
   const [screen, setScreen] = useState<AppScreen>('home');
   const [bottleTab, setBottleTab] = useState<BottleViewMode>('write');
-  const [currentLang, setCurrentLang] = useState<LanguageCode>('fr');
+  const [currentLang, setCurrentLangState] = useState<LanguageCode>(() => {
+    try {
+      const saved = localStorage.getItem('destina_lang');
+      if (saved && SUPPORTED_LANGUAGES.some((l) => l.code === saved)) {
+        return saved as LanguageCode;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'fr';
+  });
+  const setCurrentLang = useCallback((lang: LanguageCode) => {
+    setCurrentLangState(lang);
+    try {
+      localStorage.setItem('destina_lang', lang);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+  const [bibleSubSection, setBibleSubSection] = useState<BibleSubSection | undefined>(undefined);
+  const [bibleTargetRef, setBibleTargetRef] = useState<BibleReferenceTarget | null>(null);
+  const [publishedBibleResources, setPublishedBibleResources] = useState<BibleResourceDoc[]>([]);
+  const [bibleProgressVersion, setBibleProgressVersion] = useState(0);
 
   // Domain Data
   const [myBottles, setMyBottles] = useState<BottleRecord[]>([]);
@@ -156,6 +193,7 @@ export default function App() {
   const [myCommunityReactions, setMyCommunityReactions] = useState<
     Record<string, CommunityReactionType>
   >({});
+  const [viewedCommunityPostIds, setViewedCommunityPostIds] = useState<Set<string>>(new Set());
 
   const [prayerRequests, setPrayerRequests] = useState<PrayerRequest[]>([]);
   const [prayedIds, setPrayedIds] = useState<Set<string>>(new Set());
@@ -214,23 +252,27 @@ export default function App() {
   // Load real Firestore data when signed in with complete profile
   const loadRealData = useCallback(async (profile: DestinaUser) => {
     try {
-      const [bottles, posts, myPostReactions, prayers, reactedPrayers, notifs, blocks] =
+      const [bottles, posts, myPostReactions, myViewIds, prayers, reactedPrayers, notifs, blocks, bibleRes] =
         await Promise.all([
           fetchMyBottles(profile.uid),
           fetchCommunityPosts(),
           fetchMyCommunityReactions(profile.uid),
+          fetchMyCommunityViewIds(profile.uid),
           fetchPrayerRequests(),
           fetchMyPrayerReactionIds(profile.uid),
           fetchNotifications(profile.uid),
           fetchBlockedUsers(profile.uid),
+          fetchPublishedBibleResources(),
         ]);
       setMyBottles(bottles);
       setCommunityPosts(posts.length > 0 ? posts : DEMO_COMMUNITY_POSTS);
       setMyCommunityReactions(myPostReactions);
+      setViewedCommunityPostIds(myViewIds);
       setPrayerRequests(prayers.length > 0 ? prayers : DEMO_PRAYER_REQUESTS);
       setPrayedIds(reactedPrayers);
       setNotifications(notifs);
       setBlockedIds(blocks);
+      setPublishedBibleResources(bibleRes);
     } catch {
       showToast('Certaines données n’ont pas pu être chargées.', 'info');
     }
@@ -287,6 +329,8 @@ export default function App() {
   const enterDemoMode = () => {
     setIsDemoMode(true);
     setUserProfile(DEMO_USER);
+    setViewedCommunityPostIds(new Set());
+    setMyCommunityReactions({});
     setCommunityPosts(DEMO_COMMUNITY_POSTS);
     const ccMap: Record<string, CommunityComment[]> = {};
     DEMO_COMMUNITY_COMMENTS.forEach((c) => {
@@ -735,16 +779,39 @@ export default function App() {
 
   const handleViewPost = useCallback(
     (post: CommunityPost) => {
-      setCommunityPosts((prev) =>
-        prev.map((p) =>
-          p.id === post.id ? { ...p, viewCount: (p.viewCount || 0) + 1 } : p
-        )
-      );
-      if (!isDemoMode && !post.isDemo) {
-        void incrementCommunityPostView(post.id);
+      if (!userProfile) return;
+      // Never count an author's own views on their own post
+      if (post.authorId === userProfile.uid) return;
+      // Never count a post already viewed by this account
+      if (viewedCommunityPostIds.has(post.id)) return;
+
+      setViewedCommunityPostIds((prev) => {
+        if (prev.has(post.id)) return prev;
+        const next = new Set(prev);
+        next.add(post.id);
+        return next;
+      });
+
+      if (isDemoMode || post.isDemo) {
+        setCommunityPosts((prev) =>
+          prev.map((p) =>
+            p.id === post.id ? { ...p, viewCount: (p.viewCount || 0) + 1 } : p
+          )
+        );
+        return;
       }
+
+      void recordCommunityPostView(post, userProfile.uid).then((recorded) => {
+        if (recorded) {
+          setCommunityPosts((prev) =>
+            prev.map((p) =>
+              p.id === post.id ? { ...p, viewCount: (p.viewCount || 0) + 1 } : p
+            )
+          );
+        }
+      });
     },
-    [isDemoMode]
+    [isDemoMode, userProfile, viewedCommunityPostIds]
   );
 
   const handleDeletePost = async (post: CommunityPost) => {
@@ -961,6 +1028,8 @@ export default function App() {
     setActiveEncounter(null);
     setMessages([]);
     setRevealedData(null);
+    setMyCommunityReactions({});
+    setViewedCommunityPostIds(new Set());
     setShowAuth(false);
     setScreen('home');
   };
@@ -978,6 +1047,57 @@ export default function App() {
     if (bTab) setBottleTab(bTab);
     setScreen(target);
   };
+
+  const handleOpenBible = useCallback((sub?: BibleSubSection, refText?: string) => {
+    setBibleSubSection(sub || 'reader');
+    if (refText) {
+      const parsed = parseBibleReference(refText);
+      setBibleTargetRef(parsed || null);
+    } else {
+      setBibleTargetRef(null);
+    }
+    setScreen('bible');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleSaveDailyVerse = useCallback(
+    async (v: { reference: string; text: string; dateKey: string }) => {
+      if (!userProfile) return;
+      const entry = { ...v, savedAtMs: Date.now() };
+      if (isDemoMode) {
+        const current = loadLocalBibleProgress(userProfile.uid);
+        const filtered = current.savedDailyVerses.filter((x) => x.reference !== v.reference);
+        saveLocalBibleProgress(userProfile.uid, {
+          ...current,
+          savedDailyVerses: [entry, ...filtered].slice(0, 50),
+        });
+        setBibleProgressVersion((n) => n + 1);
+        showToast('Verset du jour sauvegardé dans Ma Bible.');
+        return;
+      }
+      try {
+        const current = await fetchBibleProgress(userProfile.uid);
+        const filtered = current.savedDailyVerses.filter((x) => x.reference !== v.reference);
+        await saveBibleProgress(userProfile.uid, {
+          ...current,
+          savedDailyVerses: [entry, ...filtered].slice(0, 50),
+        });
+        setBibleProgressVersion((n) => n + 1);
+        showToast('Verset du jour sauvegardé dans Ma Bible.');
+      } catch {
+        showToast('Impossible de sauvegarder le verset pour le moment.', 'info');
+      }
+    },
+    [userProfile, isDemoMode, showToast]
+  );
+
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const dailyVerseOverride =
+    publishedBibleResources.find(
+      (r) => r.type === 'daily_verse' && r.subtitle === todayKey
+    ) ||
+    publishedBibleResources.find((r) => r.type === 'daily_verse') ||
+    null;
 
   // Opening / Loading Splash with starry night ocean & subtle SEILAH mark
   if (!authReady || showSplash) {
@@ -1103,6 +1223,12 @@ export default function App() {
                   void markNotificationRead(id);
                 }
               }}
+              onOpenBible={handleOpenBible}
+              onSaveDailyVerse={(v) => void handleSaveDailyVerse(v)}
+              onNotify={showToast}
+              dailyVerseOverride={dailyVerseOverride}
+              currentLang={currentLang}
+              onSelectLang={setCurrentLang}
             />
           )}
 
@@ -1176,6 +1302,7 @@ export default function App() {
               posts={communityPosts}
               commentsByPost={commentsByPost}
               myReactions={myCommunityReactions}
+              viewedPostIds={viewedCommunityPostIds}
               onSaveWallPseudo={handleSaveWallPseudo}
               onCreatePost={handleCreatePost}
               onUpdatePost={handleUpdatePost}
@@ -1217,6 +1344,22 @@ export default function App() {
             />
           )}
 
+          {screen === 'bible' && (
+            <BibleScreen
+              uid={userProfile.uid}
+              isDemoMode={isDemoMode}
+              initialSubSection={bibleSubSection}
+              initialRef={bibleTargetRef}
+              onInitialConsumed={() => {
+                setBibleSubSection(undefined);
+                setBibleTargetRef(null);
+              }}
+              customResources={publishedBibleResources}
+              onNotify={showToast}
+              externalProgressVersion={bibleProgressVersion}
+            />
+          )}
+
           {screen === 'space' && (
             <MySpaceScreen
               user={userProfile}
@@ -1233,6 +1376,8 @@ export default function App() {
               onOpenAdmin={() => setScreen('admin')}
               onSignOut={handleSignOut}
               onDeleteAccount={handleDeleteAccount}
+              currentLang={currentLang}
+              onSelectLang={setCurrentLang}
             />
           )}
 
@@ -1241,6 +1386,10 @@ export default function App() {
               onBack={() => setScreen('space')}
               totalCommunityPosts={communityPosts.length}
               totalPrayerRequests={prayerRequests.length}
+              adminUid={userProfile.uid}
+              onResourcesChanged={() => {
+                void fetchPublishedBibleResources().then(setPublishedBibleResources);
+              }}
             />
           )}
         </div>

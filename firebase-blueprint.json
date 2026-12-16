@@ -179,6 +179,17 @@
       },
       "required": ["postId", "userId", "type", "createdAt", "updatedAt"]
     },
+    "CommunityView": {
+      "title": "CommunityView",
+      "description": "Vue unique permanente par utilisateur et publication hors auteur (id: postId_userId).",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "userId", "createdAt"]
+    },
     "CommunityComment": {
       "title": "CommunityComment",
       "description": "Commentaire anonyme sur le mur communautaire.",
@@ -289,6 +300,65 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userA", "userB", "participants", "reason", "createdAt"]
+    },
+    "BibleProgress": {
+      "title": "BibleProgress",
+      "description": "Progression biblique et préférences de lecture par utilisateur (id: state).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "readChapters": { "type": "object" },
+        "completedStudies": { "type": "object" },
+        "readingPlans": { "type": "object" },
+        "sabbathProgress": { "type": "object" },
+        "history": { "type": "array" },
+        "savedDailyVerses": { "type": "array" },
+        "preferredTranslation": { "type": "string", "maxLength": 24 },
+        "fontSize": { "type": "integer" },
+        "comfortMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "preferredTranslation", "fontSize", "comfortMode", "updatedAt"]
+    },
+    "BibleUserItem": {
+      "title": "BibleUserItem",
+      "description": "Verset favori ou note personnelle liée à un verset biblique.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["favorite", "note"] },
+        "bookNr": { "type": "integer" },
+        "bookName": { "type": "string", "maxLength": 60 },
+        "chapter": { "type": "integer" },
+        "verse": { "type": "integer" },
+        "verseEnd": { "type": "integer" },
+        "translation": { "type": "string", "maxLength": 24 },
+        "reference": { "type": "string", "maxLength": 120 },
+        "verseText": { "type": "string", "maxLength": 1200 },
+        "noteText": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "kind", "bookNr", "bookName", "chapter", "verse", "translation", "reference", "verseText", "noteText", "createdAt", "updatedAt"]
+    },
+    "BibleResource": {
+      "title": "BibleResource",
+      "description": "Ressource biblique ou spirituelle gérée par l'administrateur.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["daily_verse", "meditation", "bible_study", "reading_plan", "sabbath_lesson", "egw_resource"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 200 },
+        "reference": { "type": "string", "maxLength": 120 },
+        "content": { "type": "string", "minLength": 5, "maxLength": 6000 },
+        "extra": { "type": "string", "maxLength": 2000 },
+        "theme": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "subtitle", "reference", "content", "extra", "theme", "status", "createdBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -328,6 +398,10 @@
       "schema": { "$ref": "#/entities/CommunityReaction" },
       "description": "Réactions multi-types uniques par publication et utilisateur."
     },
+    "/community_views/{viewId}": {
+      "schema": { "$ref": "#/entities/CommunityView" },
+      "description": "Vues uniques permanentes par publication et utilisateur hors auteur (id: postId_userId)."
+    },
     "/prayer_requests/{requestId}": {
       "schema": { "$ref": "#/entities/PrayerRequest" },
       "description": "Demandes de prière sur le mur d'intercession."
@@ -355,6 +429,18 @@
     "/encounter_exclusions/{exclusionId}": {
       "schema": { "$ref": "#/entities/EncounterExclusion" },
       "description": "Exclusions permanentes bilatérales entre deux comptes."
+    },
+    "/users/{userId}/bible_progress/{docId}": {
+      "schema": { "$ref": "#/entities/BibleProgress" },
+      "description": "Progression biblique et préférences de lecture (docId: state)."
+    },
+    "/users/{userId}/bible_items/{itemId}": {
+      "schema": { "$ref": "#/entities/BibleUserItem" },
+      "description": "Favoris et notes personnelles liés aux versets."
+    },
+    "/bible_resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/BibleResource" },
+      "description": "Contenus bibliques, études, méditations et leçons ajoutés par l'administrateur."
     }
   }
 }

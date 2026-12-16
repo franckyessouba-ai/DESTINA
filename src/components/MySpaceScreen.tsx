@@ -17,6 +17,8 @@ import {
   type Gender,
   type PreferredConfession,
 } from '../types/destina';
+import { TRANSLATIONS, type LanguageCode } from '../data/translations';
+import { LanguageSelector } from './LanguageSelector';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface MySpaceScreenProps {
@@ -40,6 +42,8 @@ interface MySpaceScreenProps {
   onOpenAdmin: () => void;
   onSignOut: () => Promise<void>;
   onDeleteAccount: () => Promise<void>;
+  currentLang?: LanguageCode;
+  onSelectLang?: (lang: LanguageCode) => void;
 }
 
 export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
@@ -53,7 +57,10 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   onOpenAdmin,
   onSignOut,
   onDeleteAccount,
+  currentLang = 'fr',
+  onSelectLang,
 }) => {
+  const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
   const [firstName, setFirstName] = useState(user.firstName);
   const [wallPseudo, setWallPseudo] = useState(user.wallPseudo || '');
   const [gender, setGender] = useState<Gender>(user.gender || 'femme');
@@ -117,6 +124,23 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         </div>
         <PWAInstallButton compact />
       </header>
+
+      {onSelectLang && (
+        <section className="rounded-3xl border border-[#D4AF37]/25 bg-[#142B50]/75 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">
+              {t.language || 'Langue de l’application'}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#A9C5DC]">
+              {t.selectLanguage || 'Choisir la langue'} (menu et accueil traduits).
+            </p>
+          </div>
+          <LanguageSelector
+            currentLang={currentLang}
+            onSelectLang={onSelectLang}
+          />
+        </section>
+      )}
 
       <form
         onSubmit={handleSave}

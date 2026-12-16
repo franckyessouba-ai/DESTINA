@@ -748,14 +748,56 @@ export async function createCommunityPost(
   }
 }
 
-export async function incrementCommunityPostView(postId: string): Promise<void> {
+export async function fetchMyCommunityViewIds(uid: string): Promise<Set<string>> {
   try {
-    await updateDoc(doc(db, 'community_posts', postId), {
-      viewCount: increment(1),
-      updatedAt: serverTimestamp(),
+    const q = query(
+      collection(db, 'community_views'),
+      where('userId', '==', uid),
+      limit(200)
+    );
+    const snap = await getDocs(q);
+    const ids = new Set<string>();
+    snap.docs.forEach((s) => {
+      const d = s.data();
+      if (typeof d.postId === 'string' && d.postId) {
+        ids.add(d.postId);
+      }
+    });
+    return ids;
+  } catch {
+    return new Set<string>();
+  }
+}
+
+export async function recordCommunityPostView(
+  post: CommunityPost,
+  userId: string
+): Promise<boolean> {
+  if (!userId || post.authorId === userId || post.isDemo) {
+    return false;
+  }
+  const viewRef = doc(db, 'community_views', `${post.id}_${userId}`);
+  const postRef = doc(db, 'community_posts', post.id);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const viewSnap = await tx.get(viewRef);
+      if (viewSnap.exists()) {
+        return false;
+      }
+      tx.set(viewRef, {
+        postId: post.id,
+        userId,
+        createdAt: serverTimestamp(),
+      });
+      tx.update(postRef, {
+        viewCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+      return true;
     });
   } catch {
-    // Non-blocking: never disrupt reading the wall if a view increment fails
+    // Non-blocking: never disrupt reading the wall if a view transaction fails
+    return false;
   }
 }
 

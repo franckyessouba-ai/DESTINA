@@ -242,6 +242,14 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCommunityView(data) {
+      return data.keys().hasAll(['postId', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['postId', 'userId', 'createdAt'])
+        && isValidId(data.postId)
+        && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
     function isValidCommunityComment(data) {
       return data.keys().hasAll(['postId', 'authorId', 'content', 'createdAt'])
         && data.keys().hasOnly(['postId', 'authorId', 'authorPseudo', 'content', 'createdAt'])
@@ -331,6 +339,58 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidBibleProgress(data, userId) {
+      return data.keys().hasAll(['userId', 'preferredTranslation', 'fontSize', 'comfortMode', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'readChapters', 'completedStudies', 'readingPlans', 'sabbathProgress', 'history', 'savedDailyVerses', 'preferredTranslation', 'fontSize', 'comfortMode', 'updatedAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && isValidString(data.preferredTranslation, 1, 24)
+        && data.fontSize is int && data.fontSize >= 14 && data.fontSize <= 26
+        && data.comfortMode is bool
+        && (!('readChapters' in data) || data.readChapters is map)
+        && (!('completedStudies' in data) || data.completedStudies is map)
+        && (!('readingPlans' in data) || data.readingPlans is map)
+        && (!('sabbathProgress' in data) || data.sabbathProgress is map)
+        && (!('history' in data) || (data.history is list && data.history.size() <= 25))
+        && (!('savedDailyVerses' in data) || (data.savedDailyVerses is list && data.savedDailyVerses.size() <= 50))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBibleUserItem(data, userId) {
+      return data.keys().hasAll(['userId', 'kind', 'bookNr', 'bookName', 'chapter', 'verse', 'translation', 'reference', 'verseText', 'noteText', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'kind', 'bookNr', 'bookName', 'chapter', 'verse', 'verseEnd', 'translation', 'reference', 'verseText', 'noteText', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.kind in ['favorite', 'note']
+        && data.bookNr is int && data.bookNr >= 1 && data.bookNr <= 66
+        && isValidString(data.bookName, 1, 60)
+        && data.chapter is int && data.chapter >= 1 && data.chapter <= 150
+        && data.verse is int && data.verse >= 1 && data.verse <= 200
+        && (!('verseEnd' in data) || (data.verseEnd is int && data.verseEnd >= 1 && data.verseEnd <= 200))
+        && isValidString(data.translation, 1, 24)
+        && isValidString(data.reference, 1, 120)
+        && data.verseText is string && data.verseText.size() <= 1200
+        && data.noteText is string && data.noteText.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBibleResource(data) {
+      return data.keys().hasAll(['type', 'title', 'subtitle', 'reference', 'content', 'extra', 'theme', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['type', 'title', 'subtitle', 'reference', 'content', 'extra', 'theme', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.type in ['daily_verse', 'meditation', 'bible_study', 'reading_plan', 'sabbath_lesson', 'egw_resource']
+        && isValidString(data.title, 2, 160)
+        && data.subtitle is string && data.subtitle.size() <= 200
+        && data.reference is string && data.reference.size() <= 120
+        && isValidString(data.content, 5, 6000)
+        && data.extra is string && data.extra.size() <= 2000
+        && data.theme is string && data.theme.size() <= 80
+        && data.status in ['published', 'draft']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     match /admins/{adminId} {
@@ -369,6 +429,37 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /bible_progress/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'state'
+          && isOwner(userId)
+          && isValidBibleProgress(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /bible_items/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidBibleUserItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidBibleUserItem(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+      }
     }
 
     match /bottles/{bottleId} {
@@ -581,6 +672,7 @@ service cloud.firestore {
         && incoming().authorId == request.auth.uid
         && incoming().reactionCount == 0
         && incoming().commentCount == 0
+        && (!('viewCount' in incoming()) || incoming().viewCount == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(postId) && isSignedIn()
@@ -608,9 +700,12 @@ service cloud.firestore {
                 && incoming().diff(existing()).affectedKeys().hasOnly(['reactionCount', 'reactionCounts', 'updatedAt'])) ||
               (incoming().commentCount == existing().commentCount + 1
                 && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt'])) ||
-              (((!('viewCount' in existing()) && incoming().viewCount == 1)
-                || ('viewCount' in existing() && incoming().viewCount == existing().viewCount + 1))
-                && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'updatedAt']))
+              (existing().authorId != request.auth.uid
+                && ((!('viewCount' in existing()) && incoming().viewCount == 1)
+                  || ('viewCount' in existing() && incoming().viewCount == existing().viewCount + 1))
+                && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'updatedAt'])
+                && !exists(/databases/$(database)/documents/community_views/$(postId + '_' + request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/community_views/$(postId + '_' + request.auth.uid)))
             )
           )
         );
@@ -647,6 +742,20 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'updatedAt']);
       allow delete: if isValidId(reactionId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /community_views/{viewId} {
+      allow get: if isValidId(viewId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isValidId(viewId) && isSignedIn()
+        && isValidCommunityView(incoming())
+        && incoming().userId == request.auth.uid
+        && viewId == incoming().postId + '_' + request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/community_posts/$(incoming().postId))
+        && get(/databases/$(database)/documents/community_posts/$(incoming().postId)).data.authorId != request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(viewId) && isAdmin();
     }
 
     match /prayer_requests/{requestId} {
@@ -758,6 +867,24 @@ service cloud.firestore {
         && request.auth.uid in incoming().participants
         && incoming().createdAt == request.time;
       allow update, delete: if isValidId(exclusionId) && isAdmin();
+    }
+
+    match /bible_resources/{resourceId} {
+      allow get: if isValidId(resourceId) && isSignedIn() && (existing().status == 'published' || isAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
+      allow create: if isValidId(resourceId)
+        && isAdmin()
+        && isValidBibleResource(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(resourceId)
+        && isAdmin()
+        && isValidBibleResource(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(resourceId) && isAdmin();
     }
   }
 }

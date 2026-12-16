@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  BookOpen,
   Compass,
   HeartHandshake,
   Home,
@@ -81,6 +82,18 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
               </button>
             );
           })}
+
+          <button
+            onClick={() => onNavigate('bible')}
+            className={`flex w-full min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition ${
+              currentScreen === 'bible'
+                ? 'bg-[#142B50] text-[#D4AF37]'
+                : 'text-[#A9C5DC] hover:bg-[#142B50]/50 hover:text-white'
+            }`}
+          >
+            <BookOpen className="h-5 w-5 shrink-0" />
+            <span className="whitespace-nowrap">Ma Bible</span>
+          </button>
 
           {hasActiveEncounter && (
             <button

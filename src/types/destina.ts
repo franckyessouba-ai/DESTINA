@@ -100,6 +100,7 @@ export type AppScreen =
   | 'revelation'
   | 'community'
   | 'prayers'
+  | 'bible'
   | 'space'
   | 'admin';
 

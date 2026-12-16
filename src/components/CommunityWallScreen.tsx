@@ -34,6 +34,7 @@ interface CommunityWallScreenProps {
   posts: CommunityPost[];
   commentsByPost: Record<string, CommunityComment[]>;
   myReactions: Record<string, CommunityReactionType>;
+  viewedPostIds: Set<string>;
   onSaveWallPseudo: (pseudo: string) => Promise<void>;
   onCreatePost: (
     category: CommunityCategory,
@@ -55,8 +56,6 @@ interface CommunityWallScreenProps {
   onViewPost: (post: CommunityPost) => void;
   onReportPost: (post: CommunityPost) => void;
 }
-
-const VIEWED_POSTS_STORAGE_KEY = 'destina_viewed_posts';
 
 function formatViewCount(count: number): string {
   const safe = Math.max(0, Math.floor(count || 0));
@@ -83,6 +82,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
   posts,
   commentsByPost,
   myReactions,
+  viewedPostIds,
   onSaveWallPseudo,
   onCreatePost,
   onUpdatePost,
@@ -95,18 +95,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
 }) => {
   const [filter, setFilter] = useState<'Toutes' | CommunityCategory>('Toutes');
   const feedRef = useRef<HTMLDivElement>(null);
-  const viewedIdsRef = useRef<Set<string>>(
-    new Set(
-      (() => {
-        try {
-          const raw = sessionStorage.getItem(VIEWED_POSTS_STORAGE_KEY);
-          return raw ? (JSON.parse(raw) as string[]) : [];
-        } catch {
-          return [];
-        }
-      })()
-    )
-  );
+  const inFlightViewIdsRef = useRef<Set<string>>(new Set());
 
   // Anonymous wall pseudo editor state
   const [pseudoModalOpen, setPseudoModalOpen] = useState(false);
@@ -142,7 +131,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
     [filter, posts]
   );
 
-  // Record a view once per session when a post is actually visible in the viewport
+  // Record a unique view once per account when another member's post enters the viewport
   useEffect(() => {
     const container = feedRef.current;
     if (!container || typeof IntersectionObserver === 'undefined') return;
@@ -153,18 +142,11 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           const postId = (entry.target as HTMLElement).dataset.postId;
-          if (!postId || viewedIdsRef.current.has(postId)) continue;
+          if (!postId) continue;
+          if (viewedPostIds.has(postId) || inFlightViewIdsRef.current.has(postId)) continue;
           const post = postById.get(postId);
-          if (!post) continue;
-          viewedIdsRef.current.add(postId);
-          try {
-            sessionStorage.setItem(
-              VIEWED_POSTS_STORAGE_KEY,
-              JSON.stringify(Array.from(viewedIdsRef.current).slice(-200))
-            );
-          } catch {
-            // Ignore storage errors
-          }
+          if (!post || post.authorId === currentUid) continue;
+          inFlightViewIdsRef.current.add(postId);
           onViewPost(post);
         }
       },
@@ -175,7 +157,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
     nodes.forEach((node) => observer.observe(node));
 
     return () => observer.disconnect();
-  }, [filteredPosts, onViewPost]);
+  }, [currentUid, filteredPosts, onViewPost, viewedPostIds]);
 
   const activeCommentPost = useMemo(
     () => posts.find((p) => p.id === activeCommentPostId) || null,
