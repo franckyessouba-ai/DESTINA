@@ -206,6 +206,7 @@ export interface CommunityPost {
   reactionCount: number;
   commentCount: number;
   createdAtMs: number;
+  wallpaperId?: string;
   isDemo?: boolean;
 }
 
