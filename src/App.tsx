@@ -108,11 +108,17 @@ export default function App() {
 
   // Auth & Boot state
   const [authReady, setAuthReady] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<DestinaUser | null>(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [authIntent, setAuthIntent] = useState<'launch' | 'receive' | 'general'>('general');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowSplash(false), 1900);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Navigation
   const [screen, setScreen] = useState<AppScreen>('home');
@@ -757,13 +763,34 @@ export default function App() {
     setScreen(target);
   };
 
-  // Loading Splash
-  if (!authReady) {
+  // Opening / Loading Splash with starry night ocean & subtle SEILAH mark
+  if (!authReady || showSplash) {
     return (
-      <div className="min-h-screen bg-[#0A1633] flex flex-col items-center justify-center text-white">
-        <span className="font-display text-4xl tracking-[0.2em] text-[#D4AF37] animate-destina-float">
-          DESTINA
-        </span>
+      <div
+        onClick={() => setShowSplash(false)}
+        className="relative min-h-screen w-full overflow-hidden bg-[#0A1633] flex flex-col items-center justify-center text-white cursor-pointer select-none"
+      >
+        <OceanBackdrop imageSrc={OCEAN_IMG} intensity="hero" />
+
+        <div className="relative z-10 flex flex-col items-center text-center px-6 animate-destina-float">
+          <span className="font-display text-5xl sm:text-6xl font-semibold tracking-[0.22em] text-[#D4AF37]">
+            DESTINA
+          </span>
+          <p className="mt-3 font-display text-lg sm:text-xl italic text-[#A9C5DC]">
+            Laisse Dieu écrire la rencontre.
+          </p>
+        </div>
+
+        <div className="fixed z-10 bottom-10 inset-x-0 flex flex-col items-center gap-1.5 opacity-80">
+          <span className="text-[10px] uppercase tracking-[0.2em] text-[#A9C5DC]/65">
+            Une création
+          </span>
+          <img
+            src="/seilah-logo.png"
+            alt="SEILAH — marque déposée"
+            className="h-7 w-auto object-contain mix-blend-screen"
+          />
+        </div>
       </div>
     );
   }

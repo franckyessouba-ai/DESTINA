@@ -277,6 +277,27 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         )}
       </div>
 
+      {/* Discreet About section with registered trademark */}
+      <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#0A1633]/45 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A9C5DC]/80">
+            À propos
+          </h2>
+          <p className="mt-1.5 text-xs text-[#A9C5DC]/75 leading-relaxed max-w-md">
+            DESTINA — « Laisse Dieu écrire la rencontre. » Application chrétienne sociale dédiée
+            aux rencontres anonymes respectueuses, aux témoignages et à la prière.
+          </p>
+        </div>
+        <div className="flex flex-col items-start sm:items-end gap-1 shrink-0">
+          <img
+            src="/seilah-logo.png"
+            alt="SEILAH — marque déposée"
+            className="h-6 w-auto object-contain opacity-80 mix-blend-screen"
+          />
+          <span className="text-[11px] text-[#A9C5DC]/60">Marque déposée · © SEILAH</span>
+        </div>
+      </section>
+
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6">

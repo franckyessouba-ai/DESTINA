@@ -123,6 +123,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onStartAuth, onEnt
           </div>
         </section>
       </main>
+
+      <footer className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-6 pt-2 flex items-center justify-center sm:justify-end gap-2.5 text-[11px] text-[#A9C5DC]/65">
+        <span>Une création</span>
+        <img
+          src="/seilah-logo.png"
+          alt="SEILAH — marque déposée"
+          className="h-4.5 w-auto object-contain opacity-70 mix-blend-screen"
+        />
+      </footer>
     </div>
   );
 };
