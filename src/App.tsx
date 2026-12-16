@@ -40,6 +40,7 @@ import {
   getMyDecision,
   getRevealedEncounter,
   getUserProfile,
+  incrementCommunityPostView,
   launchBottle,
   leaveEncounterEarly,
   markNotificationRead,
@@ -732,6 +733,20 @@ export default function App() {
     }
   };
 
+  const handleViewPost = useCallback(
+    (post: CommunityPost) => {
+      setCommunityPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id ? { ...p, viewCount: (p.viewCount || 0) + 1 } : p
+        )
+      );
+      if (!isDemoMode && !post.isDemo) {
+        void incrementCommunityPostView(post.id);
+      }
+    },
+    [isDemoMode]
+  );
+
   const handleDeletePost = async (post: CommunityPost) => {
     setCommunityPosts((prev) => prev.filter((p) => p.id !== post.id));
     if (!isDemoMode && !post.isDemo) {
@@ -1168,6 +1183,7 @@ export default function App() {
               onDeletePost={handleDeletePost}
               onLoadComments={handleLoadPostComments}
               onAddComment={handleAddPostComment}
+              onViewPost={handleViewPost}
               onReportPost={(post) =>
                 setReportTarget({
                   open: true,

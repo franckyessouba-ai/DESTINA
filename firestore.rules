@@ -218,7 +218,7 @@ service cloud.firestore {
 
     function isValidCommunityPost(data) {
       return data.keys().hasAll(['authorId', 'category', 'content', 'reactionCount', 'commentCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['authorId', 'authorPseudo', 'category', 'content', 'wallpaperId', 'reactionCount', 'reactionCounts', 'commentCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorId', 'authorPseudo', 'category', 'content', 'wallpaperId', 'reactionCount', 'reactionCounts', 'commentCount', 'viewCount', 'createdAt', 'updatedAt'])
         && isValidId(data.authorId)
         && (!('authorPseudo' in data) || (data.authorPseudo is string && data.authorPseudo.size() <= 32))
         && isValidCommunityCategory(data.category)
@@ -227,6 +227,7 @@ service cloud.firestore {
         && data.reactionCount is int && data.reactionCount >= 0
         && (!('reactionCounts' in data) || isValidReactionCounts(data.reactionCounts))
         && data.commentCount is int && data.commentCount >= 0
+        && (!('viewCount' in data) || (data.viewCount is int && data.viewCount >= 0))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -606,7 +607,10 @@ service cloud.firestore {
                 && incoming().reactionCount <= existing().reactionCount + 1
                 && incoming().diff(existing()).affectedKeys().hasOnly(['reactionCount', 'reactionCounts', 'updatedAt'])) ||
               (incoming().commentCount == existing().commentCount + 1
-                && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']))
+                && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt'])) ||
+              (((!('viewCount' in existing()) && incoming().viewCount == 1)
+                || ('viewCount' in existing() && incoming().viewCount == existing().viewCount + 1))
+                && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'updatedAt']))
             )
           )
         );

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Eye,
   Flag,
   Loader2,
   MessageCircle,
@@ -51,7 +52,18 @@ interface CommunityWallScreenProps {
   onDeletePost: (post: CommunityPost) => Promise<void>;
   onLoadComments: (postId: string) => Promise<void>;
   onAddComment: (post: CommunityPost, content: string, authorPseudo: string) => Promise<void>;
+  onViewPost: (post: CommunityPost) => void;
   onReportPost: (post: CommunityPost) => void;
+}
+
+const VIEWED_POSTS_STORAGE_KEY = 'destina_viewed_posts';
+
+function formatViewCount(count: number): string {
+  const safe = Math.max(0, Math.floor(count || 0));
+  if (safe >= 1000) {
+    return `${(safe / 1000).toFixed(1).replace('.', ',')} k vues`;
+  }
+  return safe === 1 ? '1 vue' : `${safe} vues`;
 }
 
 function getTopReactionEmojis(
@@ -78,9 +90,23 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
   onDeletePost,
   onLoadComments,
   onAddComment,
+  onViewPost,
   onReportPost,
 }) => {
   const [filter, setFilter] = useState<'Toutes' | CommunityCategory>('Toutes');
+  const feedRef = useRef<HTMLDivElement>(null);
+  const viewedIdsRef = useRef<Set<string>>(
+    new Set(
+      (() => {
+        try {
+          const raw = sessionStorage.getItem(VIEWED_POSTS_STORAGE_KEY);
+          return raw ? (JSON.parse(raw) as string[]) : [];
+        } catch {
+          return [];
+        }
+      })()
+    )
+  );
 
   // Anonymous wall pseudo editor state
   const [pseudoModalOpen, setPseudoModalOpen] = useState(false);
@@ -115,6 +141,41 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
     () => (filter === 'Toutes' ? posts : posts.filter((p) => p.category === filter)),
     [filter, posts]
   );
+
+  // Record a view once per session when a post is actually visible in the viewport
+  useEffect(() => {
+    const container = feedRef.current;
+    if (!container || typeof IntersectionObserver === 'undefined') return;
+
+    const postById = new Map(filteredPosts.map((p) => [p.id, p]));
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const postId = (entry.target as HTMLElement).dataset.postId;
+          if (!postId || viewedIdsRef.current.has(postId)) continue;
+          const post = postById.get(postId);
+          if (!post) continue;
+          viewedIdsRef.current.add(postId);
+          try {
+            sessionStorage.setItem(
+              VIEWED_POSTS_STORAGE_KEY,
+              JSON.stringify(Array.from(viewedIdsRef.current).slice(-200))
+            );
+          } catch {
+            // Ignore storage errors
+          }
+          onViewPost(post);
+        }
+      },
+      { threshold: 0.5 }
+    );
+
+    const nodes = container.querySelectorAll<HTMLElement>('article[data-post-id]');
+    nodes.forEach((node) => observer.observe(node));
+
+    return () => observer.disconnect();
+  }, [filteredPosts, onViewPost]);
 
   const activeCommentPost = useMemo(
     () => posts.find((p) => p.id === activeCommentPostId) || null,
@@ -313,7 +374,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
       </div>
 
       {/* Feed stream */}
-      <div className="space-y-4">
+      <div ref={feedRef} className="space-y-4">
         {filteredPosts.length === 0 ? (
           <div className="rounded-3xl border border-[#A9C5DC]/15 bg-[#142B50]/50 py-12 px-6 text-center text-sm text-[#A9C5DC]">
             Aucune publication dans cette catégorie pour le moment.
@@ -330,6 +391,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
             return (
               <article
                 key={post.id}
+                data-post-id={post.id}
                 className="relative rounded-3xl border border-[#A9C5DC]/20 bg-[#122446]/95 shadow-xl overflow-visible"
               >
                 {/* Card Header */}
@@ -432,14 +494,23 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => void openCommentsSheet(post.id)}
-                    className="tabular-nums hover:text-white transition"
-                  >
-                    {post.commentCount}{' '}
-                    {post.commentCount > 1 ? 'commentaires' : 'commentaire'}
-                  </button>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span
+                      className="inline-flex items-center gap-1 tabular-nums text-[#A9C5DC]/85"
+                      title="Nombre de vues"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>{formatViewCount(post.viewCount || 0)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void openCommentsSheet(post.id)}
+                      className="tabular-nums hover:text-white transition"
+                    >
+                      {post.commentCount}{' '}
+                      {post.commentCount > 1 ? 'commentaires' : 'commentaire'}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Action bar (Yolli / Facebook style) */}

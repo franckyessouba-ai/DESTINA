@@ -699,6 +699,7 @@ export async function fetchCommunityPosts(): Promise<CommunityPost[]> {
           reactionCount: d.reactionCount || 0,
           reactionCounts: d.reactionCounts || {},
           commentCount: d.commentCount || 0,
+          viewCount: typeof d.viewCount === 'number' ? d.viewCount : 0,
           wallpaperId: typeof d.wallpaperId === 'string' && d.wallpaperId ? d.wallpaperId : 'solid-midnight',
           createdAtMs: toMs(d.createdAt),
         } as CommunityPost;
@@ -733,6 +734,7 @@ export async function createCommunityPost(
       reactionCount: 0,
       reactionCounts: {},
       commentCount: 0,
+      viewCount: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -743,6 +745,17 @@ export async function createCommunityPost(
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, 'community_posts');
+  }
+}
+
+export async function incrementCommunityPostView(postId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'community_posts', postId), {
+      viewCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking: never disrupt reading the wall if a view increment fails
   }
 }
 

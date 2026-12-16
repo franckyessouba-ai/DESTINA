@@ -231,6 +231,7 @@ export interface CommunityPost {
   reactionCount: number;
   reactionCounts?: Partial<Record<CommunityReactionType, number>>;
   commentCount: number;
+  viewCount?: number;
   createdAtMs: number;
   wallpaperId?: string;
   isDemo?: boolean;
@@ -570,6 +571,7 @@ export const DEMO_COMMUNITY_POSTS: CommunityPost[] = [
     reactionCount: 28,
     reactionCounts: { amen: 14, heart: 9, like: 5 },
     commentCount: 2,
+    viewCount: 142,
     createdAtMs: Date.now() - 2 * 60 * 60 * 1000,
     wallpaperId: 'grad-gold-beige',
     isDemo: true,
@@ -584,6 +586,7 @@ export const DEMO_COMMUNITY_POSTS: CommunityPost[] = [
     reactionCount: 41,
     reactionCounts: { amen: 21, encourage: 12, heart: 8 },
     commentCount: 1,
+    viewCount: 219,
     createdAtMs: Date.now() - 7 * 60 * 60 * 1000,
     wallpaperId: 'grad-ocean-turq',
     isDemo: true,
@@ -598,6 +601,7 @@ export const DEMO_COMMUNITY_POSTS: CommunityPost[] = [
     reactionCount: 19,
     reactionCounts: { like: 9, support: 7, amen: 3 },
     commentCount: 1,
+    viewCount: 87,
     createdAtMs: Date.now() - 18 * 60 * 60 * 1000,
     wallpaperId: 'solid-midnight',
     isDemo: true,
