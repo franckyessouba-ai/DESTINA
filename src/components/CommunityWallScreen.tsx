@@ -251,7 +251,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#060D20]/80 p-0 sm:p-4 backdrop-blur-sm">
           <form
             onSubmit={handlePublish}
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-4">
               <h2 className="font-display text-2xl text-white">Nouvelle publication anonyme</h2>
@@ -296,13 +296,22 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting || newContent.trim().length < 5}
-              className="mt-5 w-full min-h-[48px] rounded-xl bg-[#D4AF37] text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] disabled:opacity-50"
-            >
-              {submitting ? 'Publication…' : 'Publier anonymement'}
-            </button>
+            <div className="mt-5 pt-3 border-t border-[#A9C5DC]/15 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setComposerOpen(false)}
+                className="flex-1 min-h-[48px] rounded-xl border border-[#A9C5DC]/25 text-xs text-[#A9C5DC]"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || newContent.trim().length < 5}
+                className="flex-1 min-h-[48px] rounded-xl bg-[#D4AF37] text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] disabled:opacity-50"
+              >
+                {submitting ? 'Publication…' : 'Publier'}
+              </button>
+            </div>
           </form>
         </div>
       )}
