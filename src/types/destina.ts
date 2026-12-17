@@ -28,6 +28,21 @@ export function oppositeGender(gender: Gender): Gender {
   return gender === 'femme' ? 'homme' : 'femme';
 }
 
+export function getGenderSymbol(gender?: Gender): string {
+  if (gender === 'homme') return '♂️';
+  if (gender === 'femme') return '♀️';
+  return '';
+}
+
+export function getPartnerGenderForEncounter(enc: { participantA: string; participantB: string; senderGender?: Gender; recipientGender?: Gender }, currentUid: string): Gender | undefined {
+  const isUserA = enc.participantA === currentUid;
+  if (isUserA) {
+    return enc.recipientGender || (enc.senderGender === 'homme' ? 'femme' : 'homme');
+  } else {
+    return enc.senderGender;
+  }
+}
+
 export function isBottleCompatibleWithGender(
   senderGender: Gender,
   targetGender: TargetGender,
@@ -185,6 +200,8 @@ export interface EncounterRecord {
   participantA: string;
   participantB: string;
   participants: string[];
+  senderGender?: Gender;
+  recipientGender?: Gender;
   category: string;
   openingMessage: string;
   sharedConfessionA: string;

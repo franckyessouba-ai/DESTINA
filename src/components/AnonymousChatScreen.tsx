@@ -15,6 +15,8 @@ import {
   formatTime,
   getAnonymousTag,
   getCountdownState,
+  getGenderSymbol,
+  getPartnerGenderForEncounter,
   type ChatMessage,
   type EncounterRecord,
   type RevelationDecision,
@@ -67,8 +69,18 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const countdown = getCountdownState(encounter.startedAtMs, encounter.endsAtMs, serverNowMs);
   const otherUid =
     encounter.participantA === currentUid ? encounter.participantB : encounter.participantA;
-  const otherTag = partnerDisplayName || getAnonymousTag(otherUid);
-  const myTag = getAnonymousTag(currentUid);
+  const partnerGender = getPartnerGenderForEncounter(encounter, currentUid);
+  const partnerSymbol = getGenderSymbol(partnerGender);
+  const baseOtherTag = partnerDisplayName || getAnonymousTag(otherUid);
+  const otherTag = baseOtherTag.includes('♀') || baseOtherTag.includes('♂')
+    ? baseOtherTag
+    : `${baseOtherTag}${partnerSymbol ? ` ${partnerSymbol}` : ''}`;
+
+  const myGender = encounter.participantA === currentUid
+    ? (encounter.senderGender || 'femme')
+    : (encounter.recipientGender || (encounter.senderGender === 'homme' ? 'femme' : 'homme'));
+  const mySymbol = getGenderSymbol(myGender);
+  const myTag = `Moi${mySymbol ? ` ${mySymbol}` : ''}`;
   const isRevealed = encounter.status === 'revealed';
 
   useEffect(() => {
@@ -279,7 +291,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
 
         {messages.map((msg) => {
           const isMine = msg.senderId === currentUid;
-          const senderTag = isMine ? myTag : getAnonymousTag(msg.senderId);
+          const senderTag = isMine ? myTag : otherTag;
           return (
             <div
               key={msg.id}

@@ -26,6 +26,8 @@ import {
   GENDER_LABELS,
   getAnonymousTag,
   getCountdownState,
+  getGenderSymbol,
+  getPartnerGenderForEncounter,
   MAX_ACTIVE_ENCOUNTERS,
   PREFERRED_CONFESSIONS,
   type BottleCategory,
@@ -269,15 +271,21 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
 
   const getPartnerNameForEncounter = (enc: EncounterRecord) => {
     const partnerUid = enc.participantA === user.uid ? enc.participantB : enc.participantA;
+    const partnerGender = getPartnerGenderForEncounter(enc, user.uid);
+    const symbol = getGenderSymbol(partnerGender);
+
     if (enc.status === 'revealed') {
       const rev = revealedByEncounterId[enc.id];
       if (rev) {
         const revealedFirstName =
           enc.participantA === user.uid ? rev.firstNameB : rev.firstNameA;
-        if (revealedFirstName?.trim()) return revealedFirstName.trim();
+        if (revealedFirstName?.trim()) {
+          return `${revealedFirstName.trim()}${symbol ? ` ${symbol}` : ''}`;
+        }
       }
     }
-    return getAnonymousTag(partnerUid);
+    const tag = getAnonymousTag(partnerUid);
+    return `${tag}${symbol ? ` ${symbol}` : ''}`;
   };
 
   return (
@@ -892,8 +900,8 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                         <MailOpen className="mx-auto h-8 w-8 text-[#D4AF37]" />
                         <h3 className="mt-2.5 font-display text-2xl sm:text-3xl text-white leading-tight">
                           {activeShoreBottle.senderGender === 'homme'
-                            ? 'La bouteille d’un homme est arrivée'
-                            : 'La bouteille d’une femme est arrivée'}
+                            ? 'La bouteille d’un homme ♂️ est arrivée'
+                            : 'La bouteille d’une femme ♀️ est arrivée'}
                         </h3>
                         <p className="mt-1.5 text-sm text-[#A9C5DC]">
                           Catégorie : {activeShoreBottle.category}
@@ -929,7 +937,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                       <div className="space-y-4">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-[#A9C5DC]">
                           <span className="font-semibold text-[#D4AF37]">
-                            Plume Anonyme · {GENDER_LABELS[activeShoreBottle.senderGender]}
+                            Plume Anonyme · {GENDER_LABELS[activeShoreBottle.senderGender]} {getGenderSymbol(activeShoreBottle.senderGender)}
                           </span>
                           <span>·</span>
                           <span>{activeShoreBottle.category}</span>

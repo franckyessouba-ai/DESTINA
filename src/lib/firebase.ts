@@ -82,7 +82,17 @@ export function handleFirestoreError(
     path,
   };
   console.error('Firestore Error:', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  const rawMsg = error instanceof Error ? error.message : String(error);
+  let friendly = 'Une erreur est survenue avec DESTINA. Veuillez réessayer.';
+  const lower = rawMsg.toLowerCase();
+  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
+    friendly = 'Permissions insuffisantes ou cette bouteille n’est plus disponible (déjà prise ou expirée).';
+  } else if (lower.includes('quota') || lower.includes('resource-exhausted')) {
+    friendly = 'Trop de requêtes. Veuillez patienter un instant avant de réessayer.';
+  } else if (lower.includes('offline') || lower.includes('unavailable')) {
+    friendly = 'Connexion Internet interrompue. Vérifiez votre réseau.';
+  }
+  throw new Error(friendly);
 }
 
 export function isQuotaError(error: unknown): boolean {
