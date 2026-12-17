@@ -133,9 +133,9 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
 
   return (
     <div
-      className={`flex flex-col overflow-hidden backdrop-blur-md bg-[#0D1D3B]/96 shadow-2xl ${
+      className={`flex flex-col overflow-hidden backdrop-blur-md bg-[#0D1D3B]/98 shadow-2xl ${
         variant === 'modal'
-          ? 'h-[100dvh] w-full sm:h-[min(88dvh,760px)] sm:w-full sm:max-w-2xl rounded-none sm:rounded-3xl border-0 sm:border sm:border-[#D4AF37]/30'
+          ? 'h-full w-full sm:h-[min(88dvh,760px)] sm:w-full sm:max-w-2xl rounded-none sm:rounded-3xl border-0 sm:border sm:border-[#D4AF37]/30'
           : 'h-[100dvh] lg:h-[calc(100vh-3.5rem)] rounded-none sm:rounded-3xl border-0 sm:border border-[#A9C5DC]/16'
       }`}
     >
@@ -329,7 +329,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
       {/* Multi-line auto-expanding composer */}
       <form
         onSubmit={handleSend}
-        className="shrink-0 border-t border-[#A9C5DC]/14 bg-[#08132B]/95 px-3 py-2.5 sm:px-5 pb-safe"
+        className="shrink-0 border-t border-[#D4AF37]/25 bg-[#08132B] px-3 pt-2.5 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3"
       >
         <div className="flex items-end gap-2">
           <div className="flex-1 relative">
@@ -340,15 +340,15 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleComposerKeyDown}
               maxLength={1200}
-              placeholder={ui.chatPlaceholder}
-              className="block w-full min-h-[44px] max-h-36 overflow-y-auto resize-none rounded-2xl border border-[#A9C5DC]/20 bg-[#12264A] px-4 py-2.5 text-sm leading-relaxed text-white placeholder-[#A9C5DC]/45 focus:border-[#D4AF37] focus:outline-none"
+              placeholder={ui.chatPlaceholder || 'Écrire votre réponse…'}
+              className="block w-full min-h-[46px] max-h-36 overflow-y-auto resize-none rounded-2xl border border-[#A9C5DC]/30 bg-[#12264A] px-4 py-3 text-sm leading-relaxed text-white placeholder-[#A9C5DC]/60 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={!draft.trim() || sending}
             aria-label={ui.chatSend}
-            className="h-11 w-11 shrink-0 flex items-center justify-center rounded-2xl bg-[#D4AF37] text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] active:scale-95 disabled:opacity-40"
+            className="h-[46px] w-[46px] shrink-0 flex items-center justify-center rounded-2xl bg-[#D4AF37] text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] active:scale-95 disabled:opacity-40"
           >
             <Send className="h-4.5 w-4.5" />
           </button>
@@ -362,7 +362,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
 
       {/* Early leave confirmation modal */}
       {confirmLeave && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6">
             <h2 className="font-display text-2xl text-white">Quitter cette rencontre ?</h2>
             <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">

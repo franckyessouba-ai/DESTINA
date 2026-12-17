@@ -662,12 +662,13 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
       {/* Book & Chapter Picker Modal (66 books organized by testament & category) */}
       {pickerOpen && (
         <div
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#060D20]/85 p-0 sm:p-4 backdrop-blur-md"
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#060D20]/85 p-0 sm:p-4 backdrop-blur-md"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPickerOpen(false);
           }}
         >
-          <div className="w-full max-w-2xl max-h-[86dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/25 bg-[#0F2142] shadow-2xl overflow-hidden">
+          <div className="w-full max-w-2xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/25 bg-[#0F2142] shadow-2xl overflow-hidden pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#A9C5DC]/30 sm:hidden shrink-0" />
             <div className="flex items-center justify-between border-b border-[#A9C5DC]/15 px-5 py-3.5 shrink-0">
               <h2 className="font-display text-2xl text-white">
                 {activePickerBook
@@ -782,7 +783,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
       {/* Personal Note Modal */}
       {noteModalVerse && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) setNoteModalVerse(null);
           }}

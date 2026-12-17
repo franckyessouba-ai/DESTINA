@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Anchor,
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Clock,
   MailOpen,
@@ -21,6 +22,7 @@ import {
   GENDER_LABELS,
   getAnonymousTag,
   getCountdownState,
+  MAX_ACTIVE_ENCOUNTERS,
   PREFERRED_CONFESSIONS,
   type BottleCategory,
   type BottleRecord,
@@ -38,7 +40,8 @@ import { AnonymousChatScreen } from './AnonymousChatScreen';
 interface BottleScreenProps {
   user: DestinaUser;
   initialTab?: BottleViewMode;
-  hasActiveEncounter: boolean;
+  activeEncounterCount: number;
+  maxActiveEncounters?: number;
   encounters: EncounterRecord[];
   selectedEncounter: EncounterRecord | null;
   chatOpen: boolean;
@@ -47,7 +50,7 @@ interface BottleScreenProps {
   revealedByEncounterId: Record<string, RevealedEncounter>;
   lastMessagesByEncounter: Record<string, ChatMessage | undefined>;
   unreadEncounterIds: Set<string>;
-  waitingBottlesCount: number;
+  waitingBottles: IncomingBottle[];
   serverNowMs: number;
   myBottles: BottleRecord[];
   incomingBottle: IncomingBottle | null;
@@ -81,7 +84,8 @@ const MIN_LEN = 10;
 export const BottleScreen: React.FC<BottleScreenProps> = ({
   user,
   initialTab = 'hub',
-  hasActiveEncounter,
+  activeEncounterCount,
+  maxActiveEncounters = MAX_ACTIVE_ENCOUNTERS,
   encounters,
   selectedEncounter,
   chatOpen,
@@ -90,7 +94,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   revealedByEncounterId,
   lastMessagesByEncounter,
   unreadEncounterIds,
-  waitingBottlesCount,
+  waitingBottles,
   serverNowMs = Date.now(),
   myBottles,
   incomingBottle,
@@ -121,28 +125,46 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   );
   const [shareConfession, setShareConfession] = useState<boolean>(user.shareConfessionDefault);
   const [launchingPhase, setLaunchingPhase] = useState<'idle' | 'animating' | 'sent'>('idle');
-  const [bottleOpened, setBottleOpened] = useState(false);
+  const [openedBottleIds, setOpenedBottleIds] = useState<Set<string>>(() => new Set());
+  const [carouselIndex, setCarouselIndex] = useState(0);
+  const touchStartXRef = useRef<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [logFilter, setLogFilter] = useState<'all' | 'waiting' | 'accepted' | 'declined'>('all');
+
+  const isAtMaxEncounters = activeEncounterCount >= maxActiveEncounters;
+
+  const shoreBottles = useMemo(() => {
+    const map = new Map<string, IncomingBottle>();
+    waitingBottles.forEach((b) => map.set(b.id, b));
+    if (incomingBottle && !map.has(incomingBottle.id)) {
+      map.set(incomingBottle.id, incomingBottle);
+    }
+    return Array.from(map.values());
+  }, [waitingBottles, incomingBottle]);
+
+  const safeIndex =
+    shoreBottles.length > 0 ? Math.min(Math.max(carouselIndex, 0), shoreBottles.length - 1) : 0;
+  const activeShoreBottle = shoreBottles[safeIndex] || null;
+  const waitingBottlesCount = shoreBottles.length;
+
+  useEffect(() => {
+    if (carouselIndex >= shoreBottles.length && shoreBottles.length > 0) {
+      setCarouselIndex(shoreBottles.length - 1);
+    }
+  }, [carouselIndex, shoreBottles.length]);
 
   useEffect(() => {
     if (initialTab === 'write') {
       setWriteModalOpen(true);
     } else if (initialTab === 'receive') {
       setReceiveModalOpen(true);
-      if (!incomingBottle && !hasActiveEncounter) {
+      if (shoreBottles.length === 0 && !isAtMaxEncounters) {
         void onSearchIncoming();
       }
     } else if (initialTab === 'log') {
       setLogModalOpen(true);
     }
   }, [initialTab]);
-
-  useEffect(() => {
-    if (incomingBottle) {
-      setBottleOpened(false);
-    }
-  }, [incomingBottle?.id]);
 
   const handleOpenWriteModal = () => {
     setFormError(null);
@@ -152,9 +174,33 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
 
   const handleOpenReceiveModal = () => {
     setReceiveModalOpen(true);
-    if (!incomingBottle && !hasActiveEncounter) {
+    if (shoreBottles.length === 0 && !isAtMaxEncounters) {
       void onSearchIncoming();
     }
+  };
+
+  const goPrevBottle = () => {
+    if (shoreBottles.length <= 1) return;
+    setCarouselIndex((i) => (i - 1 + shoreBottles.length) % shoreBottles.length);
+  };
+
+  const goNextBottle = () => {
+    if (shoreBottles.length <= 1) return;
+    setCarouselIndex((i) => (i + 1) % shoreBottles.length);
+  };
+
+  const handleBottleTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleBottleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null || shoreBottles.length <= 1) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+    const diff = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(diff) < 42) return;
+    if (diff < 0) goNextBottle();
+    else goPrevBottle();
   };
 
   const handleLaunch = async (e: React.FormEvent) => {
@@ -262,20 +308,20 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/16 text-[#D4AF37]">
               <MailOpen className="h-4.5 w-4.5" />
-              {waitingBottlesCount > 0 && !hasActiveEncounter && (
+              {waitingBottlesCount > 0 && !isAtMaxEncounters && (
                 <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-[#D4AF37] ring-2 ring-[#102244]" />
               )}
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold truncate">
-                {waitingBottlesCount > 0 && !hasActiveEncounter
+                {waitingBottlesCount > 0 && !isAtMaxEncounters
                   ? `Recevoir (${waitingBottlesCount} disponible${waitingBottlesCount > 1 ? 's' : ''})`
                   : 'Recevoir une bouteille'}
               </p>
               <p className="text-[11px] text-[#A9C5DC]/85 truncate">
-                {hasActiveEncounter
-                  ? 'Terminez la rencontre active de 96h avant d’ouvrir une nouvelle'
-                  : 'Découvrir une bouteille arrivée sur le rivage'}
+                {isAtMaxEncounters
+                  ? `Maximum atteint (${activeEncounterCount}/${maxActiveEncounters} actives)`
+                  : `Découvrir sur le rivage · ${activeEncounterCount}/${maxActiveEncounters} en cours`}
               </p>
             </div>
           </div>
@@ -283,11 +329,11 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
         </button>
       </div>
 
-      {/* Aligned Conversations List (active 96h + all revealed ongoing conversations) */}
+      {/* Aligned Conversations List (up to 5 active 96h + all revealed ongoing conversations) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D4AF37]">
-            Mes conversations ({encounters.length})
+            Mes conversations ({encounters.length} · {activeEncounterCount}/{maxActiveEncounters} actives)
           </h2>
           {unreadEncounterIds.size > 0 && (
             <span className="text-xs font-semibold text-[#E5CA70]">
@@ -416,7 +462,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
 
       {/* --- FLOATING MODAL: CONVERSATION EXCHANGE --- */}
       {chatOpen && selectedEncounter && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#050C1D]/82 p-0 sm:p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#050C1D]/88 p-0 sm:p-4 backdrop-blur-sm">
           <AnonymousChatScreen
             variant="modal"
             encounter={selectedEncounter}
@@ -443,9 +489,15 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
 
       {/* --- FLOATING MODAL: WRITE A BOTTLE --- */}
       {writeModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#060D20]/82 p-0 sm:p-4 backdrop-blur-sm">
-          <div className="w-full max-w-xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#102244] overflow-hidden shadow-2xl">
-            <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/14 px-5 py-4">
+        <div
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#060D20]/84 p-0 sm:p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setWriteModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#102244] overflow-hidden shadow-2xl">
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#A9C5DC]/30 sm:hidden shrink-0" />
+            <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/14 px-5 py-3.5 sm:py-4">
               <div>
                 <h2 className="font-display text-2xl text-white">{ui.bottleWriteHeading}</h2>
                 <p className="text-[11px] text-[#E5CA70]">
@@ -464,7 +516,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               {launchingPhase === 'animating' && (
                 <div className="flex flex-col items-center justify-center py-10 text-center">
                   <div className="animate-destina-launch rounded-2xl overflow-hidden border border-[#D4AF37]/50 shadow-xl w-44 h-32">
@@ -601,61 +653,142 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
         </div>
       )}
 
-      {/* --- FLOATING MODAL: RECEIVE A BOTTLE --- */}
+      {/* --- FLOATING MODAL: RECEIVE A BOTTLE (LEFT-RIGHT CAROUSEL) --- */}
       {receiveModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#060D20]/82 p-0 sm:p-4 backdrop-blur-sm">
-          <div className="w-full max-w-xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#102244] overflow-hidden shadow-2xl">
-            <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/14 px-5 py-4">
-              <h2 className="font-display text-2xl text-white">Rivage · Recevoir</h2>
+        <div
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#060D20]/84 p-0 sm:p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReceiveModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#102244] overflow-hidden shadow-2xl">
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#A9C5DC]/30 sm:hidden shrink-0" />
+            <div className="shrink-0 flex items-center justify-between gap-3 border-b border-[#A9C5DC]/14 px-5 py-3.5 sm:py-4">
+              <div className="min-w-0">
+                <h2 className="font-display text-2xl text-white truncate">
+                  Rivage · Recevoir
+                </h2>
+                <p className="text-[11px] text-[#A9C5DC]/80 tabular-nums">
+                  {shoreBottles.length > 0
+                    ? `${shoreBottles.length} bouteille${shoreBottles.length > 1 ? 's' : ''} sur le rivage · ${activeEncounterCount}/${maxActiveEncounters} conversations`
+                    : `${activeEncounterCount}/${maxActiveEncounters} conversations actives`}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setReceiveModalOpen(false)}
                 aria-label="Fermer"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:text-white"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:text-white shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto">
-              {hasActiveEncounter ? (
-                <div className="p-7 text-center max-w-md mx-auto">
+            {/* Carousel switcher bar when 2+ bottles are on the shore */}
+            {!isAtMaxEncounters && shoreBottles.length > 1 && (
+              <div className="shrink-0 border-b border-[#A9C5DC]/12 bg-[#0A1633]/75 px-4 py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={goPrevBottle}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#A9C5DC]/20 bg-[#102244] px-3 text-xs font-medium text-[#A9C5DC] hover:text-white hover:border-[#D4AF37]/50"
+                  >
+                    <ChevronLeft className="h-4 w-4 text-[#D4AF37]" />
+                    <span>Précédente</span>
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    {shoreBottles.map((b, idx) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => setCarouselIndex(idx)}
+                        aria-label={`Bouteille ${idx + 1}`}
+                        className={`h-2 rounded-full transition-all ${
+                          idx === safeIndex
+                            ? 'w-5 bg-[#D4AF37]'
+                            : 'w-2 bg-[#A9C5DC]/35 hover:bg-[#A9C5DC]/65'
+                        }`}
+                      />
+                    ))}
+                    <span className="ml-1 text-[11px] font-semibold text-[#E5CA70] tabular-nums">
+                      {safeIndex + 1}/{shoreBottles.length}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={goNextBottle}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#A9C5DC]/20 bg-[#102244] px-3 text-xs font-medium text-[#A9C5DC] hover:text-white hover:border-[#D4AF37]/50"
+                  >
+                    <span>Suivante</span>
+                    <ChevronRight className="h-4 w-4 text-[#D4AF37]" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {shoreBottles.map((b, idx) => {
+                    const isSelected = idx === safeIndex;
+                    const isUnsealed = openedBottleIds.has(b.id);
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => setCarouselIndex(idx)}
+                        className={`shrink-0 rounded-xl border px-2.5 py-1 text-[11px] font-medium transition ${
+                          isSelected
+                            ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#E5CA70]'
+                            : 'border-[#A9C5DC]/16 bg-[#102244]/70 text-[#A9C5DC] hover:text-white'
+                        }`}
+                      >
+                        #{idx + 1} · {b.category}
+                        {isUnsealed ? ' ✓' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex-1 min-h-0 overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+              {isAtMaxEncounters ? (
+                <div className="p-6 text-center max-w-md mx-auto">
                   <Anchor className="mx-auto h-9 w-9 text-[#D4AF37]" />
                   <h3 className="mt-3.5 font-display text-2xl text-white">
-                    Une rencontre anonyme de 96h est active
+                    Limite atteinte ({activeEncounterCount} / {maxActiveEncounters})
                   </h3>
                   <p className="mt-2 text-sm text-[#A9C5DC] leading-relaxed">
-                    Vous pouvez continuer vos conversations révélées, et une fois cette nouvelle
-                    rencontre de 96h révélée ou terminée, vous pourrez ouvrir une autre bouteille.
+                    Vous avez déjà {maxActiveEncounters} conversations actives en simultané. Clôturez ou
+                    révélez l’une d’elles pour accueillir une nouvelle bouteille.
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       setReceiveModalOpen(false);
-                      const activeOnly = encounters.find((e) => e.status === 'active');
-                      if (activeOnly) onOpenEncounter(activeOnly);
+                      const firstActive = encounters.find((e) => e.status === 'active');
+                      if (firstActive) onOpenEncounter(firstActive);
                     }}
                     className="mt-5 min-h-[46px] rounded-xl bg-[#D4AF37] px-6 text-sm font-semibold text-[#0A1633]"
                   >
-                    {ui.bottleActiveOpenBtn}
+                    Voir mes conversations
                   </button>
                 </div>
-              ) : loadingIncoming ? (
-                <div className="py-16 text-center">
+              ) : loadingIncoming && shoreBottles.length === 0 ? (
+                <div className="py-14 text-center">
                   <Waves className="mx-auto h-10 w-10 text-[#D4AF37] animate-destina-float" />
                   <p className="mt-3 text-sm text-[#A9C5DC]">
-                    La mer cherche une bouteille qui vous est destinée…
+                    La mer cherche les bouteilles qui vous sont destinées…
                   </p>
                 </div>
-              ) : !incomingBottle ? (
-                <div className="p-7 text-center max-w-md mx-auto">
+              ) : !activeShoreBottle ? (
+                <div className="p-6 text-center max-w-md mx-auto">
                   <img
                     src={SHORE_IMG}
                     alt="Rivage nocturne paisible"
                     referrerPolicy="no-referrer"
-                    className="mx-auto h-40 w-full rounded-2xl object-cover opacity-85"
+                    className="mx-auto h-32 sm:h-40 w-full rounded-2xl object-cover opacity-85"
                   />
-                  <h3 className="mt-5 font-display text-2xl text-white">
+                  <h3 className="mt-4 font-display text-2xl text-white">
                     Aucune nouvelle bouteille pour l’instant
                   </h3>
                   <p className="mt-2 text-sm text-[#A9C5DC]">
@@ -672,8 +805,11 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                   </button>
                 </div>
               ) : (
-                <div>
-                  <div className="relative h-44 overflow-hidden">
+                <div
+                  onTouchStart={handleBottleTouchStart}
+                  onTouchEnd={handleBottleTouchEnd}
+                >
+                  <div className="relative h-28 sm:h-36 overflow-hidden">
                     <img
                       src={SHORE_IMG}
                       alt="Une bouteille vient d'arriver sur le rivage"
@@ -681,35 +817,48 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                       className="h-full w-full object-cover"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#102244] via-[#102244]/25 to-transparent" />
-                    <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between text-xs text-[#E5CA70]">
+                    <div className="absolute bottom-2.5 left-5 right-5 flex items-center justify-between text-xs text-[#E5CA70]">
                       <span>
-                        {incomingBottle.isDemo ? 'Exemple de démonstration' : 'Arrivée depuis la mer'}
+                        {activeShoreBottle.isDemo
+                          ? 'Exemple de démonstration'
+                          : 'Arrivée depuis la mer'}
                       </span>
                       <span className="text-[#A9C5DC]">
-                        {formatRelativeDate(incomingBottle.createdAtMs)}
+                        {formatRelativeDate(activeShoreBottle.createdAtMs)}
                       </span>
                     </div>
                   </div>
 
                   <div className="p-5 sm:p-6">
-                    {!bottleOpened ? (
-                      <div className="text-center py-3">
-                        <MailOpen className="mx-auto h-9 w-9 text-[#D4AF37]" />
-                        <h3 className="mt-3 font-display text-3xl text-white">
-                          {incomingBottle.senderGender === 'homme'
+                    {!openedBottleIds.has(activeShoreBottle.id) ? (
+                      <div className="text-center py-2">
+                        <MailOpen className="mx-auto h-8 w-8 text-[#D4AF37]" />
+                        <h3 className="mt-2.5 font-display text-2xl sm:text-3xl text-white leading-tight">
+                          {activeShoreBottle.senderGender === 'homme'
                             ? 'La bouteille d’un homme est arrivée'
                             : 'La bouteille d’une femme est arrivée'}
                         </h3>
-                        <p className="mt-2 text-sm text-[#A9C5DC]">
-                          Catégorie : {incomingBottle.category}
-                          {incomingBottle.sharedConfession
-                            ? ` · ${incomingBottle.sharedConfession}`
+                        <p className="mt-1.5 text-sm text-[#A9C5DC]">
+                          Catégorie : {activeShoreBottle.category}
+                          {activeShoreBottle.sharedConfession
+                            ? ` · ${activeShoreBottle.sharedConfession}`
                             : ''}
                         </p>
+                        {shoreBottles.length > 1 && (
+                          <p className="mt-1.5 text-[11px] text-[#E5CA70]/85">
+                            Glissez gauche/droite pour comparer les {shoreBottles.length} bouteilles
+                          </p>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setBottleOpened(true)}
-                          className="mt-6 min-h-[48px] rounded-xl bg-[#D4AF37] px-7 text-sm font-semibold text-[#0A1633]"
+                          onClick={() =>
+                            setOpenedBottleIds((prev) => {
+                              const next = new Set(prev);
+                              next.add(activeShoreBottle.id);
+                              return next;
+                            })
+                          }
+                          className="mt-5 w-full sm:w-auto min-h-[48px] rounded-xl bg-[#D4AF37] px-7 text-sm font-bold text-[#0A1633] shadow-lg transition hover:bg-[#E5CA70]"
                         >
                           Ouvrir la bouteille
                         </button>
@@ -718,40 +867,41 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                       <div className="space-y-4">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-[#A9C5DC]">
                           <span className="font-semibold text-[#D4AF37]">
-                            Plume Anonyme · {GENDER_LABELS[incomingBottle.senderGender]}
+                            Plume Anonyme · {GENDER_LABELS[activeShoreBottle.senderGender]}
                           </span>
                           <span>·</span>
-                          <span>{incomingBottle.category}</span>
-                          {incomingBottle.sharedConfession && (
+                          <span>{activeShoreBottle.category}</span>
+                          {activeShoreBottle.sharedConfession && (
                             <>
                               <span>·</span>
-                              <span>{incomingBottle.sharedConfession}</span>
+                              <span>{activeShoreBottle.sharedConfession}</span>
                             </>
                           )}
                         </div>
 
-                        <p className="font-display text-2xl leading-snug text-white">
-                          « {incomingBottle.content} »
+                        <p className="font-display text-xl sm:text-2xl leading-snug text-white">
+                          « {activeShoreBottle.content} »
                         </p>
 
                         <p className="text-xs text-[#A9C5DC] leading-relaxed">
-                          Si vous répondez, une rencontre anonyme unique de 96 heures s’ouvrira.
+                          Si vous répondez, une rencontre de 96h s’ouvrira ({activeEncounterCount}/
+                          {maxActiveEncounters} places utilisées).
                         </p>
 
-                        <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                        <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                           <button
                             type="button"
                             onClick={async () => {
                               setReceiveModalOpen(false);
-                              await onAcceptBottle(incomingBottle);
+                              await onAcceptBottle(activeShoreBottle);
                             }}
-                            className="flex-1 min-h-[48px] rounded-xl bg-[#D4AF37] px-5 text-sm font-semibold text-[#0A1633]"
+                            className="flex-1 min-h-[48px] rounded-xl bg-[#D4AF37] px-5 text-sm font-bold text-[#0A1633] shadow-md hover:bg-[#E5CA70]"
                           >
                             Répondre
                           </button>
                           <button
                             type="button"
-                            onClick={() => void onDeclineBottle(incomingBottle)}
+                            onClick={() => void onDeclineBottle(activeShoreBottle)}
                             className="flex-1 min-h-[48px] rounded-xl border border-[#A9C5DC]/25 bg-[#08132B]/55 px-5 text-sm font-medium text-[#A9C5DC] hover:text-white"
                           >
                             Laisser repartir à la mer
@@ -769,9 +919,15 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
 
       {/* --- FLOATING MODAL: BOTTLE HISTORY LOG --- */}
       {logModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#060D20]/82 p-0 sm:p-4 backdrop-blur-sm">
+        <div
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#060D20]/84 p-0 sm:p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLogModalOpen(false);
+          }}
+        >
           <div className="w-full max-w-xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#102244] overflow-hidden shadow-2xl">
-            <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/14 px-5 py-4">
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#A9C5DC]/30 sm:hidden shrink-0" />
+            <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/14 px-5 py-3.5 sm:py-4">
               <h2 className="font-display text-2xl text-white">Carnet des bouteilles</h2>
               <button
                 type="button"
@@ -805,7 +961,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
               ))}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-3">
               {filteredLog.length === 0 ? (
                 <div className="py-10 text-center">
                   <Clock className="mx-auto h-8 w-8 text-[#A9C5DC]/60" />

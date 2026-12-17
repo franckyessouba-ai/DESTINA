@@ -863,8 +863,13 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
       </section>
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmDelete(false);
+          }}
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#060D20]/82 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6 shadow-2xl">
             <h2 className="font-display text-2xl text-white">{ui.spaceDeleteAccount} ?</h2>
             <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">
               Votre profil privé DESTINA sera supprimé immédiatement. Cette action est irréversible.

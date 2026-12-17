@@ -33,6 +33,8 @@ import type { BrowserNotifPermission } from '../lib/browserNotifications';
 interface HomeScreenProps {
   user: DestinaUser;
   activeEncounter: EncounterRecord | null;
+  activeEncounterCount?: number;
+  maxActiveEncounters?: number;
   notifications: DestinaNotification[];
   waitingBottleCount?: number;
   unreadCommunityCount?: number;
@@ -58,6 +60,8 @@ const BOTTLE_IMG = '/src/assets/images/destina_bottle_floating_1797354529437.jpg
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   user,
   activeEncounter,
+  activeEncounterCount = 0,
+  maxActiveEncounters = 5,
   notifications,
   waitingBottleCount = 0,
   unreadCommunityCount = 0,
@@ -174,14 +178,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <span>
                 {ui.statusLabel} : <strong className="text-white font-semibold">{statusText}</strong>
               </span>
-              {activeEncounter && (
+              {(activeEncounter || activeEncounterCount > 0) && (
                 <button
                   type="button"
                   onClick={() => onNavigate('bottle')}
                   className="inline-flex items-center gap-1 text-[#E5CA70] font-semibold hover:underline"
                 >
                   <Compass className="h-3.5 w-3.5" />
-                  <span>{t.bottles}</span>
+                  <span>
+                    {t.bottles} ({activeEncounterCount}/{maxActiveEncounters})
+                  </span>
                 </button>
               )}
             </div>
@@ -193,7 +199,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 {ui.oceanTitle}
               </h2>
               <p className="mt-1.5 text-sm text-[#A9C5DC]/90 leading-relaxed">
-                {activeEncounter ? ui.oceanDescActive : ui.oceanDesc}
+                {activeEncounterCount >= maxActiveEncounters
+                  ? ui.oceanDescActive
+                  : ui.oceanDesc}
               </p>
             </div>
 
@@ -208,18 +216,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('bottle', activeEncounter ? 'hub' : 'receive')}
+                onClick={() =>
+                  onNavigate(
+                    'bottle',
+                    activeEncounterCount >= maxActiveEncounters ? 'hub' : 'receive'
+                  )
+                }
                 className="relative inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[#A9C5DC]/24 bg-[#08132B]/70 px-5 py-3 text-sm font-medium text-white transition hover:border-[#D4AF37]/55 active:scale-[0.98]"
               >
                 <MailOpen className="h-4 w-4 shrink-0 text-[#D4AF37]" />
                 <span>
-                  {activeEncounter
+                  {activeEncounterCount >= maxActiveEncounters
                     ? ui.bottleActiveOpenBtn
                     : waitingBottleCount > 0
                     ? `${t.receiveBottle || 'Recevoir'} (${waitingBottleCount})`
                     : t.receiveBottle || 'Recevoir une bouteille'}
                 </span>
-                {!activeEncounter && waitingBottleCount > 0 && (
+                {activeEncounterCount < maxActiveEncounters && waitingBottleCount > 0 && (
                   <span className="h-2.5 w-2.5 rounded-full bg-[#D4AF37] shrink-0" />
                 )}
               </button>
@@ -411,8 +424,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Notifications Drawer */}
       {notifOpen && (
-        <div className="fixed inset-0 z-[60] flex justify-end bg-[#060D20]/75 backdrop-blur-sm">
-          <div className="flex h-full w-full max-w-sm flex-col border-l border-[#A9C5DC]/20 bg-[#0F2142] p-5">
+        <div
+          className="fixed inset-0 z-[70] flex justify-end bg-[#060D20]/78 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setNotifOpen(false);
+          }}
+        >
+          <div className="flex h-full w-full max-w-sm flex-col border-l border-[#A9C5DC]/20 bg-[#0F2142] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between border-b border-[#A9C5DC]/15 pb-4">
               <div>
                 <h2 className="font-display text-2xl text-white">{ui.notifications}</h2>

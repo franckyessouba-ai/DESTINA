@@ -92,6 +92,7 @@ import {
   DEMO_PRAYER_REQUESTS,
   HOURS_72_MS,
   HOURS_96_MS,
+  MAX_ACTIVE_ENCOUNTERS,
   oppositeGender,
   type AppScreen,
   type BottleCategory,
@@ -135,6 +136,7 @@ const DEMO_USER: DestinaUser = {
   notificationsEnabled: true,
   status: 'available',
   activeEncounterId: '',
+  activeEncounterIds: [],
 };
 
 function toMillis(val: any): number {
@@ -248,11 +250,18 @@ export default function App() {
   chatOpenRef.current = chatOpen;
   const selectedEncounterIdRef = useRef<string | null>(selectedEncounterId);
   selectedEncounterIdRef.current = selectedEncounterId;
+  const userProfileRef = useRef<DestinaUser | null>(userProfile);
+  userProfileRef.current = userProfile;
 
-  const activeAnonymousEncounter = useMemo(
-    () => encounters.find((e) => e.status === 'active') || null,
+  const activeAnonymousEncounters = useMemo(
+    () => encounters.filter((e) => e.status === 'active'),
     [encounters]
   );
+  const activeAnonymousEncounter = activeAnonymousEncounters[0] || null;
+  const activeEncounterCount = activeAnonymousEncounters.length;
+  const activeEncounterCountRef = useRef<number>(activeEncounterCount);
+  activeEncounterCountRef.current = activeEncounterCount;
+
   const selectedEncounter = useMemo(
     () =>
       encounters.find((e) => e.id === selectedEncounterId) ||
@@ -436,10 +445,35 @@ export default function App() {
 
         setEncounters(list);
 
-        const activeOne = list.find((e) => e.status === 'active');
-        if (userProfile.activeEncounterId && !activeOne) {
-          void updateUserProfile(uid, { status: 'available', activeEncounterId: '' });
-          setUserProfile((p) => (p ? { ...p, status: 'available', activeEncounterId: '' } : p));
+        const liveActiveIds = list
+          .filter((e) => e.status === 'active')
+          .map((e) => e.id)
+          .slice(0, MAX_ACTIVE_ENCOUNTERS);
+        const prof = userProfileRef.current;
+        if (prof) {
+          const prevIds = prof.activeEncounterIds || [];
+          const sameIds =
+            prevIds.length === liveActiveIds.length &&
+            prevIds.every((id, idx) => id === liveActiveIds[idx]);
+          const expectedPrimary = liveActiveIds[0] || '';
+          const expectedStatus = liveActiveIds.length > 0 ? 'active_encounter' : 'available';
+          if (!sameIds || (prof.activeEncounterId || '') !== expectedPrimary) {
+            void updateUserProfile(uid, {
+              status: expectedStatus,
+              activeEncounterId: expectedPrimary,
+              activeEncounterIds: liveActiveIds,
+            });
+            setUserProfile((p) =>
+              p
+                ? {
+                    ...p,
+                    status: expectedStatus,
+                    activeEncounterId: expectedPrimary,
+                    activeEncounterIds: liveActiveIds,
+                  }
+                : p
+            );
+          }
         }
 
         const missingRevealed = list.filter(
@@ -478,7 +512,7 @@ export default function App() {
     );
 
     return () => unsub();
-  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.activeEncounterId, userProfile?.notificationsEnabled, showToast]);
+  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
 
   // Real-time latest message listener across up to 10 conversations (preview + unread detection)
   const encounterKey = encounters.slice(0, 10).map((e) => e.id).join(',');
@@ -667,7 +701,7 @@ export default function App() {
 
         const hasNew = candidates.some((b) => !knownIds.has(b.id));
         candidates.forEach((b) => knownIds.add(b.id));
-        if (hasNew && !activeAnonymousEncounter) {
+        if (hasNew && activeEncounterCountRef.current < MAX_ACTIVE_ENCOUNTERS) {
           showToast('Une nouvelle bouteille vient d’arriver sur le rivage !', 'gold');
           if (notifEnabled) {
             void showDeviceNotification(
@@ -692,7 +726,6 @@ export default function App() {
     userProfile?.notificationsEnabled,
     blockedIds,
     excludedUserIds,
-    activeAnonymousEncounter,
     showToast,
   ]);
 
@@ -875,7 +908,7 @@ export default function App() {
       notifications.some((n) => !n.read && types.includes(n.type));
 
     if (
-      !activeAnonymousEncounter &&
+      activeEncounterCount < MAX_ACTIVE_ENCOUNTERS &&
       waitingBottles.length > 0 &&
       !hasUnreadPersisted(['bottle_received'])
     ) {
@@ -944,7 +977,7 @@ export default function App() {
     return result;
   }, [
     notifications,
-    activeAnonymousEncounter,
+    activeEncounterCount,
     waitingBottles,
     unreadEncounterIds,
     lastMessagesByEncounter,
@@ -1061,8 +1094,11 @@ export default function App() {
 
   const handleAcceptBottle = async (bottle: IncomingBottle) => {
     if (!userProfile) return;
-    if (activeAnonymousEncounter) {
-      showToast('Une seule rencontre anonyme active (96h) est autorisée à la fois.', 'info');
+    if (activeEncounterCount >= MAX_ACTIVE_ENCOUNTERS) {
+      showToast(
+        `Vous avez déjà atteint la limite de ${MAX_ACTIVE_ENCOUNTERS} conversations actives simultanées.`,
+        'info'
+      );
       return;
     }
     if (!userProfile.gender || bottle.senderGender === userProfile.gender || bottle.targetGender !== userProfile.gender) {
@@ -1103,8 +1139,21 @@ export default function App() {
       setMyDecision('pending');
       setMessages([initMsg]);
       setLastMessagesByEncounter((prev) => ({ ...prev, [demoEnc.id]: initMsg }));
+      setWaitingBottles((prev) => prev.filter((b) => b.id !== bottle.id));
       setIncomingBottle(null);
-      setUserProfile((p) => (p ? { ...p, status: 'active_encounter', activeEncounterId: demoEnc.id } : p));
+      setUserProfile((p) => {
+        if (!p) return p;
+        const nextIds = Array.from(new Set([...(p.activeEncounterIds || []), demoEnc.id])).slice(
+          0,
+          MAX_ACTIVE_ENCOUNTERS
+        );
+        return {
+          ...p,
+          status: 'active_encounter',
+          activeEncounterId: demoEnc.id,
+          activeEncounterIds: nextIds,
+        };
+      });
       setBottleTab('hub');
       setScreen('bottle');
       setChatOpen(true);
@@ -1114,8 +1163,21 @@ export default function App() {
 
     try {
       const encId = await acceptBottleAndCreateEncounter(userProfile, bottle, serverNowMs);
+      setWaitingBottles((prev) => prev.filter((b) => b.id !== bottle.id));
       setIncomingBottle(null);
-      setUserProfile((p) => (p ? { ...p, status: 'active_encounter', activeEncounterId: encId } : p));
+      setUserProfile((p) => {
+        if (!p) return p;
+        const nextIds = Array.from(new Set([...(p.activeEncounterIds || []), encId])).slice(
+          0,
+          MAX_ACTIVE_ENCOUNTERS
+        );
+        return {
+          ...p,
+          status: 'active_encounter',
+          activeEncounterId: encId,
+          activeEncounterIds: nextIds,
+        };
+      });
       setSelectedEncounterId(encId);
       setBottleTab('hub');
       setScreen('bottle');
@@ -1129,7 +1191,10 @@ export default function App() {
   const handleDeclineBottle = async (bottle: IncomingBottle) => {
     if (!userProfile) return;
     if (isDemoMode || bottle.isDemo) {
-      const pool = getEligibleDemoBottles(userProfile.gender || 'femme');
+      setWaitingBottles((prev) => prev.filter((b) => b.id !== bottle.id));
+      const pool = getEligibleDemoBottles(userProfile.gender || 'femme').filter(
+        (b) => b.id !== bottle.id
+      );
       const nextIdx = pool.length > 0 ? (demoQueueIndex + 1) % pool.length : 0;
       setDemoQueueIndex(nextIdx);
       setIncomingBottle(pool.length > 0 ? pool[nextIdx] : null);
@@ -1137,7 +1202,8 @@ export default function App() {
       return;
     }
     await declineBottle(userProfile, bottle);
-    setIncomingBottle(null);
+    setWaitingBottles((prev) => prev.filter((b) => b.id !== bottle.id));
+    setIncomingBottle((prev) => (prev?.id === bottle.id ? null : prev));
     showToast('La bouteille est repartie à la mer.', 'info');
   };
 
@@ -1190,15 +1256,28 @@ export default function App() {
   const handleSubmitDecision = async (decision: 'accept' | 'decline') => {
     const targetEncounter = selectedEncounter;
     if (!targetEncounter || !userProfile) return;
+    const remainingIds = encounters
+      .filter((e) => e.id !== targetEncounter.id && e.status === 'active')
+      .map((e) => e.id);
+
     if (isDemoMode || targetEncounter.isDemo) {
       setMyDecision(decision);
       if (decision === 'decline') {
         setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
-        setSelectedEncounterId(null);
+        setSelectedEncounterId(remainingIds[0] || null);
         setChatOpen(false);
         setMessages([]);
         setRevealedData(null);
-        setUserProfile((p) => (p ? { ...p, status: 'ended_encounter', activeEncounterId: '' } : p));
+        setUserProfile((p) =>
+          p
+            ? {
+                ...p,
+                status: remainingIds.length > 0 ? 'active_encounter' : 'ended_encounter',
+                activeEncounterId: remainingIds[0] || '',
+                activeEncounterIds: remainingIds,
+              }
+            : p
+        );
         setScreen('bottle');
         showToast('Rencontre clôturée sans révélation. Exclusion bilatérale enregistrée.', 'info');
       } else {
@@ -1222,7 +1301,16 @@ export default function App() {
         setRevealedByEncounterId((prev) => ({ ...prev, [targetEncounter.id]: rev }));
         setRevealedData(rev);
         setChatOpen(false);
-        setUserProfile((p) => (p ? { ...p, status: 'available', activeEncounterId: '' } : p));
+        setUserProfile((p) =>
+          p
+            ? {
+                ...p,
+                status: remainingIds.length > 0 ? 'active_encounter' : 'available',
+                activeEncounterId: remainingIds[0] || '',
+                activeEncounterIds: remainingIds,
+              }
+            : p
+        );
         setScreen('revelation');
         showToast('Accord mutuel validé !');
       }
@@ -1241,16 +1329,34 @@ export default function App() {
         setRevealedData(rev);
         setRevealedByEncounterId((prev) => ({ ...prev, [targetEncounter.id]: rev }));
       }
-      setUserProfile((p) => (p ? { ...p, status: 'available', activeEncounterId: '' } : p));
+      setUserProfile((p) =>
+        p
+          ? {
+              ...p,
+              status: remainingIds.length > 0 ? 'active_encounter' : 'available',
+              activeEncounterId: remainingIds[0] || '',
+              activeEncounterIds: remainingIds,
+            }
+          : p
+      );
       setChatOpen(false);
       setScreen('revelation');
       showToast('Accord mutuel validé !');
     } else if (outcome === 'closed') {
       setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
-      setSelectedEncounterId(null);
+      setSelectedEncounterId(remainingIds[0] || null);
       setChatOpen(false);
       setMessages([]);
-      setUserProfile((p) => (p ? { ...p, status: 'ended_encounter', activeEncounterId: '' } : p));
+      setUserProfile((p) =>
+        p
+          ? {
+              ...p,
+              status: remainingIds.length > 0 ? 'active_encounter' : 'ended_encounter',
+              activeEncounterId: remainingIds[0] || '',
+              activeEncounterIds: remainingIds,
+            }
+          : p
+      );
       setScreen('bottle');
       showToast('Rencontre clôturée sans révélation. Exclusion permanente enregistrée.', 'info');
     } else {
@@ -1261,23 +1367,45 @@ export default function App() {
   const handleLeaveEarly = async () => {
     const targetEncounter = selectedEncounter;
     if (!targetEncounter || !userProfile) return;
+    const remainingIds = encounters
+      .filter((e) => e.id !== targetEncounter.id && e.status === 'active')
+      .map((e) => e.id);
+
     if (isDemoMode || targetEncounter.isDemo) {
       setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
-      setSelectedEncounterId(null);
+      setSelectedEncounterId(remainingIds[0] || null);
       setChatOpen(false);
       setMessages([]);
       setRevealedData(null);
-      setUserProfile((p) => (p ? { ...p, status: 'ended_encounter', activeEncounterId: '' } : p));
+      setUserProfile((p) =>
+        p
+          ? {
+              ...p,
+              status: remainingIds.length > 0 ? 'active_encounter' : 'ended_encounter',
+              activeEncounterId: remainingIds[0] || '',
+              activeEncounterIds: remainingIds,
+            }
+          : p
+      );
       setScreen('bottle');
       showToast('Rencontre quittée et exclusion enregistrée.', 'info');
       return;
     }
     await leaveEncounterEarly(targetEncounter, userProfile.uid);
     setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
-    setSelectedEncounterId(null);
+    setSelectedEncounterId(remainingIds[0] || null);
     setChatOpen(false);
     setMessages([]);
-    setUserProfile((p) => (p ? { ...p, status: 'ended_encounter', activeEncounterId: '' } : p));
+    setUserProfile((p) =>
+      p
+        ? {
+            ...p,
+            status: remainingIds.length > 0 ? 'active_encounter' : 'ended_encounter',
+            activeEncounterId: remainingIds[0] || '',
+            activeEncounterIds: remainingIds,
+          }
+        : p
+    );
     setScreen('bottle');
     showToast('Rencontre clôturée. Exclusion bilatérale enregistrée.', 'info');
   };
@@ -2002,10 +2130,11 @@ export default function App() {
 
       <NavigationBar
         currentScreen={screen}
-        hasActiveEncounter={Boolean(activeAnonymousEncounter)}
+        hasActiveEncounter={activeEncounterCount > 0}
+        hideMobileBar={(chatOpen || screen === 'chat') && (screen === 'bottle' || screen === 'chat')}
         unreadBottleCount={
           unreadEncounterIds.size +
-          (!activeAnonymousEncounter && waitingBottles.length > 0 ? 1 : 0) +
+          (activeEncounterCount < MAX_ACTIVE_ENCOUNTERS && waitingBottles.length > 0 ? 1 : 0) +
           notifications.filter(
             (n) =>
               !n.read &&
@@ -2022,12 +2151,14 @@ export default function App() {
         onNavigate={(s) => handleNavigate(s)}
       />
 
-      <main className="relative z-10 lg:pl-64 min-h-screen">
+      <main className="relative lg:pl-64 min-h-screen">
         <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-8 pt-5 pb-24 lg:pb-10">
           {screen === 'home' && (
             <HomeScreen
               user={userProfile}
               activeEncounter={activeAnonymousEncounter}
+              activeEncounterCount={activeEncounterCount}
+              maxActiveEncounters={MAX_ACTIVE_ENCOUNTERS}
               notifications={combinedNotifications}
               waitingBottleCount={waitingBottles.length}
               unreadCommunityCount={unreadCommunityCount}
@@ -2058,7 +2189,8 @@ export default function App() {
             <BottleScreen
               user={userProfile}
               initialTab={bottleTab}
-              hasActiveEncounter={Boolean(activeAnonymousEncounter)}
+              activeEncounterCount={activeEncounterCount}
+              maxActiveEncounters={MAX_ACTIVE_ENCOUNTERS}
               encounters={encounters}
               selectedEncounter={selectedEncounter}
               chatOpen={chatOpen || screen === 'chat'}
@@ -2067,7 +2199,7 @@ export default function App() {
               revealedByEncounterId={revealedByEncounterId}
               lastMessagesByEncounter={lastMessagesByEncounter}
               unreadEncounterIds={unreadEncounterIds}
-              waitingBottlesCount={waitingBottles.length}
+              waitingBottles={waitingBottles}
               serverNowMs={serverNowMs}
               myBottles={myBottles}
               incomingBottle={incomingBottle}
@@ -2235,7 +2367,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 lg:bottom-6 left-1/2 z-50 -translate-x-1/2 flex max-w-[92vw] items-center gap-2.5 rounded-2xl border border-[#D4AF37]/40 bg-[#0F2142]/96 px-4 py-3 text-xs font-medium text-white shadow-xl backdrop-blur-md"
+          className="fixed bottom-20 lg:bottom-6 left-1/2 z-[85] -translate-x-1/2 flex max-w-[92vw] items-center gap-2.5 rounded-2xl border border-[#D4AF37]/40 bg-[#0F2142]/96 px-4 py-3 text-xs font-medium text-white shadow-xl backdrop-blur-md"
         >
           {toast.tone === 'gold' ? (
             <CheckCircle2 className="h-4 w-4 shrink-0 text-[#D4AF37]" />

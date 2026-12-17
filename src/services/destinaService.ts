@@ -92,6 +92,11 @@ export async function getUserProfile(uid: string): Promise<DestinaUser | null> {
       notificationsEnabled: d.notificationsEnabled !== false,
       status: d.status,
       activeEncounterId: d.activeEncounterId || '',
+      activeEncounterIds: Array.isArray(d.activeEncounterIds)
+        ? d.activeEncounterIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        : d.activeEncounterId
+        ? [d.activeEncounterId]
+        : [],
       createdAt: toMs(d.createdAt),
       updatedAt: toMs(d.updatedAt),
     };
@@ -153,6 +158,7 @@ export async function updateUserProfile(
     notificationsEnabled: boolean;
     status: DestinaUser['status'];
     activeEncounterId: string;
+    activeEncounterIds: string[];
   }>
 ): Promise<void> {
   const path = `users/${uid}`;
@@ -370,9 +376,13 @@ export async function acceptBottleAndCreateEncounter(
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) throw new Error('Profil utilisateur introuvable.');
       const userData = userSnap.data();
-      // Allow new encounters if previous encounter is revealed or ended (user can keep multiple revealed connections)
-      if (userData.activeEncounterId && userData.status === 'active_encounter') {
-        throw new Error('Vous avez déjà une rencontre anonyme active en cours.');
+      const prevIds: string[] = Array.isArray(userData.activeEncounterIds)
+        ? userData.activeEncounterIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        : userData.activeEncounterId && userData.status === 'active_encounter'
+        ? [userData.activeEncounterId]
+        : [];
+      if (prevIds.length >= 5) {
+        throw new Error('Vous avez atteint le maximum de 5 conversations simultanées.');
       }
       const myGender = userData.gender;
       if (myGender !== 'homme' && myGender !== 'femme') {
@@ -386,6 +396,8 @@ export async function acceptBottleAndCreateEncounter(
       if (qData.targetGender !== myGender || qData.senderGender === myGender) {
         throw new Error('Cette bouteille n’est pas compatible avec votre profil.');
       }
+
+      const nextIds = Array.from(new Set([...prevIds, encounterRef.id])).slice(0, 5);
 
       tx.set(encounterRef, {
         bottleId: bottle.bottleId,
@@ -421,6 +433,7 @@ export async function acceptBottleAndCreateEncounter(
       tx.update(userRef, {
         status: 'active_encounter',
         activeEncounterId: encounterRef.id,
+        activeEncounterIds: nextIds,
         updatedAt: serverTimestamp(),
       });
 
@@ -579,8 +592,15 @@ export async function submitRevelationDecision(params: {
   try {
     let outcome: 'pending' | 'revealed' | 'closed' = 'pending';
     await runTransaction(db, async (tx) => {
-      const otherSnap = await tx.get(otherDecRef);
+      const [otherSnap, userSnap] = await Promise.all([tx.get(otherDecRef), tx.get(userRef)]);
       const otherDecision = otherSnap.exists() ? otherSnap.data().decision : 'pending';
+      const userData = userSnap.exists() ? userSnap.data() : {};
+      const prevIds: string[] = Array.isArray(userData.activeEncounterIds)
+        ? userData.activeEncounterIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        : userData.activeEncounterId
+        ? [userData.activeEncounterId]
+        : [];
+      const remainingIds = prevIds.filter((id) => id !== encounter.id);
 
       tx.set(myDecRef, {
         encounterId: encounter.id,
@@ -597,8 +617,9 @@ export async function submitRevelationDecision(params: {
           updatedAt: serverTimestamp(),
         });
         tx.update(userRef, {
-          status: 'ended_encounter',
-          activeEncounterId: '',
+          status: remainingIds.length > 0 ? 'active_encounter' : 'ended_encounter',
+          activeEncounterId: remainingIds[0] || '',
+          activeEncounterIds: remainingIds,
           updatedAt: serverTimestamp(),
         });
         const exclId = makeExclusionId(encounter.participantA, encounter.participantB);
@@ -618,8 +639,9 @@ export async function submitRevelationDecision(params: {
           updatedAt: serverTimestamp(),
         });
         tx.update(userRef, {
-          status: 'available',
-          activeEncounterId: '',
+          status: remainingIds.length > 0 ? 'active_encounter' : 'available',
+          activeEncounterId: remainingIds[0] || '',
+          activeEncounterIds: remainingIds,
           updatedAt: serverTimestamp(),
         });
         tx.set(doc(db, 'revealed_encounters', encounter.id), {
@@ -649,26 +671,37 @@ export async function leaveEncounterEarly(
 ): Promise<void> {
   const exclId = makeExclusionId(encounter.participantA, encounter.participantB);
   const [userA, userB] = [encounter.participantA, encounter.participantB].sort();
+  const userRef = doc(db, 'users', uid);
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'encounters', encounter.id), {
-      status: isExpired ? 'expired' : 'closed',
-      closedBy: uid,
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const userSnap = await tx.get(userRef);
+      const userData = userSnap.exists() ? userSnap.data() : {};
+      const prevIds: string[] = Array.isArray(userData.activeEncounterIds)
+        ? userData.activeEncounterIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        : userData.activeEncounterId
+        ? [userData.activeEncounterId]
+        : [];
+      const remainingIds = prevIds.filter((id) => id !== encounter.id);
+
+      tx.update(doc(db, 'encounters', encounter.id), {
+        status: isExpired ? 'expired' : 'closed',
+        closedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(userRef, {
+        status: remainingIds.length > 0 ? 'active_encounter' : 'ended_encounter',
+        activeEncounterId: remainingIds[0] || '',
+        activeEncounterIds: remainingIds,
+        updatedAt: serverTimestamp(),
+      });
+      tx.set(doc(db, 'encounter_exclusions', exclId), {
+        userA,
+        userB,
+        participants: [userA, userB],
+        reason: isExpired ? 'expired_96h' : 'early_leave',
+        createdAt: serverTimestamp(),
+      });
     });
-    batch.update(doc(db, 'users', uid), {
-      status: 'ended_encounter',
-      activeEncounterId: '',
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'encounter_exclusions', exclId), {
-      userA,
-      userB,
-      participants: [userA, userB],
-      reason: isExpired ? 'expired_96h' : 'early_leave',
-      createdAt: serverTimestamp(),
-    });
-    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `encounters/${encounter.id}`);
   }

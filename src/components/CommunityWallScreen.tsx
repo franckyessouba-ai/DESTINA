@@ -590,15 +590,16 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
       {/* Publish / Edit Modal — z-[60] so it is ALWAYS above the bottom NavigationBar */}
       {composerOpen && (
         <div
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#060D20]/85 p-0 sm:p-4 backdrop-blur-md"
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#060D20]/85 p-0 sm:p-4 backdrop-blur-md"
           onClick={(e) => {
             if (e.target === e.currentTarget) closeComposer();
           }}
         >
           <form
             onSubmit={handlePublish}
-            className="w-full max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/25 bg-[#142B50] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/25 bg-[#142B50] shadow-2xl overflow-hidden"
           >
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#A9C5DC]/30 sm:hidden shrink-0" />
             {/* Compact header */}
             <div className="flex items-center justify-between gap-3 border-b border-[#A9C5DC]/15 px-5 py-3.5 shrink-0">
               <h2 className="font-display text-xl sm:text-2xl text-white truncate">
@@ -615,7 +616,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
             </div>
 
             {/* Scrollable body — Publish button stays RIGHT BELOW the textarea */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5 pb-6">
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3.5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               {/* Category */}
               <div>
                 <label className="block text-xs text-[#A9C5DC] mb-1">Catégorie</label>
@@ -783,12 +784,12 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
       {/* Comments Bottom Sheet Drawer (Instagram / Facebook / Yolli style) */}
       {activeCommentPost && (
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-[#060D20]/75 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-[#060D20]/78 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) setActiveCommentPostId(null);
           }}
         >
-          <div className="w-full max-w-xl h-[82dvh] sm:h-[78dvh] flex flex-col rounded-t-3xl border-t border-x border-[#A9C5DC]/25 bg-[#0F2142] shadow-2xl overflow-hidden">
+          <div className="w-full max-w-xl h-[82dvh] sm:h-[78dvh] flex flex-col rounded-t-3xl border-t border-x border-[#A9C5DC]/25 bg-[#0F2142] shadow-2xl overflow-hidden pb-[max(0.5rem,env(safe-area-inset-bottom))]">
             {/* Drag handle */}
             <div className="flex justify-center pt-2.5 pb-1 shrink-0">
               <div className="h-1 w-10 rounded-full bg-[#A9C5DC]/35" />
@@ -907,7 +908,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
       {/* Quick Wall Pseudo Modal */}
       {pseudoModalOpen && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPseudoModalOpen(false);
           }}

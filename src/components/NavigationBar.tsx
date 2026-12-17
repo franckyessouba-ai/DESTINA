@@ -17,6 +17,7 @@ import { useUI } from '../context/LanguageContext';
 interface NavigationBarProps {
   currentScreen: AppScreen;
   hasActiveEncounter: boolean;
+  hideMobileBar?: boolean;
   unreadBottleCount?: number;
   unreadCommunityCount?: number;
   unreadPrayerCount?: number;
@@ -29,6 +30,7 @@ interface NavigationBarProps {
 export const NavigationBar: React.FC<NavigationBarProps> = ({
   currentScreen,
   hasActiveEncounter,
+  hideMobileBar = false,
   unreadBottleCount = 0,
   unreadCommunityCount = 0,
   unreadPrayerCount = 0,
@@ -158,11 +160,11 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
         </p>
       </aside>
 
-      {/* Mobile Bottom Tab Bar (hidden inside full-screen chat so mobile keyboard + composer breathe) */}
-      {currentScreen !== 'chat' && (
+      {/* Mobile Bottom Tab Bar (hidden inside chat so mobile keyboard + composer breathe) */}
+      {!hideMobileBar && currentScreen !== 'chat' && (
         <nav
           aria-label="Navigation principale"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#A9C5DC]/16 bg-[#08132B]/95 backdrop-blur-md pb-safe"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[#A9C5DC]/16 bg-[#08132B]/95 backdrop-blur-md pb-safe"
         >
           <div className="grid grid-cols-5 h-16 items-center">
             {NAV_ITEMS.map((item) => {

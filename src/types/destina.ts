@@ -106,6 +106,8 @@ export type AppScreen =
 
 export type BottleViewMode = 'hub' | 'write' | 'receive' | 'log';
 
+export const MAX_ACTIVE_ENCOUNTERS = 5;
+
 export interface DestinaUser {
   uid: string;
   firstName: string;
@@ -122,6 +124,7 @@ export interface DestinaUser {
   notificationsEnabled: boolean;
   status: UserStatus;
   activeEncounterId: string;
+  activeEncounterIds?: string[];
   createdAt?: number;
   updatedAt?: number;
 }

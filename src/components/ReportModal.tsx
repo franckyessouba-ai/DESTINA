@@ -51,10 +51,10 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#060D20]/80 p-0 sm:p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-[#060D20]/82 p-0 sm:p-4 backdrop-blur-sm">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6 text-white"
+        className="w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-white"
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#A9C5DC]/30 sm:hidden" />
         <div className="flex items-center justify-between gap-4">
