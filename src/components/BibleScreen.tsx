@@ -9,6 +9,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { parseBibleReference } from '../data/bibleBooks';
+import { getBibleUI } from '../data/bibleLocalizedBooks';
+import { useUI } from '../context/LanguageContext';
 import {
   addBibleUserItem,
   DEFAULT_BIBLE_PROGRESS,
@@ -73,6 +75,8 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
   onNotify,
   externalProgressVersion = 0,
 }) => {
+  const { ui, lang } = useUI();
+  const bui = useMemo(() => getBibleUI(lang), [lang]);
   const [subTab, setSubTab] = useState<BibleSubSection>(initialSubSection || 'reader');
   const [targetRef, setTargetRef] = useState<BibleReferenceTarget | null>(initialRef || null);
   const [progress, setProgress] = useState<BibleProgressState>(() =>
@@ -82,6 +86,14 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
     uid ? loadLocalBibleItems(uid) : []
   );
   const [syncing, setSyncing] = useState(false);
+  const [sessionTranslation, setSessionTranslation] = useState<string | null>(null);
+
+  // Switch seamlessly to World English Bible when app language is English without forcing a Firestore write
+  const effectiveTranslation =
+    sessionTranslation ||
+    (lang === 'en' && progress.preferredTranslation === 'ls1910'
+      ? 'web'
+      : progress.preferredTranslation);
 
   // Sync external initial navigation intents (e.g. from HomeScreen daily verse)
   useEffect(() => {
@@ -129,27 +141,27 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
           saveLocalBibleProgress(uid, next);
         } else {
           void saveBibleProgress(uid, next).catch(() => {
-            onNotify('Progression enregistrée localement (synchronisation en attente).', 'info');
+            onNotify(bui.progressLocalOnly, 'info');
           });
         }
         return next;
       });
     },
-    [uid, isDemoMode, onNotify]
+    [uid, isDemoMode, onNotify, bui]
   );
 
   const handleOpenRef = useCallback(
     (refText: string) => {
       const parsed = parseBibleReference(refText);
       if (!parsed) {
-        onNotify(`Référence introuvable : « ${refText} ».`, 'info');
+        onNotify(bui.refNotFound(refText), 'info');
         return;
       }
       setTargetRef(parsed);
       setSubTab('reader');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [onNotify]
+    [onNotify, bui]
   );
 
   const handleToggleChapterRead = useCallback(
@@ -169,12 +181,12 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
       });
       onNotify(
         markedRead
-          ? `${bookName} ${chapter} marqué comme lu.`
-          : `${bookName} ${chapter} retiré des chapitres lus.`,
+          ? bui.chapterMarkedRead(bookName, chapter)
+          : bui.chapterUnmarkedRead(bookName, chapter),
         markedRead ? 'gold' : 'info'
       );
     },
-    [persistProgress, onNotify]
+    [persistProgress, onNotify, bui]
   );
 
   const handleRecordHistory = useCallback(
@@ -221,7 +233,7 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
           saveLocalBibleItems(uid, next);
           return next;
         });
-        onNotify(`${payload.reference} ajouté aux favoris.`);
+        onNotify(bui.favAdded(payload.reference));
         return;
       }
       try {
@@ -244,12 +256,12 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
           saveLocalBibleItems(uid, next);
           return next;
         });
-        onNotify(`${payload.reference} sauvegardé dans vos favoris.`);
+        onNotify(bui.favSaved(payload.reference));
       } catch {
-        onNotify('Impossible de sauvegarder ce favori pour le moment.', 'info');
+        onNotify(bui.favError, 'info');
       }
     },
-    [uid, isDemoMode, onNotify]
+    [uid, isDemoMode, onNotify, bui]
   );
 
   const handleSaveNote = useCallback(
@@ -278,7 +290,7 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
           saveLocalBibleItems(uid, next);
           return next;
         });
-        onNotify(`Note enregistrée sur ${payload.reference}.`);
+        onNotify(bui.noteSavedOn(payload.reference));
         return;
       }
       try {
@@ -299,12 +311,12 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
           saveLocalBibleItems(uid, next);
           return next;
         });
-        onNotify(`Note enregistrée sur ${payload.reference}.`);
+        onNotify(bui.noteSavedOn(payload.reference));
       } catch {
-        onNotify('Impossible d’enregistrer la note pour le moment.', 'info');
+        onNotify(bui.noteError, 'info');
       }
     },
-    [uid, isDemoMode, onNotify]
+    [uid, isDemoMode, onNotify, bui]
   );
 
   const handleDeleteItem = useCallback(
@@ -318,13 +330,13 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
         try {
           await deleteBibleUserItem(uid, itemId);
         } catch {
-          onNotify('Suppression effectuée localement.', 'info');
+          onNotify(bui.deletedLocal, 'info');
           return;
         }
       }
-      onNotify('Élément retiré de votre bibliothèque.', 'info');
+      onNotify(bui.itemRemoved, 'info');
     },
-    [uid, isDemoMode, onNotify]
+    [uid, isDemoMode, onNotify, bui]
   );
 
   const handleToggleStudy = useCallback(
@@ -341,9 +353,9 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
         }
         return { ...prev, completedStudies: next };
       });
-      onNotify(done ? 'Étude biblique marquée comme terminée.' : 'Étude réouverte.', done ? 'gold' : 'info');
+      onNotify(done ? bui.studyDone : bui.studyReopened, done ? 'gold' : 'info');
     },
-    [persistProgress, onNotify]
+    [persistProgress, onNotify, bui]
   );
 
   const handleTogglePlanDay = useCallback(
@@ -388,7 +400,7 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
         <div className="relative h-36 sm:h-44 overflow-hidden">
           <img
             src={BIBLE_HERO_IMG}
-            alt="Bible ouverte près d'une lampe à huile sous un ciel étoilé"
+            alt={bui.heroImgAlt}
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover object-center"
           />
@@ -396,19 +408,19 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
           <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
             <div>
               <p className="text-[11px] uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
-                Espace Bible · DESTINA
+                {ui.bibleHeroKicker}
               </p>
               <h1 className="mt-0.5 font-display text-3xl sm:text-4xl font-semibold text-white">
-                Ma Bible
+                {ui.bibleTitle}
               </h1>
               <p className="text-xs sm:text-sm text-[#A9C5DC]">
-                Lecture des 66 livres, études adventistes, plans & méditation quotidienne.
+                {ui.bibleSubtitle}
               </p>
             </div>
             <div className="flex items-center gap-3 text-xs text-[#A9C5DC] shrink-0">
               <span className="inline-flex items-center gap-1 rounded-xl border border-[#D4AF37]/30 bg-[#0A1633]/75 px-3 py-1.5 tabular-nums">
                 <BookOpen className="h-3.5 w-3.5 text-[#D4AF37]" />
-                {readChaptersCount} ch.
+                {readChaptersCount} {bui.chShort}
               </span>
               <span className="inline-flex items-center gap-1 rounded-xl border border-[#D4AF37]/30 bg-[#0A1633]/75 px-3 py-1.5 tabular-nums">
                 <Heart className="h-3.5 w-3.5 text-[#D4AF37]" />
@@ -426,12 +438,24 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
 
         {/* Sub-navigation bar */}
         <nav
-          aria-label="Rubriques Espace Bible"
+          aria-label={bui.subNavAria}
           className="flex items-center gap-1.5 overflow-x-auto border-t border-[#A9C5DC]/15 bg-[#0A1633]/85 px-3 py-2.5 no-scrollbar"
         >
           {SUB_TABS.map((t) => {
             const Icon = t.icon;
             const active = subTab === t.id;
+            const localizedLabel =
+              t.id === 'reader'
+                ? ui.bibleTabReader
+                : t.id === 'studies'
+                ? ui.bibleTabStudies
+                : t.id === 'meditations'
+                ? ui.bibleTabMeditations
+                : t.id === 'plans'
+                ? ui.bibleTabPlans
+                : t.id === 'egw'
+                ? ui.bibleTabEgw
+                : ui.bibleTabLibrary;
             return (
               <button
                 key={t.id}
@@ -444,7 +468,7 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{t.label}</span>
+                <span>{localizedLabel}</span>
               </button>
             );
           })}
@@ -461,10 +485,11 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
         <BibleReaderTab
           targetRef={targetRef}
           onTargetConsumed={() => setTargetRef(null)}
-          translation={progress.preferredTranslation}
-          onChangeTranslation={(id) =>
-            persistProgress((prev) => ({ ...prev, preferredTranslation: id }))
-          }
+          translation={effectiveTranslation}
+          onChangeTranslation={(id) => {
+            setSessionTranslation(id);
+            persistProgress((prev) => ({ ...prev, preferredTranslation: id }));
+          }}
           fontSize={progress.fontSize}
           onChangeFontSize={(size) =>
             persistProgress((prev) => ({ ...prev, fontSize: Math.max(14, Math.min(26, size)) }))

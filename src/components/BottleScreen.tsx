@@ -3,28 +3,52 @@ import {
   Anchor,
   BookOpen,
   CheckCircle2,
+  ChevronRight,
+  Clock,
   MailOpen,
+  MessageCircle,
+  PenLine,
   RefreshCw,
   Send,
+  Sparkles,
   Waves,
+  X,
 } from 'lucide-react';
+import { useUI } from '../context/LanguageContext';
 import {
   BOTTLE_CATEGORIES,
   formatRelativeDate,
   GENDER_LABELS,
+  getAnonymousTag,
+  getCountdownState,
   PREFERRED_CONFESSIONS,
   type BottleCategory,
   type BottleRecord,
   type BottleViewMode,
+  type ChatMessage,
   type DestinaUser,
+  type EncounterRecord,
   type IncomingBottle,
   type PreferredConfession,
+  type RevealedEncounter,
+  type RevelationDecision,
 } from '../types/destina';
+import { AnonymousChatScreen } from './AnonymousChatScreen';
 
 interface BottleScreenProps {
   user: DestinaUser;
   initialTab?: BottleViewMode;
   hasActiveEncounter: boolean;
+  encounters: EncounterRecord[];
+  selectedEncounter: EncounterRecord | null;
+  chatOpen: boolean;
+  chatMessages: ChatMessage[];
+  myDecision: RevelationDecision;
+  revealedByEncounterId: Record<string, RevealedEncounter>;
+  lastMessagesByEncounter: Record<string, ChatMessage | undefined>;
+  unreadEncounterIds: Set<string>;
+  waitingBottlesCount: number;
+  serverNowMs: number;
   myBottles: BottleRecord[];
   incomingBottle: IncomingBottle | null;
   loadingIncoming: boolean;
@@ -38,7 +62,14 @@ interface BottleScreenProps {
   onSearchIncoming: () => Promise<void>;
   onAcceptBottle: (bottle: IncomingBottle) => Promise<void>;
   onDeclineBottle: (bottle: IncomingBottle) => Promise<void>;
-  onGoToChat: () => void;
+  onOpenEncounter: (encounter: EncounterRecord) => void;
+  onCloseChat: () => void;
+  onOpenRevelation: (encounter: EncounterRecord) => void;
+  onSendMessage: (text: string) => Promise<{ wasFiltered: boolean; warningMessage: string | null }>;
+  onSubmitDecision: (decision: 'accept' | 'decline') => Promise<void>;
+  onLeaveEarly: () => Promise<void>;
+  onReportEncounter: (encounter: EncounterRecord) => void;
+  onSimulateDay4?: () => void;
 }
 
 const SHORE_IMG = '/src/assets/images/destina_shore_arrival_1797354529896.jpg';
@@ -49,8 +80,18 @@ const MIN_LEN = 10;
 
 export const BottleScreen: React.FC<BottleScreenProps> = ({
   user,
-  initialTab = 'write',
+  initialTab = 'hub',
   hasActiveEncounter,
+  encounters,
+  selectedEncounter,
+  chatOpen,
+  chatMessages,
+  myDecision,
+  revealedByEncounterId,
+  lastMessagesByEncounter,
+  unreadEncounterIds,
+  waitingBottlesCount,
+  serverNowMs = Date.now(),
   myBottles,
   incomingBottle,
   loadingIncoming,
@@ -59,11 +100,20 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   onSearchIncoming,
   onAcceptBottle,
   onDeclineBottle,
-  onGoToChat,
+  onOpenEncounter,
+  onCloseChat,
+  onOpenRevelation,
+  onSendMessage,
+  onSubmitDecision,
+  onLeaveEarly,
+  onReportEncounter,
+  onSimulateDay4,
 }) => {
-  const [tab, setTab] = useState<'write' | 'receive' | 'log'>(
-    initialTab === 'hub' ? 'write' : initialTab
-  );
+  const { ui } = useUI();
+  const [writeModalOpen, setWriteModalOpen] = useState(initialTab === 'write');
+  const [receiveModalOpen, setReceiveModalOpen] = useState(initialTab === 'receive');
+  const [logModalOpen, setLogModalOpen] = useState(initialTab === 'log');
+
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<BottleCategory>('Amitié');
   const [preferredConfession, setPreferredConfession] = useState<PreferredConfession>(
@@ -76,8 +126,15 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   const [logFilter, setLogFilter] = useState<'all' | 'waiting' | 'accepted' | 'declined'>('all');
 
   useEffect(() => {
-    if (initialTab && initialTab !== 'hub') {
-      setTab(initialTab);
+    if (initialTab === 'write') {
+      setWriteModalOpen(true);
+    } else if (initialTab === 'receive') {
+      setReceiveModalOpen(true);
+      if (!incomingBottle && !hasActiveEncounter) {
+        void onSearchIncoming();
+      }
+    } else if (initialTab === 'log') {
+      setLogModalOpen(true);
     }
   }, [initialTab]);
 
@@ -86,6 +143,19 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
       setBottleOpened(false);
     }
   }, [incomingBottle?.id]);
+
+  const handleOpenWriteModal = () => {
+    setFormError(null);
+    setLaunchingPhase('idle');
+    setWriteModalOpen(true);
+  };
+
+  const handleOpenReceiveModal = () => {
+    setReceiveModalOpen(true);
+    if (!incomingBottle && !hasActiveEncounter) {
+      void onSearchIncoming();
+    }
+  };
 
   const handleLaunch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,7 +176,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
       window.setTimeout(() => {
         setLaunchingPhase('sent');
         setContent('');
-      }, 1700);
+      }, 1400);
     } catch (err) {
       setLaunchingPhase('idle');
       setFormError(err instanceof Error ? err.message : 'Impossible d’envoyer la bouteille.');
@@ -128,412 +198,649 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
     return 'Expirée';
   };
 
+  const getPartnerNameForEncounter = (enc: EncounterRecord) => {
+    const partnerUid = enc.participantA === user.uid ? enc.participantB : enc.participantA;
+    if (enc.status === 'revealed') {
+      const rev = revealedByEncounterId[enc.id];
+      if (rev) {
+        const revealedFirstName =
+          enc.participantA === user.uid ? rev.firstNameB : rev.firstNameA;
+        if (revealedFirstName?.trim()) return revealedFirstName.trim();
+      }
+    }
+    return getAnonymousTag(partnerUid);
+  };
+
   return (
-    <div className="space-y-6 pb-8">
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="space-y-5 pb-8">
+      {/* Header */}
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white">
-            Les Bouteilles
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white tracking-tight">
+            {ui.bottleTitle}
           </h1>
-          <p className="mt-1 text-sm text-[#A9C5DC]">
-            Tu confies tes mots à la mer. Chaque bouteille est strictement remise entre un homme et
-            une femme.
+          <p className="mt-1 text-xs sm:text-sm text-[#A9C5DC]/90 leading-relaxed">
+            {ui.oceanDesc}
           </p>
         </div>
 
-        {/* Interactive segmented control */}
-        <div className="inline-flex rounded-xl bg-[#0A1633]/80 p-1 border border-[#A9C5DC]/15 self-start sm:self-auto">
-          <button
-            onClick={() => setTab('write')}
-            className={`min-h-[40px] rounded-lg px-4 text-xs font-semibold transition whitespace-nowrap ${
-              tab === 'write' ? 'bg-[#D4AF37] text-[#0A1633]' : 'text-[#A9C5DC] hover:text-white'
-            }`}
-          >
-            Écrire
-          </button>
-          <button
-            onClick={() => {
-              setTab('receive');
-              if (!incomingBottle && !hasActiveEncounter) {
-                void onSearchIncoming();
-              }
-            }}
-            className={`min-h-[40px] rounded-lg px-4 text-xs font-semibold transition whitespace-nowrap ${
-              tab === 'receive' ? 'bg-[#D4AF37] text-[#0A1633]' : 'text-[#A9C5DC] hover:text-white'
-            }`}
-          >
-            Recevoir
-          </button>
-          <button
-            onClick={() => setTab('log')}
-            className={`min-h-[40px] rounded-lg px-4 text-xs font-semibold transition whitespace-nowrap ${
-              tab === 'log' ? 'bg-[#D4AF37] text-[#0A1633]' : 'text-[#A9C5DC] hover:text-white'
-            }`}
-          >
-            Carnet
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setLogModalOpen(true)}
+          className="self-start sm:self-auto inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#A9C5DC]/20 bg-[#102244]/85 px-3.5 text-xs font-medium text-[#A9C5DC] transition hover:border-[#D4AF37]/50 hover:text-white shrink-0"
+        >
+          <BookOpen className="h-4 w-4 text-[#D4AF37]" />
+          <span>
+            {ui.bottleLogTab}
+            {myBottles.length > 0 ? ` (${myBottles.length})` : ''}
+          </span>
+        </button>
       </header>
 
-      {/* --- WRITE TAB --- */}
-      {tab === 'write' && (
-        <section className="rounded-3xl border border-[#A9C5DC]/18 bg-[#142B50]/75 p-5 sm:p-7">
-          {launchingPhase === 'animating' && (
-            <div className="flex flex-col items-center justify-center py-12 text-center overflow-hidden">
-              <div className="relative h-48 w-64 flex items-center justify-center">
-                <div className="animate-destina-launch rounded-2xl overflow-hidden border border-[#D4AF37]/50 shadow-xl w-44 h-32">
-                  <img
-                    src={BOTTLE_IMG}
-                    alt="Bouteille confiée aux vagues"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-              </div>
-              <p className="mt-4 font-display text-2xl text-[#D4AF37]">
-                Les vagues emportent votre bouteille…
+      {/* Primary Action Triggers (open dedicated floating modals when clicked) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={handleOpenWriteModal}
+          className="flex min-h-[54px] items-center justify-between gap-3 rounded-2xl bg-[#D4AF37] px-5 py-3 text-left text-[#0A1633] shadow-lg transition hover:bg-[#E5CA70] active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <PenLine className="h-5 w-5 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-bold truncate">Écrire une bouteille</p>
+              <p className="text-[11px] opacity-80 truncate">Ouvrir la lettre et confier au large</p>
+            </div>
+          </div>
+          <ChevronRight className="h-4.5 w-4.5 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={handleOpenReceiveModal}
+          className="relative flex min-h-[54px] items-center justify-between gap-3 rounded-2xl border border-[#D4AF37]/40 bg-[#102244]/90 px-5 py-3 text-left text-white shadow-lg transition hover:border-[#D4AF37] active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/16 text-[#D4AF37]">
+              <MailOpen className="h-4.5 w-4.5" />
+              {waitingBottlesCount > 0 && !hasActiveEncounter && (
+                <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-[#D4AF37] ring-2 ring-[#102244]" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold truncate">
+                {waitingBottlesCount > 0 && !hasActiveEncounter
+                  ? `Recevoir (${waitingBottlesCount} disponible${waitingBottlesCount > 1 ? 's' : ''})`
+                  : 'Recevoir une bouteille'}
               </p>
-              <p className="mt-1 text-xs text-[#A9C5DC]">
-                Elle s’éloigne doucement vers l’horizon.
+              <p className="text-[11px] text-[#A9C5DC]/85 truncate">
+                {hasActiveEncounter
+                  ? 'Terminez la rencontre active de 96h avant d’ouvrir une nouvelle'
+                  : 'Découvrir une bouteille arrivée sur le rivage'}
               </p>
             </div>
+          </div>
+          <ChevronRight className="h-4.5 w-4.5 shrink-0 text-[#D4AF37]" />
+        </button>
+      </div>
+
+      {/* Aligned Conversations List (active 96h + all revealed ongoing conversations) */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D4AF37]">
+            Mes conversations ({encounters.length})
+          </h2>
+          {unreadEncounterIds.size > 0 && (
+            <span className="text-xs font-semibold text-[#E5CA70]">
+              {unreadEncounterIds.size} non lue{unreadEncounterIds.size > 1 ? 's' : ''}
+            </span>
           )}
+        </div>
 
-          {launchingPhase === 'sent' && (
-            <div className="flex flex-col items-center justify-center py-12 text-center max-w-md mx-auto">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#D4AF37]/20 text-[#D4AF37]">
-                <CheckCircle2 className="h-8 w-8" />
-              </div>
-              <h2 className="mt-5 font-display text-3xl text-white">
-                Ta bouteille est partie.
-              </h2>
-              <p className="mt-2 text-sm text-[#A9C5DC] leading-relaxed">
-                Laisse maintenant le temps faire son chemin. Dès qu’un membre éligible l’ouvrira et
-                acceptera d’échanger, ta rencontre de 96 heures commencera.
-              </p>
-              <div className="mt-6 flex flex-col sm:flex-row gap-3 w-full">
-                <button
-                  onClick={() => setLaunchingPhase('idle')}
-                  className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 px-4 py-2.5 text-sm font-medium text-white transition hover:border-[#D4AF37]/60"
+        {encounters.length === 0 ? (
+          <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/80 px-6 py-12 text-center space-y-3">
+            <Waves className="mx-auto h-9 w-9 text-[#D4AF37]/80" />
+            <h3 className="font-display text-2xl text-white">Aucune conversation en cours</h3>
+            <p className="mx-auto max-w-md text-xs sm:text-sm text-[#A9C5DC]/90 leading-relaxed">
+              Lancez une bouteille à la mer ou découvrez-en une arrivée sur le rivage pour ouvrir
+              votre première rencontre de 96 heures.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-3xl border border-[#A9C5DC]/16 bg-[#102244]/88 divide-y divide-[#A9C5DC]/12 overflow-hidden shadow-xl">
+            {encounters.map((enc) => {
+              const countdown = getCountdownState(enc.startedAtMs, enc.endsAtMs, serverNowMs);
+              const isRevealed = enc.status === 'revealed';
+              const partnerName = getPartnerNameForEncounter(enc);
+              const lastMsg = lastMessagesByEncounter[enc.id];
+              const isUnread = unreadEncounterIds.has(enc.id);
+              const previewText = lastMsg
+                ? `${lastMsg.senderId === user.uid ? 'Vous : ' : ''}${lastMsg.text}`
+                : `« ${enc.openingMessage} »`;
+              const remainingFormatted =
+                countdown.remainingDays > 0
+                  ? `${countdown.remainingDays}j ${countdown.remHoursMod}h`
+                  : `${countdown.remHoursMod}h ${String(countdown.remMinutesMod).padStart(2, '0')}m`;
+
+              return (
+                <div
+                  key={enc.id}
+                  className={`flex items-center gap-3.5 px-4 py-4 sm:px-5 transition ${
+                    isUnread ? 'bg-[#16305D]/95' : 'hover:bg-white/[0.03]'
+                  }`}
                 >
-                  Écrire une autre
-                </button>
-                <button
-                  onClick={() => setTab('log')}
-                  className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
-                >
-                  Voir le carnet
-                </button>
-              </div>
-            </div>
-          )}
-
-          {launchingPhase === 'idle' && (
-            <form onSubmit={handleLaunch} className="space-y-5">
-              <div className="rounded-xl border border-[#D4AF37]/25 bg-[#0A1633]/55 px-4 py-2.5 text-xs text-[#E5CA70]">
-                {user.gender === 'femme'
-                  ? 'Votre bouteille sera remise exclusivement à un homme.'
-                  : 'Votre bouteille sera remise exclusivement à une femme.'}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-sm font-medium text-white">
-                    Votre message à la mer
-                  </label>
-                  <span className="text-xs text-[#A9C5DC] tabular-nums">
-                    {content.length} / {MAX_LEN}
-                  </span>
-                </div>
-                <textarea
-                  value={content}
-                  onChange={(e) => setContent(e.target.value.slice(0, MAX_LEN))}
-                  rows={5}
-                  placeholder="Écrivez une pensée, une prière, un témoignage ou une question sincère… Aucune donnée personnelle (téléphone, e-mail)."
-                  className="w-full rounded-2xl border border-[#A9C5DC]/20 bg-[#0A1633]/85 p-4 text-sm text-white placeholder-[#A9C5DC]/45 leading-relaxed focus:border-[#D4AF37] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-white mb-2">
-                  Catégorie obligatoire
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {BOTTLE_CATEGORIES.map((cat) => (
-                    <button
-                      type="button"
-                      key={cat}
-                      onClick={() => setCategory(cat)}
-                      className={`min-h-[40px] rounded-xl px-3.5 text-xs font-medium transition border ${
-                        category === cat
-                          ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#E5CA70]'
-                          : 'border-[#A9C5DC]/20 bg-[#0A1633]/50 text-[#A9C5DC] hover:text-white'
+                  <button
+                    type="button"
+                    onClick={() => onOpenEncounter(enc)}
+                    className="flex flex-1 items-center gap-3.5 min-w-0 text-left"
+                  >
+                    <div
+                      className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-sm ${
+                        isRevealed
+                          ? 'bg-[#D4AF37] text-[#0A1633]'
+                          : 'border border-[#D4AF37]/35 bg-[#08132B] text-[#D4AF37]'
                       }`}
                     >
-                      {cat}
+                      {isRevealed ? (
+                        <Sparkles className="h-5 w-5" />
+                      ) : (
+                        <MessageCircle className="h-5 w-5" />
+                      )}
+                      {isUnread && (
+                        <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-rose-500 ring-2 ring-[#102244]" />
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-display text-xl sm:text-2xl font-semibold text-white truncate">
+                            {partnerName}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-semibold ${
+                              isRevealed
+                                ? 'bg-[#D4AF37]/20 text-[#E5CA70]'
+                                : 'bg-[#08132B] text-[#A9C5DC]'
+                            }`}
+                          >
+                            {isRevealed ? 'Révélée' : `Jour ${countdown.dayNumber} · ${remainingFormatted}`}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-[#A9C5DC]/70 shrink-0 tabular-nums">
+                          {formatRelativeDate(lastMsg?.createdAtMs || enc.startedAtMs)}
+                        </span>
+                      </div>
+
+                      <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <p
+                          className={`text-xs truncate ${
+                            isUnread ? 'text-white font-medium' : 'text-[#A9C5DC]/85'
+                          }`}
+                        >
+                          {enc.category} · {previewText}
+                        </p>
+                        {isUnread && (
+                          <span className="shrink-0 rounded-full bg-[#D4AF37] px-2 py-0.5 text-[10px] font-bold text-[#0A1633]">
+                            Nouveau
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+
+                  {isRevealed && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenRevelation(enc)}
+                      aria-label="Voir le profil révélé"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#D4AF37]/30 bg-[#08132B]/70 text-[#E5CA70] hover:bg-[#D4AF37]/20 shrink-0"
+                    >
+                      <Sparkles className="h-4 w-4" />
                     </button>
-                  ))}
-                </div>
-              </div>
+                  )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                <div>
-                  <label className="block text-xs text-[#A9C5DC] mb-1.5">
-                    Préférence confessionnelle (facultative)
-                  </label>
-                  <select
-                    value={preferredConfession}
-                    onChange={(e) => setPreferredConfession(e.target.value as PreferredConfession)}
-                    className="w-full min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                  <button
+                    type="button"
+                    onClick={() => onOpenEncounter(enc)}
+                    aria-label="Ouvrir l’échange"
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#D4AF37] hover:bg-white/5 shrink-0"
                   >
-                    {PREFERRED_CONFESSIONS.map((c) => (
-                      <option key={c} value={c}>
-                        {c === 'Toutes' ? 'Toutes les confessions' : c}
-                      </option>
-                    ))}
-                  </select>
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
                 </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
-                <label className="flex items-center gap-3 rounded-xl border border-[#A9C5DC]/15 bg-[#0A1633]/50 p-3.5 text-xs text-[#A9C5DC] cursor-pointer min-h-[44px] self-end">
-                  <input
-                    type="checkbox"
-                    checked={shareConfession}
-                    onChange={(e) => setShareConfession(e.target.checked)}
-                    className="h-4 w-4 rounded accent-[#D4AF37]"
-                  />
-                  <span>
-                    Partager ma confession ({user.confession}) avec le destinataire
-                  </span>
-                </label>
-              </div>
+      {/* --- FLOATING MODAL: CONVERSATION EXCHANGE --- */}
+      {chatOpen && selectedEncounter && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#050C1D]/82 p-0 sm:p-4 backdrop-blur-sm">
+          <AnonymousChatScreen
+            variant="modal"
+            encounter={selectedEncounter}
+            currentUid={user.uid}
+            partnerDisplayName={getPartnerNameForEncounter(selectedEncounter)}
+            messages={chatMessages}
+            myDecision={myDecision}
+            serverNowMs={serverNowMs}
+            isDemoMode={isDemoMode}
+            onBack={onCloseChat}
+            onViewRevelation={
+              selectedEncounter.status === 'revealed'
+                ? () => onOpenRevelation(selectedEncounter)
+                : undefined
+            }
+            onSendMessage={onSendMessage}
+            onSubmitDecision={onSubmitDecision}
+            onLeaveEarly={onLeaveEarly}
+            onReportEncounter={() => onReportEncounter(selectedEncounter)}
+            onSimulateDay4={isDemoMode ? onSimulateDay4 : undefined}
+          />
+        </div>
+      )}
 
-              {formError && (
-                <p className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-100">
-                  {formError}
+      {/* --- FLOATING MODAL: WRITE A BOTTLE --- */}
+      {writeModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#060D20]/82 p-0 sm:p-4 backdrop-blur-sm">
+          <div className="w-full max-w-xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#102244] overflow-hidden shadow-2xl">
+            <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/14 px-5 py-4">
+              <div>
+                <h2 className="font-display text-2xl text-white">{ui.bottleWriteHeading}</h2>
+                <p className="text-[11px] text-[#E5CA70]">
+                  {user.gender === 'femme'
+                    ? 'Remise exclusivement à un homme'
+                    : 'Remise exclusivement à une femme'}
                 </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWriteModalOpen(false)}
+                aria-label="Fermer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+              {launchingPhase === 'animating' && (
+                <div className="flex flex-col items-center justify-center py-10 text-center">
+                  <div className="animate-destina-launch rounded-2xl overflow-hidden border border-[#D4AF37]/50 shadow-xl w-44 h-32">
+                    <img
+                      src={BOTTLE_IMG}
+                      alt="Bouteille confiée aux vagues"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <p className="mt-4 font-display text-2xl text-[#D4AF37]">
+                    Les vagues emportent votre bouteille…
+                  </p>
+                </div>
               )}
 
-              <div className="flex items-center justify-end pt-2">
-                <button
-                  type="submit"
-                  className="inline-flex w-full sm:w-auto min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-7 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.98]"
-                >
-                  <Send className="h-4 w-4" />
-                  <span>Confier au destin</span>
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
-      )}
-
-      {/* --- RECEIVE TAB --- */}
-      {tab === 'receive' && (
-        <section className="rounded-3xl border border-[#A9C5DC]/18 bg-[#142B50]/75 overflow-hidden">
-          {hasActiveEncounter ? (
-            <div className="p-8 text-center max-w-md mx-auto">
-              <Anchor className="mx-auto h-10 w-10 text-[#D4AF37]" />
-              <h2 className="mt-4 font-display text-3xl text-white">
-                Une rencontre est déjà en cours
-              </h2>
-              <p className="mt-2 text-sm text-[#A9C5DC] leading-relaxed">
-                Sur DESTINA, chaque membre vit une seule rencontre privée à la fois. Terminez votre
-                échange actuel avant de recevoir une nouvelle bouteille.
-              </p>
-              <button
-                onClick={onGoToChat}
-                className="mt-6 min-h-[48px] rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
-              >
-                Revenir à ma conversation
-              </button>
-            </div>
-          ) : loadingIncoming ? (
-            <div className="py-16 text-center">
-              <Waves className="mx-auto h-10 w-10 text-[#D4AF37] animate-destina-float" />
-              <p className="mt-3 text-sm text-[#A9C5DC]">
-                La mer cherche une bouteille qui vous est destinée…
-              </p>
-            </div>
-          ) : !incomingBottle ? (
-            <div className="p-8 text-center max-w-md mx-auto">
-              <img
-                src={SHORE_IMG}
-                alt="Rivage nocturne paisible"
-                referrerPolicy="no-referrer"
-                className="mx-auto h-40 w-full rounded-2xl object-cover opacity-85"
-              />
-              <h2 className="mt-5 font-display text-2xl text-white">
-                Aucune nouvelle bouteille pour l’instant
-              </h2>
-              <p className="mt-2 text-sm text-[#A9C5DC]">
-                L’océan est calme pour l’instant. Seules les bouteilles écrites par{' '}
-                {user.gender === 'femme' ? 'des hommes' : 'des femmes'} vous sont présentées.
-              </p>
-              <button
-                onClick={() => void onSearchIncoming()}
-                className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D4AF37]/50 bg-[#0A1633]/60 px-5 py-2.5 text-sm font-medium text-[#E5CA70] transition hover:bg-[#D4AF37]/15"
-              >
-                <RefreshCw className="h-4 w-4" />
-                <span>Observer le rivage</span>
-              </button>
-            </div>
-          ) : (
-            <div>
-              <div className="relative h-48 sm:h-60 overflow-hidden">
-                <img
-                  src={SHORE_IMG}
-                  alt="Une bouteille vient d'arriver sur le rivage"
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#142B50] via-[#142B50]/25 to-transparent" />
-                <div className="absolute bottom-4 left-6 right-6 flex items-center justify-between text-xs text-[#E5CA70]">
-                  <span>
-                    {incomingBottle.isDemo
-                      ? 'Exemple de démonstration · Arrivée sur le rivage'
-                      : 'Arrivée depuis la mer'}
-                  </span>
-                  <span className="text-[#A9C5DC]">
-                    {formatRelativeDate(incomingBottle.createdAtMs)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-6 sm:p-7 animate-destina-arrive">
-                {!bottleOpened ? (
-                  <div className="text-center py-4 max-w-md mx-auto">
-                    <MailOpen className="mx-auto h-10 w-10 text-[#D4AF37]" />
-                    <h2 className="mt-3 font-display text-3xl text-white">
-                      {incomingBottle.senderGender === 'homme'
-                        ? 'La bouteille d’un homme est arrivée'
-                        : 'La bouteille d’une femme est arrivée'}
-                    </h2>
-                    <p className="mt-2 text-sm text-[#A9C5DC]">
-                      Catégorie : {incomingBottle.category}
-                      {incomingBottle.sharedConfession
-                        ? ` · ${incomingBottle.sharedConfession}`
-                        : ''}
-                    </p>
+              {launchingPhase === 'sent' && (
+                <div className="flex flex-col items-center justify-center py-8 text-center">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#D4AF37]/20 text-[#D4AF37]">
+                    <CheckCircle2 className="h-8 w-8" />
+                  </div>
+                  <h3 className="mt-4 font-display text-3xl text-white">
+                    Ta bouteille est partie.
+                  </h3>
+                  <p className="mt-2 text-sm text-[#A9C5DC] leading-relaxed">
+                    Dès qu’un membre éligible l’ouvrira et répondra, tu recevras une alerte et ta
+                    rencontre de 96 heures apparaîtra dans tes conversations.
+                  </p>
+                  <div className="mt-6 flex flex-col sm:flex-row gap-3 w-full">
                     <button
-                      onClick={() => setBottleOpened(true)}
-                      className="mt-6 min-h-[48px] rounded-xl bg-[#D4AF37] px-7 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
+                      type="button"
+                      onClick={() => setLaunchingPhase('idle')}
+                      className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 px-4 text-sm font-medium text-white"
                     >
-                      Ouvrir la bouteille
+                      Écrire une autre
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWriteModalOpen(false)}
+                      className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] px-4 text-sm font-semibold text-[#0A1633]"
+                    >
+                      Fermer
                     </button>
                   </div>
-                ) : (
-                  <div className="space-y-5">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#A9C5DC]">
-                      <span className="font-semibold text-[#D4AF37]">
-                        Plume Anonyme · {GENDER_LABELS[incomingBottle.senderGender]}
+                </div>
+              )}
+
+              {launchingPhase === 'idle' && (
+                <form onSubmit={handleLaunch} className="space-y-4">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs text-[#A9C5DC]">Votre lettre ouverte</label>
+                      <span className="text-xs text-[#A9C5DC]/75 tabular-nums">
+                        {content.length} / {MAX_LEN}
                       </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{incomingBottle.category}</span>
-                      {incomingBottle.sharedConfession && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{incomingBottle.sharedConfession}</span>
-                        </>
-                      )}
-                      {incomingBottle.isDemo && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>Exemple</span>
-                        </>
-                      )}
                     </div>
+                    <textarea
+                      value={content}
+                      onChange={(e) => setContent(e.target.value.slice(0, MAX_LEN))}
+                      rows={5}
+                      placeholder="Écrivez une pensée, une prière, un témoignage ou une question sincère… Aucune donnée personnelle (téléphone, e-mail)."
+                      className="w-full rounded-2xl border border-[#A9C5DC]/20 bg-[#08132B]/90 p-4 text-sm text-white placeholder-[#A9C5DC]/45 leading-relaxed focus:border-[#D4AF37] focus:outline-none"
+                    />
+                  </div>
 
-                    <p className="font-display text-2xl sm:text-[26px] leading-snug text-white">
-                      « {incomingBottle.content} »
+                  <button
+                    type="submit"
+                    className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-bold text-[#0A1633] shadow-md transition hover:bg-[#E5CA70]"
+                  >
+                    <Send className="h-4 w-4" />
+                    <span>Confier au destin</span>
+                  </button>
+
+                  {formError && (
+                    <p className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-100">
+                      {formError}
                     </p>
+                  )}
 
-                    <p className="text-xs text-[#A9C5DC] leading-relaxed">
-                      Si vous répondez, une rencontre anonyme unique de 96 heures s’ouvrira. Vous
-                      apparaîtrez tous les deux sous le nom « Anonymat ».
-                    </p>
-
-                    <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                      <button
-                        onClick={() => void onAcceptBottle(incomingBottle)}
-                        className="flex-1 min-h-[48px] rounded-xl bg-[#D4AF37] px-5 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
-                      >
-                        Répondre
-                      </button>
-                      <button
-                        onClick={() => void onDeclineBottle(incomingBottle)}
-                        className="flex-1 min-h-[48px] rounded-xl border border-[#A9C5DC]/25 bg-[#0A1633]/50 px-5 py-3 text-sm font-medium text-[#A9C5DC] transition hover:text-white"
-                      >
-                        Laisser repartir à la mer
-                      </button>
+                  <div>
+                    <label className="block text-xs font-medium text-[#A9C5DC] mb-2">
+                      Catégorie
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {BOTTLE_CATEGORIES.map((cat) => (
+                        <button
+                          type="button"
+                          key={cat}
+                          onClick={() => setCategory(cat)}
+                          className={`min-h-[36px] rounded-xl px-3 text-xs font-medium transition border ${
+                            category === cat
+                              ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#E5CA70]'
+                              : 'border-[#A9C5DC]/16 bg-[#08132B]/55 text-[#A9C5DC] hover:text-white'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                )}
-              </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-xs text-[#A9C5DC] mb-1">
+                        Préférence confessionnelle
+                      </label>
+                      <select
+                        value={preferredConfession}
+                        onChange={(e) => setPreferredConfession(e.target.value as PreferredConfession)}
+                        className="w-full min-h-[42px] rounded-xl border border-[#A9C5DC]/18 bg-[#08132B] px-3 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                      >
+                        {PREFERRED_CONFESSIONS.map((c) => (
+                          <option key={c} value={c}>
+                            {c === 'Toutes' ? 'Toutes les confessions' : c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <label className="flex items-center gap-2.5 rounded-xl border border-[#A9C5DC]/14 bg-[#08132B]/55 p-3 text-xs text-[#A9C5DC] cursor-pointer min-h-[42px] self-end">
+                      <input
+                        type="checkbox"
+                        checked={shareConfession}
+                        onChange={(e) => setShareConfession(e.target.checked)}
+                        className="h-4 w-4 rounded accent-[#D4AF37]"
+                      />
+                      <span>Partager ma confession ({user.confession})</span>
+                    </label>
+                  </div>
+                </form>
+              )}
             </div>
-          )}
-        </section>
+          </div>
+        </div>
       )}
 
-      {/* --- LOG TAB --- */}
-      {tab === 'log' && (
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: 'all', label: 'Toutes' },
-              { id: 'waiting', label: 'En attente' },
-              { id: 'accepted', label: 'Ouvertes' },
-              { id: 'declined', label: 'Clôturées' },
-            ].map((f) => (
+      {/* --- FLOATING MODAL: RECEIVE A BOTTLE --- */}
+      {receiveModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#060D20]/82 p-0 sm:p-4 backdrop-blur-sm">
+          <div className="w-full max-w-xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#102244] overflow-hidden shadow-2xl">
+            <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/14 px-5 py-4">
+              <h2 className="font-display text-2xl text-white">Rivage · Recevoir</h2>
               <button
-                key={f.id}
-                onClick={() => setLogFilter(f.id as typeof logFilter)}
-                className={`min-h-[40px] rounded-xl px-3.5 text-xs font-medium transition border ${
-                  logFilter === f.id
-                    ? 'border-[#D4AF37] bg-[#D4AF37]/18 text-[#E5CA70]'
-                    : 'border-[#A9C5DC]/18 bg-[#142B50]/50 text-[#A9C5DC] hover:text-white'
-                }`}
+                type="button"
+                onClick={() => setReceiveModalOpen(false)}
+                aria-label="Fermer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:text-white"
               >
-                {f.label}
+                <X className="h-5 w-5" />
               </button>
-            ))}
-          </div>
+            </div>
 
-          {filteredLog.length === 0 ? (
-            <div className="rounded-3xl border border-[#A9C5DC]/15 bg-[#142B50]/50 py-12 px-6 text-center">
-              <BookOpen className="mx-auto h-8 w-8 text-[#A9C5DC]/60" />
-              <p className="mt-3 text-sm text-[#A9C5DC]">
-                Aucune bouteille dans cette catégorie pour le moment.
-                {isDemoMode ? ' Lancez une bouteille pour tester le carnet.' : ''}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredLog.map((b) => {
-                const isMine = b.senderId === user.uid;
-                return (
-                  <article
-                    key={b.id}
-                    className="rounded-2xl border border-[#A9C5DC]/16 bg-[#142B50]/65 p-5"
+            <div className="flex-1 overflow-y-auto">
+              {hasActiveEncounter ? (
+                <div className="p-7 text-center max-w-md mx-auto">
+                  <Anchor className="mx-auto h-9 w-9 text-[#D4AF37]" />
+                  <h3 className="mt-3.5 font-display text-2xl text-white">
+                    Une rencontre anonyme de 96h est active
+                  </h3>
+                  <p className="mt-2 text-sm text-[#A9C5DC] leading-relaxed">
+                    Vous pouvez continuer vos conversations révélées, et une fois cette nouvelle
+                    rencontre de 96h révélée ou terminée, vous pourrez ouvrir une autre bouteille.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReceiveModalOpen(false);
+                      const activeOnly = encounters.find((e) => e.status === 'active');
+                      if (activeOnly) onOpenEncounter(activeOnly);
+                    }}
+                    className="mt-5 min-h-[46px] rounded-xl bg-[#D4AF37] px-6 text-sm font-semibold text-[#0A1633]"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A9C5DC]">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[#D4AF37] font-medium">
-                          {isMine ? 'Envoyée' : 'Reçue'}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{b.category}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{statusLabel(b.status)}</span>
-                      </div>
-                      <span>{formatRelativeDate(b.createdAtMs)}</span>
+                    {ui.bottleActiveOpenBtn}
+                  </button>
+                </div>
+              ) : loadingIncoming ? (
+                <div className="py-16 text-center">
+                  <Waves className="mx-auto h-10 w-10 text-[#D4AF37] animate-destina-float" />
+                  <p className="mt-3 text-sm text-[#A9C5DC]">
+                    La mer cherche une bouteille qui vous est destinée…
+                  </p>
+                </div>
+              ) : !incomingBottle ? (
+                <div className="p-7 text-center max-w-md mx-auto">
+                  <img
+                    src={SHORE_IMG}
+                    alt="Rivage nocturne paisible"
+                    referrerPolicy="no-referrer"
+                    className="mx-auto h-40 w-full rounded-2xl object-cover opacity-85"
+                  />
+                  <h3 className="mt-5 font-display text-2xl text-white">
+                    Aucune nouvelle bouteille pour l’instant
+                  </h3>
+                  <p className="mt-2 text-sm text-[#A9C5DC]">
+                    L’océan est calme pour l’instant. Seules les bouteilles écrites par{' '}
+                    {user.gender === 'femme' ? 'des hommes' : 'des femmes'} vous sont présentées.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void onSearchIncoming()}
+                    className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D4AF37]/45 bg-[#08132B]/70 px-5 text-sm font-medium text-[#E5CA70]"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    <span>Observer le rivage</span>
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <div className="relative h-44 overflow-hidden">
+                    <img
+                      src={SHORE_IMG}
+                      alt="Une bouteille vient d'arriver sur le rivage"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#102244] via-[#102244]/25 to-transparent" />
+                    <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between text-xs text-[#E5CA70]">
+                      <span>
+                        {incomingBottle.isDemo ? 'Exemple de démonstration' : 'Arrivée depuis la mer'}
+                      </span>
+                      <span className="text-[#A9C5DC]">
+                        {formatRelativeDate(incomingBottle.createdAtMs)}
+                      </span>
                     </div>
-                    <p className="mt-2.5 text-sm text-white/95 leading-relaxed">{b.content}</p>
-                  </article>
-                );
-              })}
+                  </div>
+
+                  <div className="p-5 sm:p-6">
+                    {!bottleOpened ? (
+                      <div className="text-center py-3">
+                        <MailOpen className="mx-auto h-9 w-9 text-[#D4AF37]" />
+                        <h3 className="mt-3 font-display text-3xl text-white">
+                          {incomingBottle.senderGender === 'homme'
+                            ? 'La bouteille d’un homme est arrivée'
+                            : 'La bouteille d’une femme est arrivée'}
+                        </h3>
+                        <p className="mt-2 text-sm text-[#A9C5DC]">
+                          Catégorie : {incomingBottle.category}
+                          {incomingBottle.sharedConfession
+                            ? ` · ${incomingBottle.sharedConfession}`
+                            : ''}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setBottleOpened(true)}
+                          className="mt-6 min-h-[48px] rounded-xl bg-[#D4AF37] px-7 text-sm font-semibold text-[#0A1633]"
+                        >
+                          Ouvrir la bouteille
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#A9C5DC]">
+                          <span className="font-semibold text-[#D4AF37]">
+                            Plume Anonyme · {GENDER_LABELS[incomingBottle.senderGender]}
+                          </span>
+                          <span>·</span>
+                          <span>{incomingBottle.category}</span>
+                          {incomingBottle.sharedConfession && (
+                            <>
+                              <span>·</span>
+                              <span>{incomingBottle.sharedConfession}</span>
+                            </>
+                          )}
+                        </div>
+
+                        <p className="font-display text-2xl leading-snug text-white">
+                          « {incomingBottle.content} »
+                        </p>
+
+                        <p className="text-xs text-[#A9C5DC] leading-relaxed">
+                          Si vous répondez, une rencontre anonyme unique de 96 heures s’ouvrira.
+                        </p>
+
+                        <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setReceiveModalOpen(false);
+                              await onAcceptBottle(incomingBottle);
+                            }}
+                            className="flex-1 min-h-[48px] rounded-xl bg-[#D4AF37] px-5 text-sm font-semibold text-[#0A1633]"
+                          >
+                            Répondre
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void onDeclineBottle(incomingBottle)}
+                            className="flex-1 min-h-[48px] rounded-xl border border-[#A9C5DC]/25 bg-[#08132B]/55 px-5 text-sm font-medium text-[#A9C5DC] hover:text-white"
+                          >
+                            Laisser repartir à la mer
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </section>
+          </div>
+        </div>
+      )}
+
+      {/* --- FLOATING MODAL: BOTTLE HISTORY LOG --- */}
+      {logModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#060D20]/82 p-0 sm:p-4 backdrop-blur-sm">
+          <div className="w-full max-w-xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#102244] overflow-hidden shadow-2xl">
+            <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/14 px-5 py-4">
+              <h2 className="font-display text-2xl text-white">Carnet des bouteilles</h2>
+              <button
+                type="button"
+                onClick={() => setLogModalOpen(false)}
+                aria-label="Fermer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="shrink-0 flex flex-wrap items-center gap-2 px-5 pt-4 pb-2">
+              {[
+                { id: 'all', label: 'Toutes' },
+                { id: 'waiting', label: 'En attente' },
+                { id: 'accepted', label: 'Ouvertes' },
+                { id: 'declined', label: 'Clôturées' },
+              ].map((f) => (
+                <button
+                  type="button"
+                  key={f.id}
+                  onClick={() => setLogFilter(f.id as typeof logFilter)}
+                  className={`min-h-[36px] rounded-xl px-3 text-xs font-medium transition border ${
+                    logFilter === f.id
+                      ? 'border-[#D4AF37] bg-[#D4AF37]/18 text-[#E5CA70]'
+                      : 'border-[#A9C5DC]/16 bg-[#08132B]/60 text-[#A9C5DC] hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              {filteredLog.length === 0 ? (
+                <div className="py-10 text-center">
+                  <Clock className="mx-auto h-8 w-8 text-[#A9C5DC]/60" />
+                  <p className="mt-3 text-sm text-[#A9C5DC]">
+                    Aucune bouteille dans cette catégorie pour le moment.
+                  </p>
+                </div>
+              ) : (
+                filteredLog.map((b) => {
+                  const isMine = b.senderId === user.uid;
+                  return (
+                    <article
+                      key={b.id}
+                      className="rounded-2xl border border-[#A9C5DC]/14 bg-[#08132B]/65 p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A9C5DC]">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[#D4AF37] font-medium">
+                            {isMine ? 'Envoyée' : 'Reçue'}
+                          </span>
+                          <span>·</span>
+                          <span>{b.category}</span>
+                          <span>·</span>
+                          <span>{statusLabel(b.status)}</span>
+                        </div>
+                        <span>{formatRelativeDate(b.createdAtMs)}</span>
+                      </div>
+                      <p className="mt-2 text-sm text-white/95 leading-relaxed">{b.content}</p>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -26,6 +26,14 @@ import {
   getTranslationById,
   parseBibleReference,
 } from '../../data/bibleBooks';
+import {
+  getBibleUI,
+  getLocalizedBookName,
+  getLocalizedCategory,
+  getLocalizedLicenseNote,
+  getLocalizedTestament,
+} from '../../data/bibleLocalizedBooks';
+import { useUI } from '../../context/LanguageContext';
 import { fetchBibleChapter, searchBibleKeywords } from '../../services/bibleApi';
 import type {
   BibleChapterData,
@@ -90,6 +98,9 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
   onDeleteItem,
   onNotify,
 }) => {
+  const { lang } = useUI();
+  const bui = useMemo(() => getBibleUI(lang), [lang]);
+
   const [bookNr, setBookNr] = useState(43); // Jean par défaut
   const [chapter, setChapter] = useState(3);
   const [highlightVerse, setHighlightVerse] = useState<number | null>(null);
@@ -117,6 +128,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
   const verseRefs = useRef<Record<number, HTMLButtonElement | null>>({});
 
   const book = getBookByNr(bookNr);
+  const bookDisplayName = getLocalizedBookName(book.nr, book.name, lang);
   const currentTranslation = getTranslationById(translation);
   const chapterKey = `${bookNr}_${chapter}`;
   const isChapterRead = Boolean(readChapters[chapterKey]);
@@ -213,10 +225,10 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
     const parsedRef = parseBibleReference(raw);
     if (parsedRef) {
       goTo(parsedRef.bookNr, parsedRef.chapter, parsedRef.verse);
+      const targetBook = getBookByNr(parsedRef.bookNr);
+      const targetName = getLocalizedBookName(targetBook.nr, targetBook.name, lang);
       onNotify(
-        `Ouverture de ${getBookByNr(parsedRef.bookNr).name} ${parsedRef.chapter}${
-          parsedRef.verse ? `:${parsedRef.verse}` : ''
-        }`
+        bui.openingRef(`${targetName} ${parsedRef.chapter}${parsedRef.verse ? `:${parsedRef.verse}` : ''}`)
       );
       return;
     }
@@ -237,34 +249,34 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
     const existing = favoriteByRef.get(key);
     if (existing) {
       await onDeleteItem(existing.id);
-      onNotify('Verset retiré des favoris.', 'info');
+      onNotify(bui.verseRemovedFav, 'info');
       return;
     }
     await onSaveFavorite({
       bookNr,
-      bookName: book.name,
+      bookName: bookDisplayName,
       chapter,
       verse: v.verse,
       translation,
-      reference: formatVerseReference(book.name, chapter, v.verse),
+      reference: formatVerseReference(bookDisplayName, chapter, v.verse),
       verseText: v.text,
     });
-    onNotify('Verset ajouté à tes favoris.');
+    onNotify(bui.verseAddedFav);
   };
 
   const handleCopyVerse = async (v: BibleVerseItem) => {
-    const ref = formatVerseReference(book.name, chapter, v.verse);
+    const ref = formatVerseReference(bookDisplayName, chapter, v.verse);
     const full = `« ${v.text} » — ${ref} (${currentTranslation.shortName})`;
     try {
       await navigator.clipboard.writeText(full);
-      onNotify('Verset copié.');
+      onNotify(bui.copied);
     } catch {
-      onNotify('Copie non disponible sur ce navigateur.', 'info');
+      onNotify(bui.copyUnavailable, 'info');
     }
   };
 
   const handleShareVerse = async (v: BibleVerseItem) => {
-    const ref = formatVerseReference(book.name, chapter, v.verse);
+    const ref = formatVerseReference(bookDisplayName, chapter, v.verse);
     const full = `« ${v.text} » — ${ref} (${currentTranslation.shortName}) · DESTINA`;
     if (navigator.share) {
       try {
@@ -284,17 +296,17 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
     try {
       await onSaveNote({
         bookNr,
-        bookName: book.name,
+        bookName: bookDisplayName,
         chapter,
         verse: noteModalVerse.verse,
         translation,
-        reference: formatVerseReference(book.name, chapter, noteModalVerse.verse),
+        reference: formatVerseReference(bookDisplayName, chapter, noteModalVerse.verse),
         verseText: noteModalVerse.text,
         noteText: noteDraft.trim(),
       });
       setNoteDraft('');
       setNoteModalVerse(null);
-      onNotify('Note personnelle enregistrée.');
+      onNotify(bui.noteSavedToast);
     } finally {
       setSavingNote(false);
     }
@@ -313,7 +325,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Référence (ex. Jean 3:16) ou mot-clé (ex. sabbat, paix)…"
+            placeholder={bui.searchPlaceholder}
             className="w-full min-h-[46px] rounded-xl border border-[#A9C5DC]/22 bg-[#0A1633]/85 pl-10 pr-9 text-sm text-white placeholder-[#A9C5DC]/55 focus:border-[#D4AF37] focus:outline-none"
           />
           {searchInput && (
@@ -323,7 +335,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                 setSearchInput('');
                 setSearchResults(null);
               }}
-              aria-label="Effacer la recherche"
+              aria-label={bui.clearSearch}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full text-[#A9C5DC] hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -335,7 +347,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
           disabled={searching}
           className="min-h-[46px] shrink-0 rounded-xl bg-[#D4AF37] px-4 text-xs font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] disabled:opacity-50"
         >
-          {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Chercher'}
+          {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : bui.searchBtn}
         </button>
       </form>
 
@@ -344,21 +356,19 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
         <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#142B50]/90 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-[#E5CA70] font-medium">
-              {searchResults.length} résultat{searchResults.length > 1 ? 's' : ''} pour « {searchInput} »
-              {searchSource === 'cache' ? ' (hors connexion · cache local)' : ''}
+              {bui.resultsCount(searchResults.length, searchInput)}
+              {searchSource === 'cache' ? bui.offlineCacheTag : ''}
             </span>
             <button
               type="button"
               onClick={() => setSearchResults(null)}
               className="text-[#A9C5DC] hover:text-white"
             >
-              Fermer
+              {bui.close}
             </button>
           </div>
           {searchResults.length === 0 ? (
-            <p className="text-xs text-[#A9C5DC]">
-              Aucun verset trouvé. Essayez un autre mot-clé ou une référence précise (ex. Exode 20:8).
-            </p>
+            <p className="text-xs text-[#A9C5DC]">{bui.noResults}</p>
           ) : (
             <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
               {searchResults.map((res, idx) => (
@@ -369,7 +379,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                   className="w-full rounded-xl border border-[#A9C5DC]/15 bg-[#0A1633]/75 p-3 text-left transition hover:border-[#D4AF37]/50"
                 >
                   <p className="text-xs font-semibold text-[#D4AF37]">
-                    {res.bookName} {res.chapter}:{res.verse}
+                    {getLocalizedBookName(res.bookNr, res.bookName, lang)} {res.chapter}:{res.verse}
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-white/90">{res.text}</p>
                 </button>
@@ -392,13 +402,13 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
         >
           <BookOpen className="h-4 w-4 text-[#D4AF37]" />
           <span>
-            {book.name} {chapter}
+            {bookDisplayName} {chapter}
           </span>
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
-            aria-label="Choisir la traduction biblique"
+            aria-label={bui.chooseTranslationAria}
             value={translation}
             onChange={(e) => onChangeTranslation(e.target.value)}
             className="min-h-[42px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633]/90 px-2.5 text-xs font-medium text-[#E5CA70] focus:border-[#D4AF37] focus:outline-none"
@@ -414,7 +424,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
             <button
               type="button"
               onClick={() => onChangeFontSize(Math.max(14, fontSize - 2))}
-              aria-label="Réduire la taille du texte"
+              aria-label={bui.decreaseFontAria}
               className="min-h-[42px] min-w-[38px] text-xs font-semibold text-[#A9C5DC] hover:text-white"
             >
               A-
@@ -422,7 +432,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
             <button
               type="button"
               onClick={() => onChangeFontSize(Math.min(26, fontSize + 2))}
-              aria-label="Agrandir la taille du texte"
+              aria-label={bui.increaseFontAria}
               className="min-h-[42px] min-w-[38px] border-l border-[#A9C5DC]/15 text-sm font-semibold text-[#A9C5DC] hover:text-white"
             >
               A+
@@ -432,8 +442,8 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
           <button
             type="button"
             onClick={onToggleComfortMode}
-            title={comfortMode ? 'Revenir au thème bleu nuit' : 'Mode lecture confortable'}
-            aria-label="Basculer le mode lecture confortable"
+            title={comfortMode ? bui.comfortOnTitle : bui.comfortOffTitle}
+            aria-label={bui.comfortToggleAria}
             className={`inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border transition ${
               comfortMode
                 ? 'border-[#D4AF37] bg-[#F5EFE0] text-[#2C2217]'
@@ -448,9 +458,9 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
       {/* Chapter metadata line */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#A9C5DC]">
         <div className="flex items-center gap-2">
-          <span>{book.testament === 'AT' ? 'Ancien Testament' : 'Nouveau Testament'}</span>
+          <span>{getLocalizedTestament(book.testament, lang)}</span>
           <span aria-hidden="true">·</span>
-          <span>{book.category}</span>
+          <span>{getLocalizedCategory(book.category, lang)}</span>
           <span aria-hidden="true">·</span>
           <span>{currentTranslation.name}</span>
           {chapterData?.fromCache && (
@@ -458,7 +468,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 text-[#E5CA70]">
                 <WifiOff className="h-3 w-3" />
-                Hors connexion
+                {bui.offline}
               </span>
             </>
           )}
@@ -466,7 +476,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
 
         <button
           type="button"
-          onClick={() => onToggleChapterRead(book.nr, chapter, book.name)}
+          onClick={() => onToggleChapterRead(book.nr, chapter, bookDisplayName)}
           className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
             isChapterRead
               ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
@@ -474,7 +484,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
           }`}
         >
           <CheckCircle2 className="h-3.5 w-3.5" />
-          <span>{isChapterRead ? 'Chapitre lu' : 'Marquer comme lu'}</span>
+          <span>{isChapterRead ? bui.chapterRead : bui.markAsRead}</span>
         </button>
       </div>
 
@@ -488,24 +498,22 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
       >
         <div className="mb-5 flex items-baseline justify-between gap-3 border-b pb-4 border-current/10">
           <h2 className="font-display text-3xl sm:text-4xl font-semibold">
-            {book.name} {chapter}
+            {bookDisplayName} {chapter}
           </h2>
           <span className="text-xs opacity-70 tabular-nums">
-            Chapitre {chapter} / {book.chapters}
+            {bui.chapterOf(chapter, book.chapters)}
           </span>
         </div>
 
         {loading ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3 opacity-80">
             <Loader2 className="h-7 w-7 animate-spin text-[#D4AF37]" />
-            <p className="text-sm">Chargement du texte biblique…</p>
+            <p className="text-sm">{bui.loadingText}</p>
           </div>
         ) : error ? (
           <div className="rounded-2xl border border-rose-400/35 bg-rose-500/12 p-6 text-center space-y-2">
             <p className="text-sm font-medium">{error}</p>
-            <p className="text-xs opacity-80">
-              Les chapitres déjà consultés restent lisibles hors connexion.
-            </p>
+            <p className="text-xs opacity-80">{bui.offlineReadableHint}</p>
           </div>
         ) : chapterData ? (
           <div className="space-y-1.5 leading-relaxed" style={{ fontSize: `${fontSize}px`, lineHeight: 1.72 }}>
@@ -566,7 +574,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-medium bg-[#D4AF37]/18 text-[#D4AF37] hover:bg-[#D4AF37]/28"
                       >
                         {isFav ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
-                        <span>{isFav ? 'Retirer' : 'Favori'}</span>
+                        <span>{isFav ? bui.favRemove : bui.favAdd}</span>
                       </button>
                       <button
                         type="button"
@@ -581,7 +589,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                         }`}
                       >
                         <StickyNote className="h-3.5 w-3.5" />
-                        <span>Ajouter une note</span>
+                        <span>{bui.addNote}</span>
                       </button>
                       <button
                         type="button"
@@ -593,7 +601,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                         }`}
                       >
                         <Copy className="h-3.5 w-3.5" />
-                        <span>Copier</span>
+                        <span>{bui.copy}</span>
                       </button>
                       <button
                         type="button"
@@ -605,7 +613,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                         }`}
                       >
                         <Share2 className="h-3.5 w-3.5" />
-                        <span>Partager</span>
+                        <span>{bui.share}</span>
                       </button>
                     </div>
                   )}
@@ -628,7 +636,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
             }`}
           >
             <ChevronLeft className="h-4 w-4" />
-            <span>Chapitre précédent</span>
+            <span>{bui.prevChapter}</span>
           </button>
           <button
             type="button"
@@ -640,13 +648,14 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                 : 'border-[#A9C5DC]/25 text-white hover:border-[#D4AF37]'
             }`}
           >
-            <span>Chapitre suivant</span>
+            <span>{bui.nextChapter}</span>
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
 
         <p className="mt-4 text-[11px] opacity-60">
-          Source : {currentTranslation.name} — {currentTranslation.licenseNote}.
+          {bui.sourceLabel}: {currentTranslation.name} —{' '}
+          {getLocalizedLicenseNote(currentTranslation.id, currentTranslation.licenseNote, lang)}.
         </p>
       </article>
 
@@ -661,12 +670,16 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
           <div className="w-full max-w-2xl max-h-[86dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/25 bg-[#0F2142] shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-[#A9C5DC]/15 px-5 py-3.5 shrink-0">
               <h2 className="font-display text-2xl text-white">
-                {activePickerBook ? `${activePickerBook.name} · Choisir un chapitre` : 'Les 66 livres de la Bible'}
+                {activePickerBook
+                  ? bui.pickerChapterTitle(
+                      getLocalizedBookName(activePickerBook.nr, activePickerBook.name, lang)
+                    )
+                  : bui.pickerBooksTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setPickerOpen(false)}
-                aria-label="Fermer"
+                aria-label={bui.close}
                 className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#A9C5DC] hover:text-white"
               >
                 <X className="h-5 w-5" />
@@ -681,7 +694,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D4AF37] hover:underline"
                 >
                   <ChevronLeft className="h-4 w-4" />
-                  <span>Retour aux livres</span>
+                  <span>{bui.backToBooks}</span>
                 </button>
                 <div className="grid grid-cols-5 sm:grid-cols-8 gap-2">
                   {Array.from({ length: activePickerBook.chapters }, (_, i) => i + 1).map((ch) => {
@@ -710,8 +723,8 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
               <>
                 <div className="grid grid-cols-2 gap-2 p-4 pb-2 shrink-0">
                   {([
-                    { id: 'AT', label: 'Ancien Testament (39)' },
-                    { id: 'NT', label: 'Nouveau Testament (27)' },
+                    { id: 'AT', label: bui.otTab },
+                    { id: 'NT', label: bui.ntTab },
                   ] as const).map((t) => (
                     <button
                       key={t.id}
@@ -732,7 +745,9 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                     const booksInCat = BIBLE_BOOKS.filter((b) => b.category === cat);
                     return (
                       <div key={cat} className="space-y-2">
-                        <h3 className="text-xs font-semibold text-[#D4AF37]">{cat}</h3>
+                        <h3 className="text-xs font-semibold text-[#D4AF37]">
+                          {getLocalizedCategory(cat, lang)}
+                        </h3>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                           {booksInCat.map((b) => (
                             <button
@@ -745,7 +760,9 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                                   : 'border-[#A9C5DC]/16 bg-[#0A1633]/70 text-white hover:border-[#D4AF37]/50'
                               }`}
                             >
-                              <span className="truncate">{b.name}</span>
+                              <span className="truncate">
+                                {getLocalizedBookName(b.nr, b.name, lang)}
+                              </span>
                               <span className="ml-1 shrink-0 text-[10px] text-[#A9C5DC]/75 tabular-nums">
                                 {b.chapters}
                               </span>
@@ -776,12 +793,12 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-2xl text-white">
-                Note · {formatVerseReference(book.name, chapter, noteModalVerse.verse)}
+                {bui.noteTitle(formatVerseReference(bookDisplayName, chapter, noteModalVerse.verse))}
               </h3>
               <button
                 type="button"
                 onClick={() => setNoteModalVerse(null)}
-                aria-label="Fermer"
+                aria-label={bui.close}
                 className="flex h-9 w-9 items-center justify-center rounded-full text-[#A9C5DC] hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -796,7 +813,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
               maxLength={2000}
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
-              placeholder="Écrivez votre méditation, une prière ou ce que ce verset vous inspire…"
+              placeholder={bui.notePlaceholder}
               className="w-full rounded-xl border border-[#A9C5DC]/25 bg-[#0A1633] p-3 text-sm text-white placeholder-[#A9C5DC]/50 focus:border-[#D4AF37] focus:outline-none"
             />
             <div className="flex items-center gap-2.5">
@@ -805,14 +822,14 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                 onClick={() => setNoteModalVerse(null)}
                 className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 text-xs font-medium text-[#A9C5DC] hover:text-white"
               >
-                Annuler
+                {bui.cancel}
               </button>
               <button
                 type="submit"
                 disabled={savingNote || !noteDraft.trim()}
                 className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] text-xs font-bold text-[#0A1633] hover:bg-[#E5CA70] disabled:opacity-50"
               >
-                {savingNote ? 'Enregistrement…' : 'Enregistrer la note'}
+                {savingNote ? bui.savingNote : bui.saveNote}
               </button>
             </div>
           </form>

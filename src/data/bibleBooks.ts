@@ -81,10 +81,10 @@ export const BIBLE_BOOKS: BibleBookMeta[] = [
   { nr: 10, name: '2 Samuel', abbrev: '2 Sam', aliases: ['2samuel', '2sam', '2s', '2 sa'], testament: 'AT', category: 'Livres historiques', chapters: 24 },
   { nr: 11, name: '1 Rois', abbrev: '1 R', aliases: ['1rois', '1r', '1ro', '1kings'], testament: 'AT', category: 'Livres historiques', chapters: 22 },
   { nr: 12, name: '2 Rois', abbrev: '2 R', aliases: ['2rois', '2r', '2ro', '2kings'], testament: 'AT', category: 'Livres historiques', chapters: 25 },
-  { nr: 13, name: '1 Chroniques', abbrev: '1 Chr', aliases: ['1chroniques', '1chr', '1ch'], testament: 'AT', category: 'Livres historiques', chapters: 29 },
-  { nr: 14, name: '2 Chroniques', abbrev: '2 Chr', aliases: ['2chroniques', '2chr', '2ch'], testament: 'AT', category: 'Livres historiques', chapters: 36 },
+  { nr: 13, name: '1 Chroniques', abbrev: '1 Chr', aliases: ['1chroniques', '1chr', '1ch', '1chronicles', '1chron'], testament: 'AT', category: 'Livres historiques', chapters: 29 },
+  { nr: 14, name: '2 Chroniques', abbrev: '2 Chr', aliases: ['2chroniques', '2chr', '2ch', '2chronicles', '2chron'], testament: 'AT', category: 'Livres historiques', chapters: 36 },
   { nr: 15, name: 'Esdras', abbrev: 'Esd', aliases: ['esdras', 'esd', 'ezra'], testament: 'AT', category: 'Livres historiques', chapters: 10 },
-  { nr: 16, name: 'Néhémie', abbrev: 'Néh', aliases: ['nehemie', 'neh', 'ne'], testament: 'AT', category: 'Livres historiques', chapters: 13 },
+  { nr: 16, name: 'Néhémie', abbrev: 'Néh', aliases: ['nehemie', 'neh', 'ne', 'nehemiah'], testament: 'AT', category: 'Livres historiques', chapters: 13 },
   { nr: 17, name: 'Esther', abbrev: 'Est', aliases: ['esther', 'est', 'es'], testament: 'AT', category: 'Livres historiques', chapters: 10 },
 
   // Livres poétiques (5)
@@ -92,7 +92,7 @@ export const BIBLE_BOOKS: BibleBookMeta[] = [
   { nr: 19, name: 'Psaumes', abbrev: 'Ps', aliases: ['psaumes', 'psaume', 'ps', 'psa', 'psalms', 'psalm'], testament: 'AT', category: 'Livres poétiques', chapters: 150 },
   { nr: 20, name: 'Proverbes', abbrev: 'Prov', aliases: ['proverbes', 'proverbe', 'prov', 'pr', 'proverbs'], testament: 'AT', category: 'Livres poétiques', chapters: 31 },
   { nr: 21, name: 'Ecclésiaste', abbrev: 'Ecc', aliases: ['ecclesiaste', 'ecc', 'ec', 'ecclesiastes'], testament: 'AT', category: 'Livres poétiques', chapters: 12 },
-  { nr: 22, name: 'Cantique des cantiques', abbrev: 'Cant', aliases: ['cantique des cantiques', 'cantique', 'cant', 'ct'], testament: 'AT', category: 'Livres poétiques', chapters: 8 },
+  { nr: 22, name: 'Cantique des cantiques', abbrev: 'Cant', aliases: ['cantique des cantiques', 'cantique', 'cant', 'ct', 'songofsolomon', 'song'], testament: 'AT', category: 'Livres poétiques', chapters: 8 },
 
   // Grands prophètes (5)
   { nr: 23, name: 'Ésaïe', abbrev: 'És', aliases: ['esaie', 'es', 'isa', 'isaiah'], testament: 'AT', category: 'Grands prophètes', chapters: 66 },
@@ -126,24 +126,24 @@ export const BIBLE_BOOKS: BibleBookMeta[] = [
 
   // Épîtres de Paul (14 including Hébreux in traditional ordering)
   { nr: 45, name: 'Romains', abbrev: 'Rom', aliases: ['romains', 'rom', 'rm', 'romans'], testament: 'NT', category: 'Épîtres de Paul', chapters: 16 },
-  { nr: 46, name: '1 Corinthiens', abbrev: '1 Cor', aliases: ['1corinthiens', '1cor', '1co'], testament: 'NT', category: 'Épîtres de Paul', chapters: 16 },
-  { nr: 47, name: '2 Corinthiens', abbrev: '2 Cor', aliases: ['2corinthiens', '2cor', '2co'], testament: 'NT', category: 'Épîtres de Paul', chapters: 13 },
+  { nr: 46, name: '1 Corinthiens', abbrev: '1 Cor', aliases: ['1corinthiens', '1cor', '1co', '1corinthians'], testament: 'NT', category: 'Épîtres de Paul', chapters: 16 },
+  { nr: 47, name: '2 Corinthiens', abbrev: '2 Cor', aliases: ['2corinthiens', '2cor', '2co', '2corinthians'], testament: 'NT', category: 'Épîtres de Paul', chapters: 13 },
   { nr: 48, name: 'Galates', abbrev: 'Gal', aliases: ['galates', 'gal', 'ga', 'galatians'], testament: 'NT', category: 'Épîtres de Paul', chapters: 6 },
   { nr: 49, name: 'Éphésiens', abbrev: 'Éph', aliases: ['ephesiens', 'eph', 'ep', 'ephesians'], testament: 'NT', category: 'Épîtres de Paul', chapters: 6 },
   { nr: 50, name: 'Philippiens', abbrev: 'Phil', aliases: ['philippiens', 'phil', 'ph', 'philippians'], testament: 'NT', category: 'Épîtres de Paul', chapters: 4 },
   { nr: 51, name: 'Colossiens', abbrev: 'Col', aliases: ['colossiens', 'col', 'colossians'], testament: 'NT', category: 'Épîtres de Paul', chapters: 4 },
-  { nr: 52, name: '1 Thessaloniciens', abbrev: '1 Thess', aliases: ['1thessaloniciens', '1thess', '1th'], testament: 'NT', category: 'Épîtres de Paul', chapters: 5 },
-  { nr: 53, name: '2 Thessaloniciens', abbrev: '2 Thess', aliases: ['2thessaloniciens', '2thess', '2th'], testament: 'NT', category: 'Épîtres de Paul', chapters: 3 },
-  { nr: 54, name: '1 Timothée', abbrev: '1 Tim', aliases: ['1timothee', '1tim', '1ti'], testament: 'NT', category: 'Épîtres de Paul', chapters: 6 },
-  { nr: 55, name: '2 Timothée', abbrev: '2 Tim', aliases: ['2timothee', '2tim', '2ti'], testament: 'NT', category: 'Épîtres de Paul', chapters: 4 },
+  { nr: 52, name: '1 Thessaloniciens', abbrev: '1 Thess', aliases: ['1thessaloniciens', '1thess', '1th', '1thessalonians'], testament: 'NT', category: 'Épîtres de Paul', chapters: 5 },
+  { nr: 53, name: '2 Thessaloniciens', abbrev: '2 Thess', aliases: ['2thessaloniciens', '2thess', '2th', '2thessalonians'], testament: 'NT', category: 'Épîtres de Paul', chapters: 3 },
+  { nr: 54, name: '1 Timothée', abbrev: '1 Tim', aliases: ['1timothee', '1tim', '1ti', '1timothy'], testament: 'NT', category: 'Épîtres de Paul', chapters: 6 },
+  { nr: 55, name: '2 Timothée', abbrev: '2 Tim', aliases: ['2timothee', '2tim', '2ti', '2timothy'], testament: 'NT', category: 'Épîtres de Paul', chapters: 4 },
   { nr: 56, name: 'Tite', abbrev: 'Tite', aliases: ['tite', 'tit', 'tt', 'titus'], testament: 'NT', category: 'Épîtres de Paul', chapters: 3 },
   { nr: 57, name: 'Philémon', abbrev: 'Phm', aliases: ['philemon', 'phm'], testament: 'NT', category: 'Épîtres de Paul', chapters: 1 },
   { nr: 58, name: 'Hébreux', abbrev: 'Héb', aliases: ['hebreux', 'heb', 'he', 'hebrews'], testament: 'NT', category: 'Épîtres de Paul', chapters: 13 },
 
   // Épîtres générales (7)
   { nr: 59, name: 'Jacques', abbrev: 'Jac', aliases: ['jacques', 'jac', 'jc', 'james'], testament: 'NT', category: 'Épîtres générales', chapters: 5 },
-  { nr: 60, name: '1 Pierre', abbrev: '1 Pi', aliases: ['1pierre', '1pi', '1p', '1pet'], testament: 'NT', category: 'Épîtres générales', chapters: 5 },
-  { nr: 61, name: '2 Pierre', abbrev: '2 Pi', aliases: ['2pierre', '2pi', '2p', '2pet'], testament: 'NT', category: 'Épîtres générales', chapters: 3 },
+  { nr: 60, name: '1 Pierre', abbrev: '1 Pi', aliases: ['1pierre', '1pi', '1p', '1pet', '1peter'], testament: 'NT', category: 'Épîtres générales', chapters: 5 },
+  { nr: 61, name: '2 Pierre', abbrev: '2 Pi', aliases: ['2pierre', '2pi', '2p', '2pet', '2peter'], testament: 'NT', category: 'Épîtres générales', chapters: 3 },
   { nr: 62, name: '1 Jean', abbrev: '1 Jn', aliases: ['1jean', '1jn', '1j', '1john'], testament: 'NT', category: 'Épîtres générales', chapters: 5 },
   { nr: 63, name: '2 Jean', abbrev: '2 Jn', aliases: ['2jean', '2jn', '2j', '2john'], testament: 'NT', category: 'Épîtres générales', chapters: 1 },
   { nr: 64, name: '3 Jean', abbrev: '3 Jn', aliases: ['3jean', '3jn', '3j', '3john'], testament: 'NT', category: 'Épîtres générales', chapters: 1 },
@@ -186,7 +186,7 @@ export function parseBibleReference(input: string): BibleReferenceTarget | null 
   if (!cleaned) return null;
 
   const match = cleaned.match(
-    /^([1-3]?\s*[A-Za-zÀ-ÿ]+(?:\s+des\s+[A-Za-zÀ-ÿ]+)?)\s+(\d+)(?:\s*[:.,]\s*(\d+)(?:\s*[-–]\s*(\d+))?)?$/i
+    /^([1-3]?\s*[A-Za-zÀ-ÿ]+(?:\s+(?:des|of)\s+[A-Za-zÀ-ÿ]+)?)\s+(\d+)(?:\s*[:.,]\s*(\d+)(?:\s*[-–]\s*(\d+))?)?$/i
   );
   if (!match) return null;
 

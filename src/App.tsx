@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut as fbSignOut, type User as FirebaseUser } from 'firebase/auth';
-import { collection, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { CheckCircle2, Info, X } from 'lucide-react';
 import { AdminScreen } from './components/AdminScreen';
-import { AnonymousChatScreen } from './components/AnonymousChatScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { BibleScreen } from './components/BibleScreen';
 import { BottleScreen } from './components/BottleScreen';
@@ -18,7 +17,16 @@ import { ReportModal } from './components/ReportModal';
 import { RevelationScreen } from './components/RevelationScreen';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { parseBibleReference } from './data/bibleBooks';
+import { LanguageProvider } from './context/LanguageContext';
 import { useServerClock } from './hooks/useServerClock';
+import {
+  getBrowserNotifPermission,
+  getLocalSeenMs,
+  requestBrowserNotifPermission,
+  setLocalSeenMs,
+  showDeviceNotification,
+  type BrowserNotifPermission,
+} from './lib/browserNotifications';
 import { auth, db, handleFirestoreError, isCurrentUserAdmin, OperationType, testConnection } from './lib/firebase';
 import {
   fetchBibleProgress,
@@ -47,7 +55,9 @@ import {
   fetchMyBottles,
   fetchMyCommunityReactions,
   fetchMyCommunityViewIds,
+  fetchMyExclusionIds,
   fetchMyPrayerReactionIds,
+  fetchMyRevealedEncounters,
   fetchNotifications,
   fetchPrayerComments,
   fetchPrayerRequests,
@@ -60,6 +70,7 @@ import {
   markNotificationRead,
   parseEncounterDoc,
   parseMessageDoc,
+  parseNotificationDoc,
   reactCommunityPost,
   recordCommunityPostView,
   runServerContactFilter,
@@ -126,6 +137,13 @@ const DEMO_USER: DestinaUser = {
   activeEncounterId: '',
 };
 
+function toMillis(val: any): number {
+  if (!val) return Date.now();
+  if (typeof val.toMillis === 'function') return val.toMillis();
+  if (typeof val === 'number') return val;
+  return Date.now();
+}
+
 function getEligibleDemoBottles(userGender: Gender): IncomingBottle[] {
   const requiredSender = oppositeGender(userGender);
   return DEMO_INCOMING_BOTTLES.filter(
@@ -152,7 +170,7 @@ export default function App() {
 
   // Navigation
   const [screen, setScreen] = useState<AppScreen>('home');
-  const [bottleTab, setBottleTab] = useState<BottleViewMode>('write');
+  const [bottleTab, setBottleTab] = useState<BottleViewMode>('hub');
   const [currentLang, setCurrentLangState] = useState<LanguageCode>(() => {
     try {
       const saved = localStorage.getItem('destina_lang');
@@ -172,6 +190,11 @@ export default function App() {
       // ignore storage errors
     }
   }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = currentLang;
+    document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+  }, [currentLang]);
   const [bibleSubSection, setBibleSubSection] = useState<BibleSubSection | undefined>(undefined);
   const [bibleTargetRef, setBibleTargetRef] = useState<BibleReferenceTarget | null>(null);
   const [publishedBibleResources, setPublishedBibleResources] = useState<BibleResourceDoc[]>([]);
@@ -180,13 +203,23 @@ export default function App() {
   // Domain Data
   const [myBottles, setMyBottles] = useState<BottleRecord[]>([]);
   const [incomingBottle, setIncomingBottle] = useState<IncomingBottle | null>(null);
+  const [waitingBottles, setWaitingBottles] = useState<IncomingBottle[]>([]);
   const [loadingIncoming, setLoadingIncoming] = useState(false);
   const [demoQueueIndex, setDemoQueueIndex] = useState(0);
 
-  const [activeEncounter, setActiveEncounter] = useState<EncounterRecord | null>(null);
+  const [encounters, setEncounters] = useState<EncounterRecord[]>([]);
+  const [selectedEncounterId, setSelectedEncounterId] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [lastMessagesByEncounter, setLastMessagesByEncounter] = useState<
+    Record<string, ChatMessage | undefined>
+  >({});
+  const [chatSeenMap, setChatSeenMap] = useState<Record<string, number>>({});
   const [myDecision, setMyDecision] = useState<RevelationDecision>('pending');
   const [revealedData, setRevealedData] = useState<RevealedEncounter | null>(null);
+  const [revealedByEncounterId, setRevealedByEncounterId] = useState<
+    Record<string, RevealedEncounter>
+  >({});
 
   const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>([]);
   const [commentsByPost, setCommentsByPost] = useState<Record<string, CommunityComment[]>>({});
@@ -201,6 +234,33 @@ export default function App() {
 
   const [notifications, setNotifications] = useState<DestinaNotification[]>([]);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
+  const [excludedUserIds, setExcludedUserIds] = useState<Set<string>>(new Set());
+  const [notifPermission, setNotifPermission] = useState<BrowserNotifPermission>(() =>
+    getBrowserNotifPermission()
+  );
+
+  const [lastSeenCommunityMs, setLastSeenCommunityMs] = useState<number>(0);
+  const [lastSeenPrayerMs, setLastSeenPrayerMs] = useState<number>(0);
+
+  const screenRef = useRef<AppScreen>(screen);
+  screenRef.current = screen;
+  const chatOpenRef = useRef<boolean>(chatOpen);
+  chatOpenRef.current = chatOpen;
+  const selectedEncounterIdRef = useRef<string | null>(selectedEncounterId);
+  selectedEncounterIdRef.current = selectedEncounterId;
+
+  const activeAnonymousEncounter = useMemo(
+    () => encounters.find((e) => e.status === 'active') || null,
+    [encounters]
+  );
+  const selectedEncounter = useMemo(
+    () =>
+      encounters.find((e) => e.id === selectedEncounterId) ||
+      activeAnonymousEncounter ||
+      encounters[0] ||
+      null,
+    [encounters, selectedEncounterId, activeAnonymousEncounter]
+  );
 
   // UI Helpers
   const [toast, setToast] = useState<{ text: string; tone: 'gold' | 'info' } | null>(null);
@@ -252,18 +312,31 @@ export default function App() {
   // Load real Firestore data when signed in with complete profile
   const loadRealData = useCallback(async (profile: DestinaUser) => {
     try {
-      const [bottles, posts, myPostReactions, myViewIds, prayers, reactedPrayers, notifs, blocks, bibleRes] =
-        await Promise.all([
-          fetchMyBottles(profile.uid),
-          fetchCommunityPosts(),
-          fetchMyCommunityReactions(profile.uid),
-          fetchMyCommunityViewIds(profile.uid),
-          fetchPrayerRequests(),
-          fetchMyPrayerReactionIds(profile.uid),
-          fetchNotifications(profile.uid),
-          fetchBlockedUsers(profile.uid),
-          fetchPublishedBibleResources(),
-        ]);
+      const [
+        bottles,
+        posts,
+        myPostReactions,
+        myViewIds,
+        prayers,
+        reactedPrayers,
+        notifs,
+        blocks,
+        exclusions,
+        revealedMap,
+        bibleRes,
+      ] = await Promise.all([
+        fetchMyBottles(profile.uid),
+        fetchCommunityPosts(),
+        fetchMyCommunityReactions(profile.uid),
+        fetchMyCommunityViewIds(profile.uid),
+        fetchPrayerRequests(),
+        fetchMyPrayerReactionIds(profile.uid),
+        fetchNotifications(profile.uid),
+        fetchBlockedUsers(profile.uid),
+        fetchMyExclusionIds(profile.uid),
+        fetchMyRevealedEncounters(profile.uid),
+        fetchPublishedBibleResources(),
+      ]);
       setMyBottles(bottles);
       setCommunityPosts(posts.length > 0 ? posts : DEMO_COMMUNITY_POSTS);
       setMyCommunityReactions(myPostReactions);
@@ -272,7 +345,15 @@ export default function App() {
       setPrayedIds(reactedPrayers);
       setNotifications(notifs);
       setBlockedIds(blocks);
+      setExcludedUserIds(exclusions);
+      setRevealedByEncounterId(revealedMap);
       setPublishedBibleResources(bibleRes);
+
+      const defaultWallSeen = Date.now() - 24 * 60 * 60 * 1000;
+      const savedComm = getLocalSeenMs(`destina_seen_community_${profile.uid}`, defaultWallSeen);
+      const savedPray = getLocalSeenMs(`destina_seen_prayer_${profile.uid}`, defaultWallSeen);
+      setLastSeenCommunityMs(savedComm);
+      setLastSeenPrayerMs(savedPray);
     } catch {
       showToast('Certaines données n’ont pas pu être chargées.', 'info');
     }
@@ -283,29 +364,208 @@ export default function App() {
     void loadRealData(userProfile);
   }, [authReady, isDemoMode, userProfile?.uid, loadRealData]);
 
-  // Real-time Encounter & Messages sync (only when real encounter is active)
-  const encounterId = userProfile?.activeEncounterId || '';
+  // Real-time Notifications listener
   useEffect(() => {
-    if (isDemoMode || !userProfile || !encounterId) return;
+    if (!authReady || isDemoMode || !userProfile?.uid) return;
+    const uid = userProfile.uid;
+    const notifEnabled = userProfile.notificationsEnabled;
+    let initialLoaded = false;
+    const knownIds = new Set<string>();
 
-    const encUnsub = onSnapshot(
-      doc(db, 'encounters', encounterId),
+    const notifQuery = query(
+      collection(db, 'notifications'),
+      where('userId', '==', uid),
+      limit(30)
+    );
+    const unsub = onSnapshot(
+      notifQuery,
       (snap) => {
-        if (!snap.exists()) {
-          setActiveEncounter(null);
+        const list = snap.docs
+          .map((d) => parseNotificationDoc(d.id, d.data()))
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
+        setNotifications(list);
+
+        if (!initialLoaded) {
+          list.forEach((n) => knownIds.add(n.id));
+          initialLoaded = true;
           return;
         }
+
+        list.forEach((n) => {
+          if (!knownIds.has(n.id)) {
+            knownIds.add(n.id);
+            if (!n.read) {
+              showToast(n.title, 'gold');
+              if (notifEnabled) {
+                void showDeviceNotification(n.title, n.body, `notif-${n.id}`);
+              }
+            }
+          }
+        });
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'notifications')
+    );
+
+    return () => unsub();
+  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
+
+  // Real-time Encounters listener (active + revealed conversations)
+  useEffect(() => {
+    if (!authReady || isDemoMode || !userProfile?.uid) return;
+    const uid = userProfile.uid;
+    const notifEnabled = userProfile.notificationsEnabled;
+    let initialLoaded = false;
+    const knownIds = new Set<string>();
+    const fetchedRevealedIds = new Set<string>();
+
+    const encQuery = query(
+      collection(db, 'encounters'),
+      where('participants', 'array-contains', uid),
+      limit(25)
+    );
+    const unsub = onSnapshot(
+      encQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => parseEncounterDoc(d.id, d.data()))
+          .filter((e) => e.status === 'active' || e.status === 'revealed')
+          .sort((a, b) => {
+            if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
+            return b.startedAtMs - a.startedAtMs;
+          });
+
+        setEncounters(list);
+
+        const activeOne = list.find((e) => e.status === 'active');
+        if (userProfile.activeEncounterId && !activeOne) {
+          void updateUserProfile(uid, { status: 'available', activeEncounterId: '' });
+          setUserProfile((p) => (p ? { ...p, status: 'available', activeEncounterId: '' } : p));
+        }
+
+        const missingRevealed = list.filter(
+          (e) => e.status === 'revealed' && !fetchedRevealedIds.has(e.id)
+        );
+        if (missingRevealed.length > 0) {
+          missingRevealed.forEach((e) => fetchedRevealedIds.add(e.id));
+          void fetchMyRevealedEncounters(uid).then((map) => {
+            setRevealedByEncounterId(map);
+          });
+        }
+
+        if (!initialLoaded) {
+          list.forEach((e) => knownIds.add(e.id));
+          initialLoaded = true;
+          return;
+        }
+
+        list.forEach((e) => {
+          if (!knownIds.has(e.id)) {
+            knownIds.add(e.id);
+            if (e.status === 'active' && e.participantA === uid) {
+              showToast('Quelqu’un a ouvert votre bouteille ! Une rencontre de 96h commence.', 'gold');
+              if (notifEnabled) {
+                void showDeviceNotification(
+                  'DESTINA · Bouteille acceptée',
+                  'Votre bouteille a trouvé écho ! Une rencontre anonyme de 96h vient de s’ouvrir.',
+                  `enc-${e.id}`
+                );
+              }
+            }
+          }
+        });
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'encounters')
+    );
+
+    return () => unsub();
+  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.activeEncounterId, userProfile?.notificationsEnabled, showToast]);
+
+  // Real-time latest message listener across up to 10 conversations (preview + unread detection)
+  const encounterKey = encounters.slice(0, 10).map((e) => e.id).join(',');
+  useEffect(() => {
+    if (!authReady || isDemoMode || !userProfile?.uid || !encounterKey) return;
+    const uid = userProfile.uid;
+    const notifEnabled = userProfile.notificationsEnabled;
+    const targetEncounters = encounters.slice(0, 10);
+    const unsubs: (() => void)[] = [];
+
+    targetEncounters.forEach((enc) => {
+      let initDone = false;
+      let prevLatestId = '';
+      const q = query(
+        collection(db, 'encounters', enc.id, 'messages'),
+        orderBy('createdAt', 'desc'),
+        limit(1)
+      );
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const doc0 = snap.docs[0];
+          const latest = doc0 ? parseMessageDoc(doc0.id, doc0.data()) : undefined;
+          setLastMessagesByEncounter((prev) => ({ ...prev, [enc.id]: latest }));
+
+          if (!initDone) {
+            prevLatestId = latest?.id || '';
+            initDone = true;
+            return;
+          }
+
+          if (latest && latest.id !== prevLatestId) {
+            prevLatestId = latest.id;
+            const currentlyViewingThis =
+              chatOpenRef.current &&
+              screenRef.current === 'bottle' &&
+              selectedEncounterIdRef.current === enc.id;
+            if (latest.senderId !== uid && !currentlyViewingThis) {
+              showToast('Nouveau message reçu dans vos bouteilles.', 'gold');
+              if (notifEnabled) {
+                void showDeviceNotification(
+                  'DESTINA · Nouveau message',
+                  latest.text.slice(0, 100),
+                  `msg-${enc.id}`
+                );
+              }
+            }
+          }
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, `encounters/${enc.id}/messages`)
+      );
+      unsubs.push(unsub);
+    });
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, encounterKey, showToast]);
+
+  // Real-time full chat messages + decision listener for the currently selected encounter
+  const currentSelectedEncId = selectedEncounter?.id || '';
+  useEffect(() => {
+    if (isDemoMode || !userProfile || !currentSelectedEncId) {
+      if (!isDemoMode) setMessages([]);
+      return;
+    }
+
+    const encUnsub = onSnapshot(
+      doc(db, 'encounters', currentSelectedEncId),
+      (snap) => {
+        if (!snap.exists()) return;
         const enc = parseEncounterDoc(snap.id, snap.data());
-        setActiveEncounter(enc);
+        setEncounters((prev) => prev.map((item) => (item.id === enc.id ? enc : item)));
         if (enc.status === 'revealed') {
-          void getRevealedEncounter(enc.id).then((rev) => setRevealedData(rev));
+          void getRevealedEncounter(enc.id).then((rev) => {
+            if (rev) {
+              setRevealedData(rev);
+              setRevealedByEncounterId((prev) => ({ ...prev, [enc.id]: rev }));
+            }
+          });
         }
       },
-      (err) => handleFirestoreError(err, OperationType.GET, `encounters/${encounterId}`)
+      (err) => handleFirestoreError(err, OperationType.GET, `encounters/${currentSelectedEncId}`)
     );
 
     const msgQuery = query(
-      collection(db, 'encounters', encounterId, 'messages'),
+      collection(db, 'encounters', currentSelectedEncId, 'messages'),
       orderBy('createdAt', 'asc'),
       limit(120)
     );
@@ -314,21 +574,396 @@ export default function App() {
       (snap) => {
         setMessages(snap.docs.map((d) => parseMessageDoc(d.id, d.data())));
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, `encounters/${encounterId}/messages`)
+      (err) =>
+        handleFirestoreError(err, OperationType.LIST, `encounters/${currentSelectedEncId}/messages`)
     );
 
-    void getMyDecision(encounterId, userProfile.uid).then(setMyDecision);
+    void getMyDecision(currentSelectedEncId, userProfile.uid).then(setMyDecision);
 
     return () => {
       encUnsub();
       msgUnsub();
     };
-  }, [isDemoMode, userProfile?.uid, encounterId]);
+  }, [isDemoMode, userProfile?.uid, currentSelectedEncId]);
+
+  // Mark active open chat as read whenever chatOpen is active
+  useEffect(() => {
+    if (!userProfile?.uid || !chatOpen || !selectedEncounter?.id) return;
+    const now = Date.now();
+    setLocalSeenMs(`destina_chat_seen_${userProfile.uid}_${selectedEncounter.id}`, now);
+    setChatSeenMap((prev) => ({ ...prev, [selectedEncounter.id]: now }));
+  }, [userProfile?.uid, chatOpen, selectedEncounter?.id, messages.length]);
+
+  // Real-time bottle_queue arrival listener
+  useEffect(() => {
+    if (
+      !authReady ||
+      isDemoMode ||
+      !userProfile?.uid ||
+      (userProfile.gender !== 'homme' && userProfile.gender !== 'femme')
+    ) {
+      return;
+    }
+    const uid = userProfile.uid;
+    const userGender = userProfile.gender;
+    const requiredSender = oppositeGender(userGender);
+    const notifEnabled = userProfile.notificationsEnabled;
+    let initialLoaded = false;
+    const knownIds = new Set<string>();
+
+    const bQuery = query(
+      collection(db, 'bottle_queue'),
+      where('status', '==', 'waiting'),
+      where('targetGender', '==', userGender),
+      limit(20)
+    );
+    const unsub = onSnapshot(
+      bQuery,
+      (snap) => {
+        const blockedSet = new Set(blockedIds);
+        const candidates: IncomingBottle[] = [];
+        snap.docs.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (d.senderId === uid) return;
+          if (blockedSet.has(d.senderId) || excludedUserIds.has(d.senderId)) return;
+          if (d.senderGender !== requiredSender || d.targetGender !== userGender) return;
+          if (
+            d.preferredConfession &&
+            d.preferredConfession !== 'Toutes' &&
+            userProfile.confession !== 'Je préfère ne pas préciser' &&
+            d.preferredConfession !== userProfile.confession
+          ) {
+            return;
+          }
+          if (
+            userProfile.preferredConfession !== 'Toutes' &&
+            d.sharedConfession &&
+            d.sharedConfession !== userProfile.preferredConfession
+          ) {
+            return;
+          }
+          candidates.push({
+            id: docSnap.id,
+            bottleId: d.bottleId,
+            senderId: d.senderId,
+            senderGender: d.senderGender,
+            targetGender: d.targetGender,
+            content: d.content,
+            category: d.category,
+            sharedConfession: d.sharedConfession || '',
+            preferredConfession: d.preferredConfession || 'Toutes',
+            status: d.status,
+            createdAtMs: toMillis(d.createdAt),
+          });
+        });
+
+        setWaitingBottles(candidates);
+
+        if (!initialLoaded) {
+          candidates.forEach((b) => knownIds.add(b.id));
+          initialLoaded = true;
+          return;
+        }
+
+        const hasNew = candidates.some((b) => !knownIds.has(b.id));
+        candidates.forEach((b) => knownIds.add(b.id));
+        if (hasNew && !activeAnonymousEncounter) {
+          showToast('Une nouvelle bouteille vient d’arriver sur le rivage !', 'gold');
+          if (notifEnabled) {
+            void showDeviceNotification(
+              'DESTINA · Bouteille arrivée',
+              'Une nouvelle bouteille vous attend sur le rivage.',
+              'bottle-shore'
+            );
+          }
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'bottle_queue')
+    );
+
+    return () => unsub();
+  }, [
+    authReady,
+    isDemoMode,
+    userProfile?.uid,
+    userProfile?.gender,
+    userProfile?.confession,
+    userProfile?.preferredConfession,
+    userProfile?.notificationsEnabled,
+    blockedIds,
+    excludedUserIds,
+    activeAnonymousEncounter,
+    showToast,
+  ]);
+
+  // Real-time Community Wall listener (respects firestore.rules allow list constraint: reactionCount >= 0)
+  useEffect(() => {
+    if (!authReady || isDemoMode || !userProfile?.uid) return;
+    const uid = userProfile.uid;
+    const notifEnabled = userProfile.notificationsEnabled;
+    let initialLoaded = false;
+    const knownIds = new Set<string>();
+
+    const commQuery = query(
+      collection(db, 'community_posts'),
+      where('reactionCount', '>=', 0),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      commQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((s) => {
+            const d = s.data();
+            return {
+              id: s.id,
+              authorId: d.authorId,
+              authorPseudo:
+                typeof d.authorPseudo === 'string' && d.authorPseudo ? d.authorPseudo : undefined,
+              category: d.category,
+              content: d.content,
+              reactionCount: d.reactionCount || 0,
+              reactionCounts: d.reactionCounts || {},
+              commentCount: d.commentCount || 0,
+              viewCount: typeof d.viewCount === 'number' ? d.viewCount : 0,
+              wallpaperId:
+                typeof d.wallpaperId === 'string' && d.wallpaperId
+                  ? d.wallpaperId
+                  : 'solid-midnight',
+              createdAtMs: toMillis(d.createdAt),
+            } as CommunityPost;
+          })
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
+
+        setCommunityPosts(list.length > 0 ? list : DEMO_COMMUNITY_POSTS);
+
+        if (!initialLoaded) {
+          list.forEach((p) => knownIds.add(p.id));
+          initialLoaded = true;
+          return;
+        }
+
+        const newPosts = list.filter((p) => !knownIds.has(p.id) && p.authorId !== uid);
+        list.forEach((p) => knownIds.add(p.id));
+        if (newPosts.length > 0 && screenRef.current !== 'community') {
+          showToast('Nouvelle publication sur le mur communautaire.', 'info');
+          if (notifEnabled) {
+            void showDeviceNotification(
+              'DESTINA · Mur communautaire',
+              newPosts[0].content.slice(0, 90),
+              `comm-${newPosts[0].id}`
+            );
+          }
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'community_posts')
+    );
+
+    return () => unsub();
+  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
+
+  // Real-time Prayer Wall listener (respects firestore.rules allow list constraint: prayerCount >= 0)
+  useEffect(() => {
+    if (!authReady || isDemoMode || !userProfile?.uid) return;
+    const uid = userProfile.uid;
+    const notifEnabled = userProfile.notificationsEnabled;
+    let initialLoaded = false;
+    const knownIds = new Set<string>();
+
+    const prayQuery = query(
+      collection(db, 'prayer_requests'),
+      where('prayerCount', '>=', 0),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      prayQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((s) => {
+            const d = s.data();
+            return {
+              id: s.id,
+              authorId: d.authorId,
+              title: d.title || '',
+              content: d.content,
+              category: d.category,
+              isAnonymous: Boolean(d.isAnonymous),
+              displayName: d.displayName || 'Anonymat',
+              status: d.status,
+              prayerCount: d.prayerCount || 0,
+              commentCount: d.commentCount || 0,
+              createdAtMs: toMillis(d.createdAt),
+            } as PrayerRequest;
+          })
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
+
+        setPrayerRequests(list.length > 0 ? list : DEMO_PRAYER_REQUESTS);
+
+        if (!initialLoaded) {
+          list.forEach((p) => knownIds.add(p.id));
+          initialLoaded = true;
+          return;
+        }
+
+        const newPrayers = list.filter((p) => !knownIds.has(p.id) && p.authorId !== uid);
+        list.forEach((p) => knownIds.add(p.id));
+        if (newPrayers.length > 0 && screenRef.current !== 'prayers') {
+          showToast('Nouvelle demande de prière partagée.', 'gold');
+          if (notifEnabled) {
+            void showDeviceNotification(
+              'DESTINA · Mur de prière',
+              newPrayers[0].title || newPrayers[0].content.slice(0, 90),
+              `pray-${newPrayers[0].id}`
+            );
+          }
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'prayer_requests')
+    );
+
+    return () => unsub();
+  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
+
+  // Clear unread counters when visiting Community or Prayer wall
+  useEffect(() => {
+    if (!userProfile?.uid) return;
+    if (screen === 'community') {
+      const now = Date.now();
+      setLastSeenCommunityMs(now);
+      setLocalSeenMs(`destina_seen_community_${userProfile.uid}`, now);
+    } else if (screen === 'prayers') {
+      const now = Date.now();
+      setLastSeenPrayerMs(now);
+      setLocalSeenMs(`destina_seen_prayer_${userProfile.uid}`, now);
+    }
+  }, [screen, userProfile?.uid, communityPosts.length, prayerRequests.length]);
+
+  const unreadEncounterIds = useMemo(() => {
+    const uid = userProfile?.uid;
+    const set = new Set<string>();
+    if (!uid) return set;
+    encounters.forEach((enc) => {
+      const lastMsg = lastMessagesByEncounter[enc.id];
+      if (!lastMsg || lastMsg.senderId === uid) return;
+      if (chatOpen && screen === 'bottle' && selectedEncounter?.id === enc.id) return;
+      const seenMs =
+        chatSeenMap[enc.id] ?? getLocalSeenMs(`destina_chat_seen_${uid}_${enc.id}`, 0);
+      if (lastMsg.createdAtMs > seenMs) {
+        set.add(enc.id);
+      }
+    });
+    return set;
+  }, [userProfile?.uid, encounters, lastMessagesByEncounter, chatOpen, screen, selectedEncounter?.id, chatSeenMap]);
+
+  const unreadCommunityCount = useMemo(() => {
+    if (!userProfile?.uid || screen === 'community') return 0;
+    return communityPosts.filter(
+      (p) => !p.isDemo && p.authorId !== userProfile.uid && p.createdAtMs > lastSeenCommunityMs
+    ).length;
+  }, [userProfile?.uid, screen, communityPosts, lastSeenCommunityMs]);
+
+  const unreadPrayerCount = useMemo(() => {
+    if (!userProfile?.uid || screen === 'prayers') return 0;
+    return prayerRequests.filter(
+      (p) => !p.isDemo && p.authorId !== userProfile.uid && p.createdAtMs > lastSeenPrayerMs
+    ).length;
+  }, [userProfile?.uid, screen, prayerRequests, lastSeenPrayerMs]);
+
+  const combinedNotifications = useMemo(() => {
+    const result: DestinaNotification[] = [...notifications];
+    const hasUnreadPersisted = (types: DestinaNotification['type'][]) =>
+      notifications.some((n) => !n.read && types.includes(n.type));
+
+    if (
+      !activeAnonymousEncounter &&
+      waitingBottles.length > 0 &&
+      !hasUnreadPersisted(['bottle_received'])
+    ) {
+      result.unshift({
+        id: 'live-bottle-waiting',
+        userId: userProfile?.uid || '',
+        type: 'bottle_received',
+        title:
+          waitingBottles.length > 1
+            ? `${waitingBottles.length} bouteilles vous attendent sur le rivage`
+            : 'Une bouteille vous attend sur le rivage',
+        body: 'Touchez ici pour ouvrir et découvrir le message déposé pour vous.',
+        read: false,
+        createdAtMs: waitingBottles[0]?.createdAtMs || Date.now(),
+      });
+    }
+
+    if (unreadEncounterIds.size > 0 && !hasUnreadPersisted(['new_message'])) {
+      const firstId = Array.from(unreadEncounterIds)[0];
+      const msg = lastMessagesByEncounter[firstId];
+      result.unshift({
+        id: 'live-unread-chat',
+        userId: userProfile?.uid || '',
+        type: 'new_message',
+        title:
+          unreadEncounterIds.size > 1
+            ? `${unreadEncounterIds.size} conversations ont des messages non lus`
+            : 'Nouveau message en attente de lecture',
+        body: msg?.text.slice(0, 90) || 'Touchez pour ouvrir votre discussion.',
+        relatedId: firstId,
+        read: false,
+        createdAtMs: msg?.createdAtMs || Date.now(),
+      });
+    }
+
+    if (unreadCommunityCount > 0) {
+      result.unshift({
+        id: 'live-community',
+        userId: userProfile?.uid || '',
+        type: 'community_reply',
+        title:
+          unreadCommunityCount > 1
+            ? `${unreadCommunityCount} nouvelles publications sur le mur`
+            : 'Nouvelle publication sur le mur communautaire',
+        body: 'Touchez pour découvrir les témoignages et partages récents.',
+        read: false,
+        createdAtMs: communityPosts[0]?.createdAtMs || Date.now(),
+      });
+    }
+
+    if (unreadPrayerCount > 0) {
+      result.unshift({
+        id: 'live-prayer',
+        userId: userProfile?.uid || '',
+        type: 'prayer_received',
+        title:
+          unreadPrayerCount > 1
+            ? `${unreadPrayerCount} nouvelles demandes de prière`
+            : 'Nouvelle demande de prière partagée',
+        body: 'Touchez pour vous unir en intercession sur le mur de prière.',
+        read: false,
+        createdAtMs: prayerRequests[0]?.createdAtMs || Date.now(),
+      });
+    }
+
+    return result;
+  }, [
+    notifications,
+    activeAnonymousEncounter,
+    waitingBottles,
+    unreadEncounterIds,
+    lastMessagesByEncounter,
+    unreadCommunityCount,
+    unreadPrayerCount,
+    communityPosts,
+    prayerRequests,
+    userProfile?.uid,
+  ]);
 
   // Demo mode bootstrap
   const enterDemoMode = () => {
     setIsDemoMode(true);
     setUserProfile(DEMO_USER);
+    setEncounters([]);
+    setSelectedEncounterId(null);
+    setChatOpen(false);
+    setRevealedByEncounterId({});
+    setLastMessagesByEncounter({});
     setViewedCommunityPostIds(new Set());
     setMyCommunityReactions({});
     setCommunityPosts(DEMO_COMMUNITY_POSTS);
@@ -343,7 +978,9 @@ export default function App() {
       pcMap[c.requestId] = [...(pcMap[c.requestId] || []), c];
     });
     setCommentsByPrayer(pcMap);
-    setIncomingBottle(getEligibleDemoBottles(DEMO_USER.gender || 'femme')[0] || null);
+    const demoEligible = getEligibleDemoBottles(DEMO_USER.gender || 'femme');
+    setWaitingBottles(demoEligible);
+    setIncomingBottle(demoEligible[0] || null);
     setDemoQueueIndex(0);
     setNotifications([
       {
@@ -351,7 +988,7 @@ export default function App() {
         userId: DEMO_USER.uid,
         type: 'bottle_received',
         title: 'Exemple · Une bouteille est arrivée',
-        body: 'Ouvrez l’onglet Bouteille > Recevoir pour tester une rencontre anonyme de 96 heures.',
+        body: 'Ouvrez l’onglet Bouteilles > Recevoir pour tester une rencontre anonyme de 96 heures.',
         read: false,
         createdAtMs: Date.now() - 12 * 60 * 1000,
       },
@@ -424,8 +1061,8 @@ export default function App() {
 
   const handleAcceptBottle = async (bottle: IncomingBottle) => {
     if (!userProfile) return;
-    if (activeEncounter) {
-      showToast('Une seule rencontre active est autorisée à la fois.', 'info');
+    if (activeAnonymousEncounter) {
+      showToast('Une seule rencontre anonyme active (96h) est autorisée à la fois.', 'info');
       return;
     }
     if (!userProfile.gender || bottle.senderGender === userProfile.gender || bottle.targetGender !== userProfile.gender) {
@@ -452,22 +1089,25 @@ export default function App() {
         endsAtMs: now + HOURS_96_MS,
         isDemo: true,
       };
-      setActiveEncounter(demoEnc);
+      const initMsg: ChatMessage = {
+        id: `demo-msg-init-${now}`,
+        encounterId: demoEnc.id,
+        senderId: bottle.senderId,
+        text: 'Bonjour ! Merci d’avoir ouvert ma bouteille. C’est apaisant d’échanger simplement avec les mots.',
+        wasFiltered: false,
+        createdAtMs: now,
+        isDemo: true,
+      };
+      setEncounters((prev) => [demoEnc, ...prev]);
+      setSelectedEncounterId(demoEnc.id);
       setMyDecision('pending');
-      setMessages([
-        {
-          id: `demo-msg-init`,
-          encounterId: demoEnc.id,
-          senderId: bottle.senderId,
-          text: 'Bonjour ! Merci d’avoir ouvert ma bouteille. C’est apaisant d’échanger simplement avec les mots.',
-          wasFiltered: false,
-          createdAtMs: now,
-          isDemo: true,
-        },
-      ]);
+      setMessages([initMsg]);
+      setLastMessagesByEncounter((prev) => ({ ...prev, [demoEnc.id]: initMsg }));
       setIncomingBottle(null);
       setUserProfile((p) => (p ? { ...p, status: 'active_encounter', activeEncounterId: demoEnc.id } : p));
-      setScreen('chat');
+      setBottleTab('hub');
+      setScreen('bottle');
+      setChatOpen(true);
       showToast('Rencontre anonyme ouverte pour 96 heures.');
       return;
     }
@@ -476,7 +1116,10 @@ export default function App() {
       const encId = await acceptBottleAndCreateEncounter(userProfile, bottle, serverNowMs);
       setIncomingBottle(null);
       setUserProfile((p) => (p ? { ...p, status: 'active_encounter', activeEncounterId: encId } : p));
-      setScreen('chat');
+      setSelectedEncounterId(encId);
+      setBottleTab('hub');
+      setScreen('bottle');
+      setChatOpen(true);
       showToast('Rencontre anonyme ouverte pour 96 heures.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Impossible d’ouvrir la rencontre.', 'info');
@@ -500,14 +1143,15 @@ export default function App() {
 
   // Actions: Chat & Revelation
   const handleSendMessage = async (text: string) => {
-    if (!activeEncounter || !userProfile) {
+    const targetEncounter = selectedEncounter;
+    if (!targetEncounter || !userProfile) {
       return { wasFiltered: false, warningMessage: null };
     }
-    if (isDemoMode || activeEncounter.isDemo) {
+    if (isDemoMode || targetEncounter.isDemo) {
       const filterRes = await runServerContactFilter(text);
       const newMsg: ChatMessage = {
         id: `demo-m-${Date.now()}`,
-        encounterId: activeEncounter.id,
+        encounterId: targetEncounter.id,
         senderId: userProfile.uid,
         text: filterRes.sanitizedText,
         wasFiltered: filterRes.wasFiltered,
@@ -515,44 +1159,54 @@ export default function App() {
         isDemo: true,
       };
       setMessages((prev) => [...prev, newMsg]);
+      setLastMessagesByEncounter((prev) => ({ ...prev, [targetEncounter.id]: newMsg }));
       return { wasFiltered: filterRes.wasFiltered, warningMessage: filterRes.warningMessage };
     }
-    const res = await sendEncounterMessage(activeEncounter.id, userProfile.uid, text);
+    const otherUid =
+      targetEncounter.participantA === userProfile.uid
+        ? targetEncounter.participantB
+        : targetEncounter.participantA;
+    const res = await sendEncounterMessage(targetEncounter.id, userProfile.uid, text, otherUid);
     return { wasFiltered: res.wasFiltered, warningMessage: res.warningMessage };
   };
 
   const handleSimulateDay4 = () => {
-    setActiveEncounter((prev) =>
-      prev
-        ? {
-            ...prev,
-            startedAtMs: serverNowMs - 73 * 60 * 60 * 1000,
-            revealOpensAtMs: serverNowMs - 1 * 60 * 60 * 1000,
-            endsAtMs: serverNowMs + 23 * 60 * 60 * 1000,
-          }
-        : prev
+    if (!selectedEncounter) return;
+    setEncounters((prev) =>
+      prev.map((enc) =>
+        enc.id === selectedEncounter.id
+          ? {
+              ...enc,
+              startedAtMs: serverNowMs - 73 * 60 * 60 * 1000,
+              revealOpensAtMs: serverNowMs - 1 * 60 * 60 * 1000,
+              endsAtMs: serverNowMs + 23 * 60 * 60 * 1000,
+            }
+          : enc
+      )
     );
     showToast('Jour 4 atteint (simulation) — la proposition de révélation est ouverte.', 'info');
   };
 
   const handleSubmitDecision = async (decision: 'accept' | 'decline') => {
-    if (!activeEncounter || !userProfile) return;
-    if (isDemoMode || activeEncounter.isDemo) {
+    const targetEncounter = selectedEncounter;
+    if (!targetEncounter || !userProfile) return;
+    if (isDemoMode || targetEncounter.isDemo) {
       setMyDecision(decision);
       if (decision === 'decline') {
-        setActiveEncounter(null);
+        setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
+        setSelectedEncounterId(null);
+        setChatOpen(false);
         setMessages([]);
         setRevealedData(null);
         setUserProfile((p) => (p ? { ...p, status: 'ended_encounter', activeEncounterId: '' } : p));
-        setScreen('home');
+        setScreen('bottle');
         showToast('Rencontre clôturée sans révélation. Exclusion bilatérale enregistrée.', 'info');
       } else {
-        // Demo simulates mutual agreement to let user experience Screen 7 immediately
         const rev: RevealedEncounter = {
-          encounterId: activeEncounter.id,
-          participantA: activeEncounter.participantA,
+          encounterId: targetEncounter.id,
+          participantA: targetEncounter.participantA,
           participantB: userProfile.uid,
-          participants: activeEncounter.participants,
+          participants: targetEncounter.participants,
           firstNameA: userProfile.gender === 'homme' ? 'Claire (exemple)' : 'Gabriel (exemple)',
           firstNameB: userProfile.firstName,
           sharedInfoA:
@@ -562,8 +1216,13 @@ export default function App() {
           sharedInfoB: '',
           isDemo: true,
         };
-        setActiveEncounter((prev) => (prev ? { ...prev, status: 'revealed' } : prev));
+        setEncounters((prev) =>
+          prev.map((e) => (e.id === targetEncounter.id ? { ...e, status: 'revealed' } : e))
+        );
+        setRevealedByEncounterId((prev) => ({ ...prev, [targetEncounter.id]: rev }));
         setRevealedData(rev);
+        setChatOpen(false);
+        setUserProfile((p) => (p ? { ...p, status: 'available', activeEncounterId: '' } : p));
         setScreen('revelation');
         showToast('Accord mutuel validé !');
       }
@@ -571,21 +1230,28 @@ export default function App() {
     }
 
     const outcome = await submitRevelationDecision({
-      encounter: activeEncounter,
+      encounter: targetEncounter,
       uid: userProfile.uid,
       decision,
     });
     setMyDecision(decision);
     if (outcome === 'revealed') {
-      const rev = await getRevealedEncounter(activeEncounter.id);
-      setRevealedData(rev);
+      const rev = await getRevealedEncounter(targetEncounter.id);
+      if (rev) {
+        setRevealedData(rev);
+        setRevealedByEncounterId((prev) => ({ ...prev, [targetEncounter.id]: rev }));
+      }
+      setUserProfile((p) => (p ? { ...p, status: 'available', activeEncounterId: '' } : p));
+      setChatOpen(false);
       setScreen('revelation');
       showToast('Accord mutuel validé !');
     } else if (outcome === 'closed') {
-      setActiveEncounter(null);
+      setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
+      setSelectedEncounterId(null);
+      setChatOpen(false);
       setMessages([]);
       setUserProfile((p) => (p ? { ...p, status: 'ended_encounter', activeEncounterId: '' } : p));
-      setScreen('home');
+      setScreen('bottle');
       showToast('Rencontre clôturée sans révélation. Exclusion permanente enregistrée.', 'info');
     } else {
       showToast('Votre décision confidentielle a bien été enregistrée.');
@@ -593,21 +1259,26 @@ export default function App() {
   };
 
   const handleLeaveEarly = async () => {
-    if (!activeEncounter || !userProfile) return;
-    if (isDemoMode || activeEncounter.isDemo) {
-      setActiveEncounter(null);
+    const targetEncounter = selectedEncounter;
+    if (!targetEncounter || !userProfile) return;
+    if (isDemoMode || targetEncounter.isDemo) {
+      setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
+      setSelectedEncounterId(null);
+      setChatOpen(false);
       setMessages([]);
       setRevealedData(null);
       setUserProfile((p) => (p ? { ...p, status: 'ended_encounter', activeEncounterId: '' } : p));
-      setScreen('home');
+      setScreen('bottle');
       showToast('Rencontre quittée et exclusion enregistrée.', 'info');
       return;
     }
-    await leaveEncounterEarly(activeEncounter, userProfile.uid);
-    setActiveEncounter(null);
+    await leaveEncounterEarly(targetEncounter, userProfile.uid);
+    setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
+    setSelectedEncounterId(null);
+    setChatOpen(false);
     setMessages([]);
     setUserProfile((p) => (p ? { ...p, status: 'ended_encounter', activeEncounterId: '' } : p));
-    setScreen('home');
+    setScreen('bottle');
     showToast('Rencontre clôturée. Exclusion bilatérale enregistrée.', 'info');
   };
 
@@ -1025,9 +1696,14 @@ export default function App() {
     }
     setIsDemoMode(false);
     setUserProfile(null);
-    setActiveEncounter(null);
+    setEncounters([]);
+    setSelectedEncounterId(null);
+    setChatOpen(false);
     setMessages([]);
     setRevealedData(null);
+    setRevealedByEncounterId({});
+    setLastMessagesByEncounter({});
+    setWaitingBottles([]);
     setMyCommunityReactions({});
     setViewedCommunityPostIds(new Set());
     setShowAuth(false);
@@ -1043,10 +1719,135 @@ export default function App() {
     showToast('Votre compte a été supprimé.', 'info');
   };
 
-  const handleNavigate = (target: AppScreen, bTab?: 'write' | 'receive' | 'log') => {
-    if (bTab) setBottleTab(bTab);
+  const handleNavigate = (target: AppScreen, bTab?: BottleViewMode) => {
+    if (target === 'bottle') {
+      setBottleTab(bTab || 'hub');
+      if (bTab) setChatOpen(false);
+    }
     setScreen(target);
   };
+
+  const handleEnableDeviceNotifications = useCallback(async () => {
+    const perm = await requestBrowserNotifPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      showToast('Alertes activées sur votre appareil.');
+      void showDeviceNotification(
+        'DESTINA',
+        'Vous recevrez désormais les alertes pour vos bouteilles, messages et prières.',
+        'destina-welcome-notif'
+      );
+    } else if (perm === 'denied') {
+      showToast(
+        'Les notifications ont été bloquées dans les réglages du navigateur.',
+        'info'
+      );
+    } else {
+      showToast('Les notifications système ne sont pas disponibles sur cet appareil.', 'info');
+    }
+  }, [showToast]);
+
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    const unreadPersisted = notifications.filter((n) => !n.read);
+    if (unreadPersisted.length > 0) {
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      if (!isDemoMode) {
+        unreadPersisted.forEach((n) => {
+          if (!n.id.startsWith('demo-')) void markNotificationRead(n.id);
+        });
+      }
+    }
+    if (userProfile?.uid) {
+      const now = Date.now();
+      setLastSeenCommunityMs(now);
+      setLastSeenPrayerMs(now);
+      setLocalSeenMs(`destina_seen_community_${userProfile.uid}`, now);
+      setLocalSeenMs(`destina_seen_prayer_${userProfile.uid}`, now);
+    }
+  }, [notifications, isDemoMode, userProfile?.uid]);
+
+  const handleNotificationClick = useCallback(
+    (n: DestinaNotification) => {
+      if (!n.read && !n.id.startsWith('live-')) {
+        setNotifications((prev) =>
+          prev.map((item) => (item.id === n.id ? { ...item, read: true } : item))
+        );
+        if (!isDemoMode && !n.id.startsWith('demo-')) {
+          void markNotificationRead(n.id);
+        }
+      }
+
+      if (n.type === 'bottle_received') {
+        handleNavigate('bottle', 'receive');
+        return;
+      }
+
+      if (
+        n.type === 'bottle_accepted' ||
+        n.type === 'new_message' ||
+        n.type === 'day_4' ||
+        n.type === 'ending_soon' ||
+        n.type === 'revelation'
+      ) {
+        const targetId =
+          n.relatedId ||
+          Array.from(unreadEncounterIds)[0] ||
+          activeAnonymousEncounter?.id ||
+          encounters[0]?.id ||
+          null;
+        if (targetId) {
+          setSelectedEncounterId(targetId);
+          setChatOpen(true);
+        }
+        setBottleTab('hub');
+        setScreen('bottle');
+        return;
+      }
+
+      if (n.type === 'community_reply') {
+        handleNavigate('community');
+        return;
+      }
+
+      if (n.type === 'prayer_received' || n.type === 'prayer_comment') {
+        handleNavigate('prayers');
+      }
+    },
+    [
+      isDemoMode,
+      unreadEncounterIds,
+      activeAnonymousEncounter?.id,
+      encounters,
+    ]
+  );
+
+  const handleOpenEncounter = useCallback((enc: EncounterRecord) => {
+    setSelectedEncounterId(enc.id);
+    setChatOpen(true);
+    setScreen('bottle');
+  }, []);
+
+  const handleOpenRevelationFromEncounter = useCallback(
+    async (enc: EncounterRecord) => {
+      const cached = revealedByEncounterId[enc.id];
+      if (cached) {
+        setRevealedData(cached);
+        setChatOpen(false);
+        setScreen('revelation');
+        return;
+      }
+      if (!isDemoMode && !enc.isDemo) {
+        const fetched = await getRevealedEncounter(enc.id);
+        if (fetched) {
+          setRevealedByEncounterId((prev) => ({ ...prev, [enc.id]: fetched }));
+          setRevealedData(fetched);
+          setChatOpen(false);
+          setScreen('revelation');
+        }
+      }
+    },
+    [revealedByEncounterId, isDemoMode]
+  );
 
   const handleOpenBible = useCallback((sub?: BibleSubSection, refText?: string) => {
     setBibleSubSection(sub || 'reader');
@@ -1194,13 +1995,27 @@ export default function App() {
   }
 
   return (
+    <LanguageProvider currentLang={currentLang}>
     <div className="relative min-h-screen w-full bg-[#0A1633] text-white">
       <OceanBackdrop imageSrc={OCEAN_IMG} intensity="subtle" />
       <OfflineIndicator />
 
       <NavigationBar
         currentScreen={screen}
-        hasActiveEncounter={Boolean(activeEncounter)}
+        hasActiveEncounter={Boolean(activeAnonymousEncounter)}
+        unreadBottleCount={
+          unreadEncounterIds.size +
+          (!activeAnonymousEncounter && waitingBottles.length > 0 ? 1 : 0) +
+          notifications.filter(
+            (n) =>
+              !n.read &&
+              ['bottle_received', 'bottle_accepted', 'new_message', 'day_4', 'ending_soon', 'revelation'].includes(
+                n.type
+              )
+          ).length
+        }
+        unreadCommunityCount={unreadCommunityCount}
+        unreadPrayerCount={unreadPrayerCount}
         isAdmin={isAdmin}
         currentLang={currentLang}
         onSelectLang={setCurrentLang}
@@ -1212,17 +2027,24 @@ export default function App() {
           {screen === 'home' && (
             <HomeScreen
               user={userProfile}
-              activeEncounter={activeEncounter}
-              notifications={notifications}
+              activeEncounter={activeAnonymousEncounter}
+              notifications={combinedNotifications}
+              waitingBottleCount={waitingBottles.length}
+              unreadCommunityCount={unreadCommunityCount}
+              unreadPrayerCount={unreadPrayerCount}
+              notifPermission={notifPermission}
               serverNowMs={serverNowMs}
               isDemoMode={isDemoMode}
               onNavigate={handleNavigate}
               onMarkNotificationRead={(id) => {
                 setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-                if (!isDemoMode && !id.startsWith('demo-')) {
+                if (!isDemoMode && !id.startsWith('demo-') && !id.startsWith('live-')) {
                   void markNotificationRead(id);
                 }
               }}
+              onNotificationClick={handleNotificationClick}
+              onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+              onEnableDeviceNotifications={() => void handleEnableDeviceNotifications()}
               onOpenBible={handleOpenBible}
               onSaveDailyVerse={(v) => void handleSaveDailyVerse(v)}
               onNotify={showToast}
@@ -1232,11 +2054,21 @@ export default function App() {
             />
           )}
 
-          {screen === 'bottle' && (
+          {(screen === 'bottle' || screen === 'chat') && (
             <BottleScreen
               user={userProfile}
               initialTab={bottleTab}
-              hasActiveEncounter={Boolean(activeEncounter)}
+              hasActiveEncounter={Boolean(activeAnonymousEncounter)}
+              encounters={encounters}
+              selectedEncounter={selectedEncounter}
+              chatOpen={chatOpen || screen === 'chat'}
+              chatMessages={messages}
+              myDecision={myDecision}
+              revealedByEncounterId={revealedByEncounterId}
+              lastMessagesByEncounter={lastMessagesByEncounter}
+              unreadEncounterIds={unreadEncounterIds}
+              waitingBottlesCount={waitingBottles.length}
+              serverNowMs={serverNowMs}
               myBottles={myBottles}
               incomingBottle={incomingBottle}
               loadingIncoming={loadingIncoming}
@@ -1245,44 +2077,25 @@ export default function App() {
               onSearchIncoming={handleSearchIncoming}
               onAcceptBottle={handleAcceptBottle}
               onDeclineBottle={handleDeclineBottle}
-              onGoToChat={() => setScreen('chat')}
-            />
-          )}
-
-          {screen === 'chat' && activeEncounter && (
-            <AnonymousChatScreen
-              encounter={activeEncounter}
-              currentUid={userProfile.uid}
-              messages={messages}
-              myDecision={myDecision}
-              serverNowMs={serverNowMs}
-              isDemoMode={isDemoMode}
-              onBack={() => setScreen('home')}
+              onOpenEncounter={handleOpenEncounter}
+              onCloseChat={() => {
+                setChatOpen(false);
+                if (screen === 'chat') setScreen('bottle');
+              }}
+              onOpenRevelation={(enc) => void handleOpenRevelationFromEncounter(enc)}
               onSendMessage={handleSendMessage}
               onSubmitDecision={handleSubmitDecision}
               onLeaveEarly={handleLeaveEarly}
-              onReportEncounter={() =>
+              onReportEncounter={(enc) =>
                 setReportTarget({
                   open: true,
-                  label: 'Rencontre anonyme en cours',
+                  label: 'Rencontre en cours',
                   targetType: 'encounter',
-                  targetId: activeEncounter.id,
+                  targetId: enc.id,
                 })
               }
               onSimulateDay4={isDemoMode ? handleSimulateDay4 : undefined}
             />
-          )}
-
-          {screen === 'chat' && !activeEncounter && (
-            <div className="rounded-3xl border border-[#A9C5DC]/18 bg-[#142B50]/70 p-8 text-center">
-              <p className="font-display text-2xl text-white">Aucune rencontre active</p>
-              <button
-                onClick={() => handleNavigate('bottle', 'receive')}
-                className="mt-4 min-h-[44px] rounded-xl bg-[#D4AF37] px-5 text-sm font-semibold text-[#0A1633]"
-              >
-                Recevoir une bouteille
-              </button>
-            </div>
           )}
 
           {screen === 'revelation' && revealedData && (
@@ -1290,7 +2103,12 @@ export default function App() {
               user={userProfile}
               revealed={revealedData}
               onSaveShare={handleSaveRevealedShare}
-              onContinueChat={() => setScreen('chat')}
+              onContinueChat={() => {
+                setSelectedEncounterId(revealedData.encounterId);
+                setChatOpen(true);
+                setBottleTab('hub');
+                setScreen('bottle');
+              }}
             />
           )}
 
@@ -1376,6 +2194,14 @@ export default function App() {
               onOpenAdmin={() => setScreen('admin')}
               onSignOut={handleSignOut}
               onDeleteAccount={handleDeleteAccount}
+              onSendFeedback={async (reason, details) => {
+                await handleSubmitReport({
+                  targetType: 'user',
+                  targetId: userProfile.uid,
+                  reason,
+                  details,
+                });
+              }}
               currentLang={currentLang}
               onSelectLang={setCurrentLang}
             />
@@ -1423,5 +2249,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </LanguageProvider>
   );
 }

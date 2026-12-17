@@ -26,15 +26,15 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Deutéronome 31:8',
-    text: 'L’Éternel marchera lui-même devant toi, il sera avec toi, il ne te délaissera point, il ne t’abandonnera point; ne crains point, and ne t’effraie point.',
+    text: 'L’Éternel marchera lui-même devant toi, il sera avec toi, il ne te délaissera point, il ne t’abandonnera point; ne crains point, et ne t’effraie point.',
   },
   {
     reference: 'Josué 1:9',
-    text: 'Ne t’ai-je pas donné cet ordre: Fortifie-toi and prends courage? Ne t’effraie point and ne t’épouvante point, car l’Éternel, ton Dieu, est avec toi partout où tu iras.',
+    text: 'Ne t’ai-je pas donné cet ordre: Fortifie-toi et prends courage? Ne t’effraie point et ne t’épouvante point, car l’Éternel, ton Dieu, est avec toi partout où tu iras.',
   },
   {
     reference: 'Josué 24:15',
-    text: 'Moi and ma maison, nous servirons l’Éternel.',
+    text: 'Moi et ma maison, nous servirons l’Éternel.',
   },
   {
     reference: '1 Samuel 16:7',
@@ -42,7 +42,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: '1 Samuel 12:24',
-    text: 'Craignez l’Éternel, and servez-le avec fidélité de tout votre cœur; car voyez quelles grandes choses il a faites pour vous.',
+    text: 'Craignez l’Éternel, et servez-le avec fidélité de tout votre cœur; car voyez quelles grandes choses il a faites pour vous.',
   },
   {
     reference: '2 Samuel 22:31',
@@ -54,7 +54,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: '1 Chroniques 16:11',
-    text: 'Cherchez l’Éternel and son appui, cherchez continuellement sa face!',
+    text: 'Cherchez l’Éternel et son appui, cherchez continuellement sa face!',
   },
   {
     reference: '2 Chroniques 16:9',
@@ -66,27 +66,27 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Job 22:21',
-    text: 'Attache-toi donc à Dieu, and tu auras la paix; tu jouiras ainsi du bonheur.',
+    text: 'Attache-toi donc à Dieu, et tu auras la paix; tu jouiras ainsi du bonheur.',
   },
   {
     reference: 'Job 42:2',
-    text: 'Je reconnais que tu peux tout, and que rien ne s’oppose à tes pensées.',
+    text: 'Je reconnais que tu peux tout, et que rien ne s’oppose à tes pensées.',
   },
   {
     reference: 'Psaume 1:1-2',
-    text: 'Heureux l’homme qui ne marche pas selon le conseil des méchants, qui ne s’arrête pas sur la voie des pécheurs, and qui ne s’assied pas en compagnie des moqueurs, mais qui trouve son plaisir dans la loi de l’Éternel, and qui médite sa loi jour and nuit!',
+    text: 'Heureux l’homme qui ne marche pas selon le conseil des méchants, qui ne s’arrête pas sur la voie des pécheurs, et qui ne s’assied pas en compagnie des moqueurs, mais qui trouve son plaisir dans la loi de l’Éternel, et qui médite sa loi jour et nuit!',
   },
   {
     reference: 'Psaume 3:3',
-    text: 'Mais toi, ô Éternel! tu es mon bouclier, tu es ma gloire, and tu relèves ma tête.',
+    text: 'Mais toi, ô Éternel! tu es mon bouclier, tu es ma gloire, et tu relèves ma tête.',
   },
   {
     reference: 'Psaume 4:8',
-    text: 'Je me couche and je m’endors en paix, car toi seul, ô Éternel! tu me fais habiter en sécurité.',
+    text: 'Je me couche et je m’endors en paix, car toi seul, ô Éternel! tu me fais habiter en sécurité.',
   },
   {
     reference: 'Psaume 5:11',
-    text: 'Alors tous ceux qui se confient en toi se réjouiront, ils auront des cris de joie à toujours, and tu les protégeras; tu seras un sujet d’allégresse pour ceux qui aiment ton nom.',
+    text: 'Alors tous ceux qui se confient en toi se réjouiront, ils auront des cris de joie à toujours, et tu les protégeras; tu seras un sujet d’allégresse pour ceux qui aiment ton nom.',
   },
   {
     reference: 'Psaume 8:4',
@@ -110,7 +110,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Psaume 19:14',
-    text: 'Que les paroles de ma bouche and la méditation de mon cœur soient agrées devant toi, ô Éternel, mon rocher and mon rédempteur!',
+    text: 'Que les paroles de ma bouche et la méditation de mon cœur soient agréables devant toi, ô Éternel, mon rocher et mon rédempteur!',
   },
   {
     reference: 'Psaume 23:1',
@@ -118,79 +118,79 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Psaume 23:4',
-    text: 'Quand je marche dans la vallée de l’ombre de la mort, je ne crains aucun mal, car tu es avec moi: ta houlette and ton bâton me rassurent.',
+    text: 'Quand je marche dans la vallée de l’ombre de la mort, je ne crains aucun mal, car tu es avec moi: ta houlette et ton bâton me rassurent.',
   },
   {
     reference: 'Psaume 23:6',
-    text: 'Oui, le bonheur and la grâce m’accompagneront tous les jours de ma vie, and j’habiterai dans la maison de l’Éternel jusqu’à la fin de mes jours.',
+    text: 'Oui, le bonheur et la grâce m’accompagneront tous les jours de ma vie, et j’habiterai dans la maison de l’Éternel jusqu’à la fin de mes jours.',
   },
   {
     reference: 'Psaume 24:1',
-    text: 'À l’Éternel la terre and ce qu’elle renferme, le monde and ceux qui l’habitent!',
+    text: 'À l’Éternel la terre et ce qu’elle renferme, le monde et ceux qui l’habitent!',
   },
   {
     reference: 'Psaume 27:1',
-    text: 'L’Éternel est ma lumière and mon salut: de qui aurais-je crainte? L’Éternel est le soutien de ma vie: de qui aurais-je peur?',
+    text: 'L’Éternel est ma lumière et mon salut: de qui aurais-je crainte? L’Éternel est le soutien de ma vie: de qui aurais-je peur?',
   },
   {
     reference: 'Psaume 27:4',
-    text: 'Je demande à l’Éternel une chose, que je désire ardemment: je voudrais habiter dans la maison de l’Éternel tous les jours de ma vie, pour contempler la beauté de l’Éternel and pour admirer son temple.',
+    text: 'Je demande à l’Éternel une chose, que je désire ardemment: je voudrais habiter dans la maison de l’Éternel tous les jours de ma vie, pour contempler la beauté de l’Éternel et pour admirer son temple.',
   },
   {
     reference: 'Psaume 27:14',
-    text: 'Espère en l’Éternel! Fortifie-toi and que ton cœur s’affermisse! Espère en l’Éternel!',
+    text: 'Espère en l’Éternel! Fortifie-toi et que ton cœur s’affermisse! Espère en l’Éternel!',
   },
   {
     reference: 'Psaume 28:7',
-    text: 'L’Éternel est ma force and mon bouclier; en lui mon cœur se confie, and je suis secouru; aussi mon cœur est dans l’allégresse, and je le célèbre par mes chants.',
+    text: 'L’Éternel est ma force et mon bouclier; en lui mon cœur se confie, et je suis secouru; aussi mon cœur est dans l’allégresse, et je le célèbre par mes chants.',
   },
   {
     reference: 'Psaume 31:24',
-    text: 'Fortifiez-vous and que votre cœur s’affermisse, vous tous qui espérez en l’Éternel!',
+    text: 'Fortifiez-vous et que votre cœur s’affermisse, vous tous qui espérez en l’Éternel!',
   },
   {
     reference: 'Psaume 32:8',
-    text: 'Je t’instruirai and te montrerai la voie que tu dois suivre; je te conseillerai, ayant le regard sur toi.',
+    text: 'Je t’instruirai et te montrerai la voie que tu dois suivre; je te conseillerai, ayant le regard sur toi.',
   },
   {
     reference: 'Psaume 34:4',
-    text: 'J’ai cherché l’Éternel, and il m’a répondu; il m’a délivré de toutes mes frayeurs.',
+    text: 'J’ai cherché l’Éternel, et il m’a répondu; il m’a délivré de toutes mes frayeurs.',
   },
   {
     reference: 'Psaume 34:8',
-    text: 'Sentez and voyez combien l’Éternel est bon! Heureux l’homme qui cherche en lui son refuge!',
+    text: 'Sentez et voyez combien l’Éternel est bon! Heureux l’homme qui cherche en lui son refuge!',
   },
   {
     reference: 'Psaume 34:18',
-    text: 'L’Éternel est près de ceux qui ont le cœur brisé, and il sauve ceux qui ont l’esprit dans l’abattement.',
+    text: 'L’Éternel est près de ceux qui ont le cœur brisé, et il sauve ceux qui ont l’esprit dans l’abattement.',
   },
   {
     reference: 'Psaume 37:4',
-    text: 'Fais de l’Éternel tes délices, and il te donnera ce que ton cœur désire.',
+    text: 'Fais de l’Éternel tes délices, et il te donnera ce que ton cœur désire.',
   },
   {
     reference: 'Psaume 37:5',
-    text: 'Recommande ton sort à l’Éternel, mets en lui ta confiance, and il agira.',
+    text: 'Recommande ton sort à l’Éternel, mets en lui ta confiance, et il agira.',
   },
   {
     reference: 'Psaume 37:23',
-    text: 'L’Éternel affermis les pas de l’homme, and il prend plaisir à sa voie.',
+    text: 'L’Éternel affermit les pas de l’homme, et il prend plaisir à sa voie.',
   },
   {
     reference: 'Psaume 40:1',
-    text: 'J’avais mis en l’Éternel mon espérance; and il s’est incliné vers moi, il a écouté mes cris.',
+    text: 'J’avais mis en l’Éternel mon espérance; et il s’est incliné vers moi, il a écouté mes cris.',
   },
   {
     reference: 'Psaume 42:11',
-    text: 'Pourquoi t’abats-tu, mon âme, and gémis-tu au dedans de moi? Espère en Dieu, car je le loue encore; il est mon salut and mon Dieu.',
+    text: 'Pourquoi t’abats-tu, mon âme, et gémis-tu au dedans de moi? Espère en Dieu, car je le loue encore; il est mon salut et mon Dieu.',
   },
   {
     reference: 'Psaume 46:1',
-    text: 'Dieu est pour nous un refuge and un appui, un secours qui ne manque jamais dans la détresse.',
+    text: 'Dieu est pour nous un refuge et un appui, un secours qui ne manque jamais dans la détresse.',
   },
   {
     reference: 'Psaume 46:10',
-    text: 'Arrêtez, and sachez que je suis Dieu: je domine sur les nations, je domine sur la terre.',
+    text: 'Arrêtez, et sachez que je suis Dieu: je domine sur les nations, je domine sur la terre.',
   },
   {
     reference: 'Psaume 51:10',
@@ -198,7 +198,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Psaume 55:22',
-    text: 'Remets ton sort à l’Éternel, and il te soutiendra, il ne permettra jamais que le juste chancelle.',
+    text: 'Remets ton sort à l’Éternel, et il te soutiendra, il ne permettra jamais que le juste chancelle.',
   },
   {
     reference: 'Psaume 56:3',
@@ -218,11 +218,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Psaume 73:26',
-    text: 'Ma chair and mon cœur peuvent se consumer: Dieu sera toujours le rocher de mon cœur and mon partage pour l’éternité.',
+    text: 'Ma chair et mon cœur peuvent se consumer: Dieu sera toujours le rocher de mon cœur et mon partage pour l’éternité.',
   },
   {
     reference: 'Psaume 84:11',
-    text: 'Car l’Éternel Dieu est un soleil and un bouclier, l’Éternel donne la grâce and la gloire, il ne refuse aucun bien à ceux qui marchent dans l’intégrité.',
+    text: 'Car l’Éternel Dieu est un soleil et un bouclier, l’Éternel donne la grâce et la gloire, il ne refuse aucun bien à ceux qui marchent dans l’intégrité.',
   },
   {
     reference: 'Psaume 90:12',
@@ -230,7 +230,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Psaume 91:1-2',
-    text: 'Celui qui habite sous l’abri du Très-Haut repose à l’ombre du Tout-Puissant. Je dis à l’Éternel: Mon refuge and ma forteresse, mon Dieu en qui je me confie!',
+    text: 'Celui qui habite sous l’abri du Très-Haut repose à l’ombre du Tout-Puissant. Je dis à l’Éternel: Mon refuge et ma forteresse, mon Dieu en qui je me confie!',
   },
   {
     reference: 'Psaume 91:11',
@@ -238,11 +238,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Psaume 103:2-3',
-    text: 'Mon âme, bénis l’Éternel, and n’oublie aucun de ses bienfaits! C’est lui qui pardonne toutes tes iniquités, qui guérit toutes tes maladies.',
+    text: 'Mon âme, bénis l’Éternel, et n’oublie aucun de ses bienfaits! C’est lui qui pardonne toutes tes iniquités, qui guérit toutes tes maladies.',
   },
   {
     reference: 'Psaume 103:8',
-    text: 'L’Éternel est miséricordieux and compatissant, lent à la colère and riche en bonté.',
+    text: 'L’Éternel est miséricordieux et compatissant, lent à la colère et riche en bonté.',
   },
   {
     reference: 'Psaume 107:1',
@@ -250,23 +250,23 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Psaume 118:24',
-    text: 'C’est ici la journée que l’Éternel a faite: qu’elle soit pour nous un sujet d’allégresse and de joie!',
+    text: 'C’est ici la journée que l’Éternel a faite: qu’elle soit pour nous un sujet d’allégresse et de joie!',
   },
   {
     reference: 'Psaume 119:105',
-    text: 'Ta parole est une lampe à mes pieds, and une lumière sur mon sentier.',
+    text: 'Ta parole est une lampe à mes pieds, et une lumière sur mon sentier.',
   },
   {
     reference: 'Psaume 119:114',
-    text: 'Tu es mon asile and mon bouclier; j’espère en ta parole.',
+    text: 'Tu es mon asile et mon bouclier; j’espère en ta parole.',
   },
   {
     reference: 'Psaume 121:1-2',
-    text: 'Je lève mes yeux vers les montagnes… d’où me viendra le secours? Le secours me vient de l’Éternel, qui a fait les cieux and la terre.',
+    text: 'Je lève mes yeux vers les montagnes… d’où me viendra le secours? Le secours me vient de l’Éternel, qui a fait les cieux et la terre.',
   },
   {
     reference: 'Psaume 121:7-8',
-    text: 'L’Éternel te gardera de tout mal, il gardera ton âme; L’Éternel gardera ton départ and ton arrivée, dès maintenant and à jamais.',
+    text: 'L’Éternel te gardera de tout mal, il gardera ton âme; L’Éternel gardera ton départ et ton arrivée, dès maintenant et à jamais.',
   },
   {
     reference: 'Psaume 127:1',
@@ -274,7 +274,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Psaume 130:5',
-    text: 'J’espère en l’Éternel, mon âme espère, and j’attends sa promesse.',
+    text: 'J’espère en l’Éternel, mon âme espère, et j’attends sa promesse.',
   },
   {
     reference: 'Psaume 138:8',
@@ -282,7 +282,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Psaume 139:14',
-    text: 'Je te loue de ce que je suis une créature si merveilleuse. Tes œuvres sont admirables, and mon âme le reconnaît bien.',
+    text: 'Je te loue de ce que je suis une créature si merveilleuse. Tes œuvres sont admirables, et mon âme le reconnaît bien.',
   },
   {
     reference: 'Psaume 143:8',
@@ -294,15 +294,15 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Proverbes 3:5-6',
-    text: 'Confie-toi en l’Éternel de tout ton cœur, and ne t’appuie pas sur ta sagesse; reconnais-le dans toutes tes voies, and il planira tes sentiers.',
+    text: 'Confie-toi en l’Éternel de tout ton cœur, et ne t’appuie pas sur ta sagesse; reconnais-le dans toutes tes voies, et il aplanira tes sentiers.',
   },
   {
     reference: 'Proverbes 3:9',
-    text: 'Honore l’Éternel avec tes biens, and avec les prémices de tout ton revenu.',
+    text: 'Honore l’Éternel avec tes biens, et avec les prémices de tout ton revenu.',
   },
   {
     reference: 'Proverbes 3:11-12',
-    text: 'Mon fils, ne méprise pas la correction de l’Éternel, and ne t’effraie point de ses châtiments; car l’Éternel châtie celui qu’il aime, comme un père l’enfant qu’il chérit.',
+    text: 'Mon fils, ne méprise pas la correction de l’Éternel, et ne t’effraie point de ses châtiments; car l’Éternel châtie celui qu’il aime, comme un père l’enfant qu’il chérit.',
   },
   {
     reference: 'Proverbes 4:23',
@@ -310,7 +310,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Proverbes 16:3',
-    text: 'Recommande tes œuvres à l’Éternel, and tes projets réussiront.',
+    text: 'Recommande tes œuvres à l’Éternel, et tes projets réussiront.',
   },
   {
     reference: 'Proverbes 16:9',
@@ -318,7 +318,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Proverbes 18:10',
-    text: 'Le nom de l’Éternel est une tour forte; le juste y court, and se trouve en sûreté.',
+    text: 'Le nom de l’Éternel est une tour forte; le juste y court, et se trouve en sûreté.',
   },
   {
     reference: 'Proverbes 19:21',
@@ -326,7 +326,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Proverbes 22:6',
-    text: 'Instruis l’enfant selon la voie qu’il doit suivre; and quand il sera vieux, il ne s’en détournera pas.',
+    text: 'Instruis l’enfant selon la voie qu’il doit suivre; et quand il sera vieux, il ne s’en détournera pas.',
   },
   {
     reference: 'Ecclésiaste 3:1',
@@ -334,11 +334,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Ésaïe 7:14',
-    text: 'C’est pourquoi le Seigneur lui-même vous donnera un signe: Voici, la jeune fille deviendra enceinte, elle enfantera un fils, and elle lui donnera le nom d’Emmanuel.',
+    text: 'C’est pourquoi le Seigneur lui-même vous donnera un signe: Voici, la jeune fille deviendra enceinte, elle enfantera un fils, et elle lui donnera le nom d’Emmanuel.',
   },
   {
     reference: 'Ésaïe 9:6',
-    text: 'Car un enfant nous est né, un fils nous est donné, and la domination reposera sur son épaule; on l’appellera Admirable, Conseiller, Dieu puissant, Père éternel, Prince de la paix.',
+    text: 'Car un enfant nous est né, un fils nous est donné, et la domination reposera sur son épaule; on l’appellera Admirable, Conseiller, Dieu puissant, Père éternel, Prince de la paix.',
   },
   {
     reference: 'Ésaïe 26:3',
@@ -346,11 +346,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Ésaïe 40:29',
-    text: 'Il donne de la force à celui qui est fatigué, and il augmente la vigueur de celui qui tombe d’épuisement.',
+    text: 'Il donne de la force à celui qui est fatigué, et il augmente la vigueur de celui qui tombe d’épuisement.',
   },
   {
     reference: 'Ésaïe 40:31',
-    text: 'Mais ceux qui se confient en l’Éternel renouvellent leur force. Ils prennent le vol comme les aigles; ils courent, and ne se lassent point, ils marchent, and ne se fatiguent point.',
+    text: 'Mais ceux qui se confient en l’Éternel renouvellent leur force. Ils prennent le vol comme les aigles; ils courent, et ne se lassent point, ils marchent, et ne se fatiguent point.',
   },
   {
     reference: 'Ésaïe 41:10',
@@ -358,7 +358,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Ésaïe 43:2',
-    text: 'Si tu traverses les eaux, je serai avec toi; and les fleuves, ils ne t’submergeront point; si tu marches dans le feu, tu ne te brûleras pas, and la flamme ne t’embrasera pas.',
+    text: 'Si tu traverses les eaux, je serai avec toi; et les fleuves, ils ne te submergeront point; si tu marches dans le feu, tu ne te brûleras pas, et la flamme ne t’embrasera pas.',
   },
   {
     reference: 'Ésaïe 43:5',
@@ -366,35 +366,35 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Ésaïe 53:5',
-    text: 'Mais il était blessé pour nos péchés, brisé pour nos iniquités; le châtiment qui nous donne la paix est tombé sur lui, and c’est par ses meurtrissures que nous sommes guéris.',
+    text: 'Mais il était blessé pour nos péchés, brisé pour nos iniquités; le châtiment qui nous donne la paix est tombé sur lui, et c’est par ses meurtrissures que nous sommes guéris.',
   },
   {
     reference: 'Ésaïe 54:10',
-    text: 'Quand les montagnes s’éloigneraient, quand les collines chancelleraient, ma bonté ne s’éloignera point de toi, and mon alliance de paix ne chancellera point, dit l’Éternel, qui a compassion de toi.',
+    text: 'Quand les montagnes s’éloigneraient, quand les collines chancelleraient, ma bonté ne s’éloignera point de toi, et mon alliance de paix ne chancellera point, dit l’Éternel, qui a compassion de toi.',
   },
   {
     reference: 'Ésaïe 55:8-9',
-    text: 'Car mes pensées ne sont pas vos pensées, and vos voies ne sont pas mes voies, dit l’Éternel. Autant les cieux sont élevés au-dessus de la terre, autant mes voies sont élevées au-dessus de vos voies, and mes pensées au-dessus de vos pensées.',
+    text: 'Car mes pensées ne sont pas vos pensées, et vos voies ne sont pas mes voies, dit l’Éternel. Autant les cieux sont élevés au-dessus de la terre, autant mes voies sont élevées au-dessus de vos voies, et mes pensées au-dessus de vos pensées.',
   },
   {
     reference: 'Ésaïe 58:11',
-    text: 'L’Éternel te guidera continuellement, il rassasiera ton âme dans les lieux arides, and il redonnera de la vigueur à tes membres; tu seras comme un jardin arrosé, comme une source dont les eaux ne tarissent pas.',
+    text: 'L’Éternel te guidera continuellement, il rassasiera ton âme dans les lieux arides, et il redonnera de la vigueur à tes membres; tu seras comme un jardin arrosé, comme une source dont les eaux ne tarissent pas.',
   },
   {
     reference: 'Jérémie 17:7',
-    text: 'Béni soit l’homme qui se confie dans l’Éternel, and dont l’Éternel est l’espérance!',
+    text: 'Béni soit l’homme qui se confie dans l’Éternel, et dont l’Éternel est l’espérance!',
   },
   {
     reference: 'Jérémie 29:11',
-    text: 'Car je connais les projets que j’ai formés sur vous, dit l’Éternel, projets de paix and non de malheur, afin de vous donner un avenir and de l’espérance.',
+    text: 'Car je connais les projets que j’ai formés sur vous, dit l’Éternel, projets de paix et non de malheur, afin de vous donner un avenir et de l’espérance.',
   },
   {
     reference: 'Jérémie 29:13',
-    text: 'Vous me chercherez, and vous me trouverez, si vous me cherchez de tout votre cœur.',
+    text: 'Vous me chercherez, et vous me trouverez, si vous me cherchez de tout votre cœur.',
   },
   {
     reference: 'Jérémie 33:3',
-    text: 'Invoque-moi, and je te répondrai; je t’annoncerai de grandes choses, des choses cachées que tu ne connais pas.',
+    text: 'Invoque-moi, et je te répondrai; je t’annoncerai de grandes choses, des choses cachées que tu ne connais pas.',
   },
   {
     reference: 'Lamentations 3:22-23',
@@ -402,11 +402,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Ézéchiel 36:26',
-    text: 'Je vous donnerai un cœur nouveau, and je mettrai au dedans de vous un esprit nouveau; j’ôterai de votre corps le cœur de pierre, and je vous donnerai un cœur de chair.',
+    text: 'Je vous donnerai un cœur nouveau, et je mettrai au dedans de vous un esprit nouveau; j’ôterai de votre corps le cœur de pierre, et je vous donnerai un cœur de chair.',
   },
   {
     reference: 'Daniel 2:20',
-    text: 'Béni soit le nom de Dieu, d’éternité en éternité! À lui appartiennent la sagesse and la force.',
+    text: 'Béni soit le nom de Dieu, d’éternité en éternité! À lui appartiennent la sagesse et la force.',
   },
   {
     reference: 'Osée 6:3',
@@ -414,11 +414,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Joël 2:13',
-    text: 'Déchirez vos cœurs and non vos vêtements, and convertissez-vous à l’Éternel, votre Dieu; car il est compatissant and miséricordieux, lent à la colère and riche en bonté.',
+    text: 'Déchirez vos cœurs et non vos vêtements, et convertissez-vous à l’Éternel, votre Dieu; car il est compatissant et miséricordieux, lent à la colère et riche en bonté.',
   },
   {
     reference: 'Amos 5:4',
-    text: 'Car ainsi parle l’Éternel à la maison d’Israël: Cherchez-moi, and vous vivrez!',
+    text: 'Car ainsi parle l’Éternel à la maison d’Israël: Cherchez-moi, et vous vivrez!',
   },
   {
     reference: 'Jonas 2:9',
@@ -426,7 +426,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Michée 6:8',
-    text: 'On t’a fait connaître, ô homme, ce qui est bien; and ce que l’Éternel demande de toi, c’est que tu pratiques la justice, que tu aimes la miséricorde, and que tu marches humblement avec ton Dieu.',
+    text: 'On t’a fait connaître, ô homme, ce qui est bien; et ce que l’Éternel demande de toi, c’est que tu pratiques la justice, que tu aimes la miséricorde, et que tu marches humblement avec ton Dieu.',
   },
   {
     reference: 'Nahum 1:7',
@@ -442,7 +442,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Aggée 2:9',
-    text: 'La gloire de cette dernière maison sera plus grande que celle de la première, dit l’Éternel des armées; and c’est dans ce lieu que je donnerai la paix.',
+    text: 'La gloire de cette dernière maison sera plus grande que celle de la première, dit l’Éternel des armées; et c’est dans ce lieu que je donnerai la paix.',
   },
   {
     reference: 'Zacharie 4:6',
@@ -454,7 +454,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Matthieu 1:21',
-    text: 'Elle enfantera un fils, and tu lui donneras le nom de Jésus; car c’est lui qui sauvera son peuple de ses péchés.',
+    text: 'Elle enfantera un fils, et tu lui donneras le nom de Jésus; car c’est lui qui sauvera son peuple de ses péchés.',
   },
   {
     reference: 'Matthieu 5:4',
@@ -462,11 +462,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Matthieu 5:6',
-    text: 'Heureux ceux qui ont faim and soif de la justice, car ils seront rassasiés!',
+    text: 'Heureux ceux qui ont faim et soif de la justice, car ils seront rassasiés!',
   },
   {
     reference: 'Matthieu 5:16',
-    text: 'Que votre lumière luise ainsi devant les hommes, afin qu’ils voient vos bonnes œuvres, and qu’ils glorifient votre Père qui est dans les cieux.',
+    text: 'Que votre lumière luise ainsi devant les hommes, afin qu’ils voient vos bonnes œuvres, et qu’ils glorifient votre Père qui est dans les cieux.',
   },
   {
     reference: 'Matthieu 6:14',
@@ -474,15 +474,15 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Matthieu 6:33',
-    text: 'Cherchez premièrement le royaume and la justice de Dieu, and toutes ces choses vous seront données par-dessus.',
+    text: 'Cherchez premièrement le royaume et la justice de Dieu, et toutes ces choses vous seront données par-dessus.',
   },
   {
     reference: 'Matthieu 7:7',
-    text: 'Demandez, and l’on vous donnera; cherchez, and vous trouverez; frappez, and l’on vous ouvrira.',
+    text: 'Demandez, et l’on vous donnera; cherchez, et vous trouverez; frappez, et l’on vous ouvrira.',
   },
   {
     reference: 'Matthieu 11:28',
-    text: 'Venez à moi, vous tous qui êtes fatigués and chargés, and je vous donnerai du repos.',
+    text: 'Venez à moi, vous tous qui êtes fatigués et chargés, et je vous donnerai du repos.',
   },
   {
     reference: 'Matthieu 18:20',
@@ -490,11 +490,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Matthieu 19:26',
-    text: 'Jésus les regarda, and leur dit: Aux hommes cela est impossible, mais à Dieu tout est possible.',
+    text: 'Jésus les regarda, et leur dit: Aux hommes cela est impossible, mais à Dieu tout est possible.',
   },
   {
     reference: 'Matthieu 28:19-20',
-    text: 'Allez, faites de toutes les nations des disciples, les baptisant au nom du Père, du Fils and du Saint-Esprit, and enseignez-leur à observer tout ce que je vous ai prescrit. Et voici, je suis avec vous tous les jours, jusqu’à la fin du monde.',
+    text: 'Allez, faites de toutes les nations des disciples, les baptisant au nom du Père, du Fils et du Saint-Esprit, et enseignez-leur à observer tout ce que je vous ai prescrit. Et voici, je suis avec vous tous les jours, jusqu’à la fin du monde.',
   },
   {
     reference: 'Marc 9:23',
@@ -502,11 +502,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Marc 10:27',
-    text: 'Jésus les regarda, and dit: Cela est impossible aux hommes, but non à Dieu: car tout est possible à Dieu.',
+    text: 'Jésus les regarda, et dit: Cela est impossible aux hommes, mais non à Dieu: car tout est possible à Dieu.',
   },
   {
     reference: 'Marc 11:24',
-    text: 'C’est pourquoi je vous dis: Tout ce que vous demandez en priant, croyez que vous l’avez reçu, and vous le verrez s’accomplir.',
+    text: 'C’est pourquoi je vous dis: Tout ce que vous demandez en priant, croyez que vous l’avez reçu, et vous le verrez s’accomplir.',
   },
   {
     reference: 'Luc 1:37',
@@ -514,11 +514,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Luc 6:38',
-    text: 'Donnez, and il vous sera donné: on versera dans votre sein une bonne mesure, serrée, secouée and qui déborde; car on vous mesurera avec la mesure dont vous vous serez servi.',
+    text: 'Donnez, et il vous sera donné: on versera dans votre sein une bonne mesure, serrée, secouée et qui déborde; car on vous mesurera avec la mesure dont vous vous serez servi.',
   },
   {
     reference: 'Luc 11:9',
-    text: 'Et moi, je vous dis: Demandez, and l’on vous donnera; cherchez, and vous trouverez; frappez, and l’on vous ouvrira.',
+    text: 'Et moi, je vous dis: Demandez, et l’on vous donnera; cherchez, et vous trouverez; frappez, et l’on vous ouvrira.',
   },
   {
     reference: 'Luc 12:32',
@@ -526,7 +526,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Jean 1:1',
-    text: 'Au commencement était la Parole, and la Parole était avec Dieu, and la Parole était Dieu.',
+    text: 'Au commencement était la Parole, et la Parole était avec Dieu, et la Parole était Dieu.',
   },
   {
     reference: 'Jean 1:12',
@@ -534,19 +534,19 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Jean 3:16',
-    text: 'Car Dieu a tant aimé le monde qu’il a donné son Fils unique, afin que quiconque croit en lui ne périsse point, but qu’il ait la vie éternelle.',
+    text: 'Car Dieu a tant aimé le monde qu’il a donné son Fils unique, afin que quiconque croit en lui ne périsse point, mais qu’il ait la vie éternelle.',
   },
   {
     reference: 'Jean 3:17',
-    text: 'Dieu, en effet, n’a pas envoyé son Fils dans le monde pour juger le monde, but pour que le monde soit sauvé par lui.',
+    text: 'Dieu, en effet, n’a pas envoyé son Fils dans le monde pour juger le monde, mais pour que le monde soit sauvé par lui.',
   },
   {
     reference: 'Jean 4:14',
-    text: 'Mais celui boira de l’eau que je lui donnerai n’aura jamais soif, and l’eau que je lui donnerai deviendra en lui une source d’eau qui jaillira jusque dans la vie éternelle.',
+    text: 'Mais celui qui boira de l’eau que je lui donnerai n’aura jamais soif, et l’eau que je lui donnerai deviendra en lui une source d’eau qui jaillira jusque dans la vie éternelle.',
   },
   {
     reference: 'Jean 8:12',
-    text: 'Jésus leur parla novamente, and dit: Je suis la lumière du monde; celui qui me suit ne marchera pas dans les ténèbres, but il aura la lumière de la vie.',
+    text: 'Jésus leur parla de nouveau, et dit: Je suis la lumière du monde; celui qui me suit ne marchera pas dans les ténèbres, mais il aura la lumière de la vie.',
   },
   {
     reference: 'Jean 8:36',
@@ -554,15 +554,15 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Jean 10:10',
-    text: 'Le voleur ne vient que pour dérober, égorger and détruire; moi, je suis venu afin que les brebis aient la vie, and qu’elles soient dans l’abondance.',
+    text: 'Le voleur ne vient que pour dérober, égorger et détruire; moi, je suis venu afin que les brebis aient la vie, et qu’elles soient dans l’abondance.',
   },
   {
     reference: 'Jean 10:27-28',
-    text: 'Mes brebis entendent ma voix; je les connais, and elles me suivent. Je leur donne la vie éternelle; elles ne périront jamais, and personne ne les ravira de ma main.',
+    text: 'Mes brebis entendent ma voix; je les connais, et elles me suivent. Je leur donne la vie éternelle; elles ne périront jamais, et personne ne les ravira de ma main.',
   },
   {
     reference: 'Jean 11:25',
-    text: 'Jésus lui dit: Je suis la résurrection and la vie. Celui qui croit en moi vivra, quand même il serait mort.',
+    text: 'Jésus lui dit: Je suis la résurrection et la vie. Celui qui croit en moi vivra, quand même il serait mort.',
   },
   {
     reference: 'Jean 13:34',
@@ -570,35 +570,35 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Jean 14:1',
-    text: 'Que votre cœur ne se trouble point. Croyez en Dieu, and croyez en moi.',
+    text: 'Que votre cœur ne se trouble point. Croyez en Dieu, et croyez en moi.',
   },
   {
     reference: 'Jean 14:6',
-    text: 'Jésus lui dit: Je suis le chemin, la vérité, and la vie. Nul ne vient au Père par moi.',
+    text: 'Jésus lui dit: Je suis le chemin, la vérité, et la vie. Nul ne vient au Père par moi.',
   },
   {
     reference: 'Jean 14:27',
-    text: 'Je vous laisse la paix, je vous donne ma paix. Je ne vous donne pas comme le monde donne. Que votre cœur ne se trouble point, and ne s’alarme point.',
+    text: 'Je vous laisse la paix, je vous donne ma paix. Je ne vous donne pas comme le monde donne. Que votre cœur ne se trouble point, et ne s’alarme point.',
   },
   {
     reference: 'Jean 15:5',
-    text: 'Je suis le cep, vous êtes les sarments. Celui qui demeure en moi and en qui je demeure porte beaucoup de fruit, car sans moi vous ne pouvez rien faire.',
+    text: 'Je suis le cep, vous êtes les sarments. Celui qui demeure en moi et en qui je demeure porte beaucoup de fruit, car sans moi vous ne pouvez rien faire.',
   },
   {
     reference: 'Jean 15:7',
-    text: 'Si vous demeurez en moi, and que mes paroles demeurent en vous, demandez tout ce que vous voudrez, and cela vous sera accordé.',
+    text: 'Si vous demeurez en moi, et que mes paroles demeurent en vous, demandez tout ce que vous voudrez, et cela vous sera accordé.',
   },
   {
     reference: 'Jean 16:33',
-    text: 'Je vous ai dit ces choses, afin que vous ayez la paix en moi. Vous aurez des tribulations dans le monde; but prenez courage, j’ai vaincu le monde.',
+    text: 'Je vous ai dit ces choses, afin que vous ayez la paix en moi. Vous aurez des tribulations dans le monde; mais prenez courage, j’ai vaincu le monde.',
   },
   {
     reference: 'Jean 17:3',
-    text: 'Or, la vie éternelle, c’est qu’ils te connaissent, toi, le seul vrai Dieu, and celui que tu as envoyé, Jésus-Christ.',
+    text: 'Or, la vie éternelle, c’est qu’ils te connaissent, toi, le seul vrai Dieu, et celui que tu as envoyé, Jésus-Christ.',
   },
   {
     reference: 'Actes 1:8',
-    text: 'Mais vous recevrez une puissance, le Saint-Esprit survenant sur vous, and vous serez mes témoins à Jérusalem, dans toute la Judée, dans la Samarie, and jusqu’aux extrémités de la terre.',
+    text: 'Mais vous recevrez une puissance, le Saint-Esprit survenant sur vous, et vous serez mes témoins à Jérusalem, dans toute la Judée, dans la Samarie, et jusqu’aux extrémités de la terre.',
   },
   {
     reference: 'Actes 4:12',
@@ -606,7 +606,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Actes 16:31',
-    text: 'Paul and Silas répondirent: Crois au Seigneur Jésus, and tu seras sauvé, toi and ta famille.',
+    text: 'Paul et Silas répondirent: Crois au Seigneur Jésus, et tu seras sauvé, toi et ta famille.',
   },
   {
     reference: 'Romains 1:16',
@@ -614,7 +614,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Romains 3:23',
-    text: 'Car tous ont péché and sont privés de la gloire de Dieu.',
+    text: 'Car tous ont péché et sont privés de la gloire de Dieu.',
   },
   {
     reference: 'Romains 5:1',
@@ -626,7 +626,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Romains 6:23',
-    text: 'Car le salaire du péché, c’est la mort; but le don gratuit de Dieu, c’est la vie éternelle en Jésus-Christ notre Seigneur.',
+    text: 'Car le salaire du péché, c’est la mort; mais le don gratuit de Dieu, c’est la vie éternelle en Jésus-Christ notre Seigneur.',
   },
   {
     reference: 'Romains 8:1',
@@ -646,15 +646,15 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Romains 10:9',
-    text: 'Si tu confesses de ta bouche le Seigneur Jésus, and si tu crois dans ton cœur que Dieu l’a ressuscité des morts, tu seras sauvé.',
+    text: 'Si tu confesses de ta bouche le Seigneur Jésus, et si tu crois dans ton cœur que Dieu l’a ressuscité des morts, tu seras sauvé.',
   },
   {
     reference: 'Romains 10:17',
-    text: 'Ainsi la foi vient de ce qu’on entend, and ce qu’on entend vient de la parole de Christ.',
+    text: 'Ainsi la foi vient de ce qu’on entend, et ce qu’on entend vient de la parole de Christ.',
   },
   {
     reference: 'Romains 12:1-2',
-    text: 'Je vous exhorte donc, frères, par les compassions de Dieu, à offrir vos corps comme un sacrifice vivant, saint, agréable à Dieu, ce qui sera de votre part un culte raisonnable. Ne vous conformez pas au siècle présent, but soyez transformés par le renouvellement de l’intelligence.',
+    text: 'Je vous exhorte donc, frères, par les compassions de Dieu, à offrir vos corps comme un sacrifice vivant, saint, agréable à Dieu, ce qui sera de votre part un culte raisonnable. Ne vous conformez pas au siècle présent, mais soyez transformés par le renouvellement de l’intelligence.',
   },
   {
     reference: 'Romains 12:12',
@@ -662,7 +662,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Romains 15:13',
-    text: 'Que le Dieu de l’espérance vous remplisse de toute joie and de toute paix dans la foi, pour que vous abondiez en espérance, par la puissance du Saint-Esprit!',
+    text: 'Que le Dieu de l’espérance vous remplisse de toute joie et de toute paix dans la foi, pour que vous abondiez en espérance, par la puissance du Saint-Esprit!',
   },
   {
     reference: '1 Corinthiens 1:9',
@@ -670,19 +670,19 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: '1 Corinthiens 2:9',
-    text: 'Mais, comme il est écrit, ce sont des choses que l’œil n’a point vues, que l’oreille n’a point entendues, and qui ne sont point montées dans le cœur de l’homme, des choses que Dieu a préparées pour ceux qui l’aiment.',
+    text: 'Mais, comme il est écrit, ce sont des choses que l’œil n’a point vues, que l’oreille n’a point entendues, et qui ne sont point montées dans le cœur de l’homme, des choses que Dieu a préparées pour ceux qui l’aiment.',
   },
   {
     reference: '1 Corinthiens 3:16',
-    text: 'Ne savez-vous pas que vous êtes le temple de Dieu, and que l’Esprit de Dieu habite en vous?',
+    text: 'Ne savez-vous pas que vous êtes le temple de Dieu, et que l’Esprit de Dieu habite en vous?',
   },
   {
     reference: '1 Corinthiens 10:13',
-    text: 'Aucune tentation ne vous est survenue qui n’ait été humaine, and Dieu, qui est fidèle, ne permettra pas que vous soyez tentés au-delà de vos forces; mais avec la tentation il préparera aussi le moyen d’en sortir, afin puissiez la supporter.',
+    text: 'Aucune tentation ne vous est survenue qui n’ait été humaine, et Dieu, qui est fidèle, ne permettra pas que vous soyez tentés au-delà de vos forces; mais avec la tentation il préparera aussi le moyen d’en sortir, afin que vous puissiez la supporter.',
   },
   {
     reference: '1 Corinthiens 13:4-7',
-    text: 'L’amour est patient, l’amour est plein de bonté; l’amour n’est point envieux; l’amour ne se vante point, il ne s’enfle point d’orgueil, il ne fait rien de malhonnête, il ne cherche point son intérêt, il ne s’irrite point, il ne soupçonne point le mal, il ne se réjouit point de l’injustice, but il se réjouit de la vérité; il excuse tout, il croit tout, il espère tout, il supporte tout.',
+    text: 'L’amour est patient, l’amour est plein de bonté; l’amour n’est point envieux; l’amour ne se vante point, il ne s’enfle point d’orgueil, il ne fait rien de malhonnête, il ne cherche point son intérêt, il ne s’irrite point, il ne soupçonne point le mal, il ne se réjouit point de l’injustice, mais il se réjouit de la vérité; il excuse tout, il croit tout, il espère tout, il supporte tout.',
   },
   {
     reference: '1 Corinthiens 13:7',
@@ -694,11 +694,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: '2 Corinthiens 1:3-4',
-    text: 'Béni soit Dieu, le Père de notre Seigneur Jésus-Christ, le Père des miséricordes and le Dieu de toute consolation, qui nous console dans toutes nos afflictions, afin que nous puissions consoler ceux qui sont dans quelque affliction par la consolation que nous recevons nous-mêmes de Dieu!',
+    text: 'Béni soit Dieu, le Père de notre Seigneur Jésus-Christ, le Père des miséricordes et le Dieu de toute consolation, qui nous console dans toutes nos afflictions, afin que nous puissions consoler ceux qui sont dans quelque affliction par la consolation que nous recevons nous-mêmes de Dieu!',
   },
   {
     reference: '2 Corinthiens 4:16-17',
-    text: 'C’est pourquoi nous ne perdons pas courage. Et lors même que notre homme extérieur se détruit, notre homme intérieur se renouvelle de jour en jour. Car nos afflictions présentes sont momentanées and légères pour produire pour nous au-delà de toute mesure un poids éternel de gloire.',
+    text: 'C’est pourquoi nous ne perdons pas courage. Et lors même que notre homme extérieur se détruit, notre homme intérieur se renouvelle de jour en jour. Car nos afflictions présentes sont momentanées et légères pour produire pour nous au-delà de toute mesure un poids éternel de gloire.',
   },
   {
     reference: '2 Corinthiens 5:17',
@@ -718,7 +718,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Galates 2:20',
-    text: 'J’ai été crucifié avec Christ; and si je vis, ce n’ni plus moi qui vis, c’est Christ qui vit en moi; si je vis maintenant dans la chair, je vis dans la foi au Fils de Dieu, qui m’a aimé and qui s’est livré lui-même pour moi.',
+    text: 'J’ai été crucifié avec Christ; et si je vis, ce n’est plus moi qui vis, c’est Christ qui vit en moi; si je vis maintenant dans la chair, je vis dans la foi au Fils de Dieu, qui m’a aimé et qui s’est livré lui-même pour moi.',
   },
   {
     reference: 'Galates 5:22-23',
@@ -730,7 +730,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Éphésiens 2:8-9',
-    text: 'Car c’est par la grâce que vous êtes sauvés, par le moyen de la foi. Et cela ne vient pas de vous, c’est le don de Dieu. Ce n’ni point par les œuvres, afin que personne ne se glorifie.',
+    text: 'Car c’est par la grâce que vous êtes sauvés, par le moyen de la foi. Et cela ne vient pas de vous, c’est le don de Dieu. Ce n’est point par les œuvres, afin que personne ne se glorifie.',
   },
   {
     reference: 'Éphésiens 2:10',
@@ -742,7 +742,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Éphésiens 4:2',
-    text: 'En toute humilité and douceur, avec patience, vous supportant les uns les autres avec charité.',
+    text: 'En toute humilité et douceur, avec patience, vous supportant les uns les autres avec charité.',
   },
   {
     reference: 'Éphésiens 4:32',
@@ -750,7 +750,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Éphésiens 6:10-11',
-    text: 'Au reste, fortifiez-vous dans le Seigneur, and par sa force toute-puissante. Revêtez-vous de toutes les armes de Dieu, afin de pouvoir tenir ferme contre les ruses du diable.',
+    text: 'Au reste, fortifiez-vous dans le Seigneur, et par sa force toute-puissante. Revêtez-vous de toutes les armes de Dieu, afin de pouvoir tenir ferme contre les ruses du diable.',
   },
   {
     reference: 'Philippiens 1:6',
@@ -758,11 +758,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Philippiens 2:3',
-    text: 'Ne faites rien par esprit de parti ou par vaine gloire, but que l’humilité vous fasse regarder les autres comme supérieurs à vous-mêmes.',
+    text: 'Ne faites rien par esprit de parti ou par vaine gloire, mais que l’humilité vous fasse regarder les autres comme supérieurs à vous-mêmes.',
   },
   {
     reference: 'Philippiens 2:13',
-    text: 'Car c’est Dieu qui produit en vous le vouloir and le faire, selon son bon plaisir.',
+    text: 'Car c’est Dieu qui produit en vous le vouloir et le faire, selon son bon plaisir.',
   },
   {
     reference: 'Philippiens 4:4',
@@ -770,7 +770,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Philippiens 4:6-7',
-    text: 'Ne vous inquiétez de rien; mais en toute chose faites connaître vos besoins à Dieu par des prières and des supplications, avec des actions de grâces. Et la paix de Dieu, qui surpasse toute intelligence, gardera vos cœurs and vos pensées en Jésus-Christ.',
+    text: 'Ne vous inquiétez de rien; mais en toute chose faites connaître vos besoins à Dieu par des prières et des supplications, avec des actions de grâces. Et la paix de Dieu, qui surpasse toute intelligence, gardera vos cœurs et vos pensées en Jésus-Christ.',
   },
   {
     reference: 'Philippiens 4:13',
@@ -782,11 +782,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Colossiens 3:2',
-    text: 'Affectionnez-vous aux choses d’en haut, and non à celles qui sont sur la terre.',
+    text: 'Affectionnez-vous aux choses d’en haut, et non à celles qui sont sur la terre.',
   },
   {
     reference: 'Colossiens 3:12',
-    text: 'Revêtez-vous donc, comme des élus de Dieu, saints and bien-aimés, d’entraves de miséricorde, de bonté, d’humilité, de douceur, de patience.',
+    text: 'Revêtez-vous donc, comme des élus de Dieu, saints et bien-aimés, d’entrailles de miséricorde, de bonté, d’humilité, de douceur, de patience.',
   },
   {
     reference: 'Colossiens 3:14',
@@ -794,7 +794,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Colossiens 3:23',
-    text: 'Tout ce que vous faites, faites-le de bon cœur, comme pour le Seigneur and non pour des hommes.',
+    text: 'Tout ce que vous faites, faites-le de bon cœur, comme pour le Seigneur et non pour des hommes.',
   },
   {
     reference: '1 Thessaloniciens 5:16-18',
@@ -802,11 +802,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: '2 Thessaloniciens 3:3',
-    text: 'Le Seigneur est fidèle, il vous affermira and vous préservera du malin.',
+    text: 'Le Seigneur est fidèle, il vous affermira et vous préservera du malin.',
   },
   {
     reference: '1 Timothée 1:15',
-    text: 'C’est une parole certaine and entièrement worthy d’être reçue, que Christ-Jésus est venu dans le monde pour sauver les pécheurs.',
+    text: 'C’est une parole certaine et entièrement digne d’être reçue, que Christ-Jésus est venu dans le monde pour sauver les pécheurs.',
   },
   {
     reference: '1 Timothée 6:6',
@@ -814,11 +814,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: '2 Timothée 1:7',
-    text: 'Car ce n’ni un esprit de timidity que Dieu nous a donné, but un esprit de force, d’amour and de sagesse.',
+    text: 'Car ce n’est un esprit de timidité que Dieu nous a donné, mais un esprit de force, d’amour et de sagesse.',
   },
   {
     reference: '2 Timothée 3:16-17',
-    text: 'Toute Écriture est inspirée de Dieu, and utile pour enseigner, pour convaincre, pour corriger, pour instruire dans la justice, afin que l’homme de Dieu soit accompli and propre à toute bonne œuvre.',
+    text: 'Toute Écriture est inspirée de Dieu, et utile pour enseigner, pour convaincre, pour corriger, pour instruire dans la justice, afin que l’homme de Dieu soit accompli et propre à toute bonne œuvre.',
   },
   {
     reference: '2 Timothée 4:7',
@@ -826,11 +826,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Tite 2:11-12',
-    text: 'Car la grâce de Dieu, source de salut pour tous les hommes, a été manifestée. Elle nous enseigne à renoncer à l’impiété and aux convoitises mondaines, and à vivre dans le siècle présent avec sagesse, justice and piété.',
+    text: 'Car la grâce de Dieu, source de salut pour tous les hommes, a été manifestée. Elle nous enseigne à renoncer à l’impiété et aux convoitises mondaines, et à vivre dans le siècle présent avec sagesse, justice et piété.',
   },
   {
     reference: 'Hébreux 4:16',
-    text: 'Approchons-nous donc avec assurance du trône de la grâce, afin d’obtenir miséricorde and de trouver grâce, pour être secourus dans nos besoins.',
+    text: 'Approchons-nous donc avec assurance du trône de la grâce, afin d’obtenir miséricorde et de trouver grâce, pour être secourus dans nos besoins.',
   },
   {
     reference: 'Hébreux 10:23',
@@ -842,15 +842,15 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Hébreux 11:6',
-    text: 'Or sans la foi il est impossible de lui être agréable; car il faut que celui qui s’approche de Dieu croie que Dieu existe, and qu’il est le rémunérateur de ceux qui le cherchent.',
+    text: 'Or sans la foi il est impossible de lui être agréable; car il faut que celui qui s’approche de Dieu croie que Dieu existe, et qu’il est le rémunérateur de ceux qui le cherchent.',
   },
   {
     reference: 'Hébreux 12:1-2',
-    text: 'Nous donc aussi, puisque nous sommes environnés d’une si grande nuée de témoins, rejetons tout fardeau, and le péché qui nous enveloppe si facilement, and courons avec persévérance dans la carrière qui nous est ouverte, ayant les regards sur Jésus, le chef and le consommateur de la foi.',
+    text: 'Nous donc aussi, puisque nous sommes environnés d’une si grande nuée de témoins, rejetons tout fardeau, et le péché qui nous enveloppe si facilement, et courons avec persévérance dans la carrière qui nous est ouverte, ayant les regards sur Jésus, le chef et le consommateur de la foi.',
   },
   {
     reference: 'Hébreux 13:5',
-    text: 'Ne vous livrez pas à l’amour de l’argent; contentez-vous de ce que vous avez; car Dieu lui-même a dit: Je ne te délaisserai point, and je ne t’abandonnerai point.',
+    text: 'Ne vous livrez pas à l’amour de l’argent; contentez-vous de ce que vous avez; car Dieu lui-même a dit: Je ne te délaisserai point, et je ne t’abandonnerai point.',
   },
   {
     reference: 'Jacques 1:2',
@@ -858,7 +858,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Jacques 1:5',
-    text: 'Si quelqu’un d’entre vous manque de sagesse, qu’il la demande à Dieu, qui donne à tous simplement and sans reproche, and elle lui sera donnée.',
+    text: 'Si quelqu’un d’entre vous manque de sagesse, qu’il la demande à Dieu, qui donne à tous simplement et sans reproche, et elle lui sera donnée.',
   },
   {
     reference: 'Jacques 1:12',
@@ -866,23 +866,23 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Jacques 1:17',
-    text: 'Toute grâce excellente and tout don parfait descendent d’en haut, du Père des lumières, chez lequel il n’y a ni changement ni ombre de variation.',
+    text: 'Toute grâce excellente et tout don parfait descendent d’en haut, du Père des lumières, chez lequel il n’y a ni changement ni ombre de variation.',
   },
   {
     reference: 'Jacques 4:7',
-    text: 'Soumettez-vous donc à Dieu; résistez au diable, and il fuira loin de vous.',
+    text: 'Soumettez-vous donc à Dieu; résistez au diable, et il fuira loin de vous.',
   },
   {
     reference: 'Jacques 4:8',
-    text: 'Approchez-vous de Dieu, and il s’approchera de vous.',
+    text: 'Approchez-vous de Dieu, et il s’approchera de vous.',
   },
   {
     reference: 'Jacques 5:16',
-    text: 'Confessez donc vos péchés les uns aux autres, and priez les uns pour les autres, afin soyez guéris. La prière fervente du juste a une grande efficace.',
+    text: 'Confessez donc vos péchés les uns aux autres, et priez les uns pour les autres, afin que vous soyez guéris. La prière fervente du juste a une grande efficace.',
   },
   {
     reference: '1 Pierre 3:15',
-    text: 'Mais sanctifiez dans vos cœurs Christ le Seigneur, étant toujours prêts à vous défendre, avec douceur and respect, devant quiconque vous demande raison de l’espérance qui est en vous.',
+    text: 'Mais sanctifiez dans vos cœurs Christ le Seigneur, étant toujours prêts à vous défendre, avec douceur et respect, devant quiconque vous demande raison de l’espérance qui est en vous.',
   },
   {
     reference: '1 Pierre 5:7',
@@ -890,19 +890,19 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: '2 Pierre 1:3',
-    text: 'Sa divine puissance nous a donné tout ce qui contribue à la vie and à la piété, au moyen de la connaissance de celui qui nous a appelés par sa propre gloire and par sa vertu.',
+    text: 'Sa divine puissance nous a donné tout ce qui contribue à la vie et à la piété, au moyen de la connaissance de celui qui nous a appelés par sa propre gloire et par sa vertu.',
   },
   {
     reference: '2 Pierre 3:9',
-    text: 'Le Seigneur ne tarde pas dans l’accomplissement de la promesse, comme quelques-uns le croient; but il use de patience envers vous, ne voulant pas qu’aucun périsse, but voulant que tous arrivent à la repentance.',
+    text: 'Le Seigneur ne tarde pas dans l’accomplissement de la promesse, comme quelques-uns le croient; mais il use de patience envers vous, ne voulant pas qu’aucun périsse, mais voulant que tous arrivent à la repentance.',
   },
   {
     reference: '1 Jean 1:7',
-    text: 'Mais si nous marchons dans la lumière, comme il est lui-même dans la lumière, nous sommes mutuellement en communion, and le sang de Jésus son Fils nous purifie de tout péché.',
+    text: 'Mais si nous marchons dans la lumière, comme il est lui-même dans la lumière, nous sommes mutuellement en communion, et le sang de Jésus son Fils nous purifie de tout péché.',
   },
   {
     reference: '1 Jean 1:9',
-    text: 'Si nous confessons nos péchés, il est fidèle and juste pour nous les pardonner, and pour nous purifier de toute iniquité.',
+    text: 'Si nous confessons nos péchés, il est fidèle et juste pour nous les pardonner, et pour nous purifier de toute iniquité.',
   },
   {
     reference: '1 Jean 3:1',
@@ -910,11 +910,11 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: '1 Jean 4:7',
-    text: 'Bien-aimés, aimons-nous les uns les autres; car l’amour est de Dieu, and quiconque aime est né de Dieu and connaît Dieu.',
+    text: 'Bien-aimés, aimons-nous les uns les autres; car l’amour est de Dieu, et quiconque aime est né de Dieu et connaît Dieu.',
   },
   {
     reference: '1 Jean 4:18',
-    text: 'La crainte n’est pas dans l’amour, but l’amour parfait bnit la crainte; car la crainte implique un châtiment, and celui qui craint n’est pas parfait dans l’amour.',
+    text: 'La crainte n’est pas dans l’amour, mais l’amour parfait bannit la crainte; car la crainte implique un châtiment, et celui qui craint n’est pas parfait dans l’amour.',
   },
   {
     reference: '1 Jean 4:19',
@@ -922,7 +922,7 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: '1 Jean 5:4',
-    text: 'Parce que tout ce qui est né de Dieu triomphe du monde; and la victoire qui triomphe du monde, c’est notre foi.',
+    text: 'Parce que tout ce qui est né de Dieu triomphe du monde; et la victoire qui triomphe du monde, c’est notre foi.',
   },
   {
     reference: '1 Jean 5:14',
@@ -930,27 +930,27 @@ export const DAILY_VERSES_365: BibleVerse[] = [
   },
   {
     reference: 'Jude 1:24-25',
-    text: 'Or, à celui qui peut vous préserver de toute chute and vous faire paraître devant sa gloire irrépréhensibles and dans l’allégresse, à Dieu seul, notre Sauveur, par Jésus-Christ notre Seigneur, soient gloire, majesté, force and puissance, dès avant tous les temps, and maintenant, and dans tous les siècles! Amen.',
+    text: 'Or, à celui qui peut vous préserver de toute chute et vous faire paraître devant sa gloire irrépréhensibles et dans l’allégresse, à Dieu seul, notre Sauveur, par Jésus-Christ notre Seigneur, soient gloire, majesté, force et puissance, dès avant tous les temps, et maintenant, et dans tous les siècles! Amen.',
   },
   {
     reference: 'Apocalypse 1:8',
-    text: 'Je suis l’alpha and l’oméga, dit le Seigneur Dieu, celui qui est, qui était, and qui vient, le Tout-Puissant.',
+    text: 'Je suis l’alpha et l’oméga, dit le Seigneur Dieu, celui qui est, qui était, et qui vient, le Tout-Puissant.',
   },
   {
     reference: 'Apocalypse 3:20',
-    text: 'Voici, je me tiens à la porte, and je frappe. Si quelqu’un entend ma voix and ouvre la porte, j’entrerai chez lui, je souperai avec lui, and lui avec moi.',
+    text: 'Voici, je me tiens à la porte, et je frappe. Si quelqu’un entend ma voix et ouvre la porte, j’entrerai chez lui, je souperai avec lui, et lui avec moi.',
   },
   {
     reference: 'Apocalypse 21:4',
-    text: 'Il essuiera toute larme de leurs yeux, and la mort ne sera plus, and il n’y aura plus ni deuil, ni cri, ni douleur, car les premières choses sont passées.',
+    text: 'Il essuiera toute larme de leurs yeux, et la mort ne sera plus, et il n’y aura plus ni deuil, ni cri, ni douleur, car les premières choses sont passées.',
   },
   {
     reference: 'Apocalypse 22:13',
-    text: 'Je suis l’alpha and l’oméga, le premier and le dernier, le commencement and la fin.',
+    text: 'Je suis l’alpha et l’oméga, le premier et le dernier, le commencement et la fin.',
   },
   {
     reference: 'Apocalypse 22:17',
-    text: 'Et l’Esprit and l’épouse disent: Viens. Et que celui qui entend dise: Viens. Et que celui qui a soif vienne; que celui qui veut, prenne de l’eau de la vie, gratuitement.',
+    text: 'Et l’Esprit et l’épouse disent: Viens. Et que celui qui entend dise: Viens. Et que celui qui a soif vienne; que celui qui veut, prenne de l’eau de la vie, gratuitement.',
   },
   {
     reference: 'Apocalypse 22:21',

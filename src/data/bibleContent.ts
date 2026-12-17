@@ -1,4 +1,6 @@
 import { BIBLE_BOOKS } from './bibleBooks';
+import { localizeBibleRef } from './bibleLocalizedBooks';
+import { resolveVerseContext } from './dailyVerseThemes';
 import { getDailyVerse as getBaseDailyVerse } from './bibleVerses365';
 import type {
   DailyVerseEnriched,
@@ -480,28 +482,24 @@ export const EGW_CATALOG: EGWBookEntry[] = [
   },
 ];
 
-// Enrich daily verse from existing DAILY_VERSES_365 with meditation, explanation, application, and prayer
-export function getEnrichedDailyVerse(): DailyVerseEnriched {
+// Enrich daily verse from existing DAILY_VERSES_365 with text-accurate theme, meditation, explanation, application, and prayer
+export function getEnrichedDailyVerse(lang: string = 'fr'): DailyVerseEnriched {
   const base = getBaseDailyVerse();
   const today = new Date();
   const dateKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(
     today.getDate()
   ).padStart(2, '0')}`;
-  const dayOfYear = Math.floor(
-    (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
-      Date.UTC(today.getFullYear(), 0, 0)) /
-      (24 * 60 * 60 * 1000)
-  );
-  const matched = MEDITATIONS[dayOfYear % MEDITATIONS.length];
+  const ref = localizeBibleRef(base.reference, lang);
+  const ctx = resolveVerseContext(base.reference, base.text, ref, lang);
 
   return {
     dateKey,
-    reference: base.reference,
+    reference: ref,
     text: base.text,
-    theme: matched.theme,
-    meditation: matched.body,
-    explanation: `Ce verset (${base.reference}) éclaire aujourd’hui le thème « ${matched.theme} ». ${matched.explanation}`,
-    application: matched.application,
-    prayer: matched.prayer,
+    theme: ctx.theme,
+    meditation: ctx.meditation,
+    explanation: ctx.explanation,
+    application: ctx.application,
+    prayer: ctx.prayer,
   };
 }

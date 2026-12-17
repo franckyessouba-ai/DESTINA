@@ -278,6 +278,7 @@ export interface DestinaNotification {
   type: string;
   title: string;
   body: string;
+  relatedId?: string;
   read: boolean;
   createdAtMs: number;
 }

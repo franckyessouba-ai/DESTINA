@@ -21,6 +21,7 @@ import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { filterContactInfo, type ContactFilterResult } from '../lib/contactFilter';
 import { moderateText } from '../lib/moderationFilter';
 import {
+  getAnonymousTag,
   HOURS_72_MS,
   HOURS_96_MS,
   makeExclusionId,
@@ -491,10 +492,25 @@ export function parseMessageDoc(id: string, d: Record<string, any>): ChatMessage
   };
 }
 
+export function parseNotificationDoc(id: string, d: Record<string, any>): DestinaNotification {
+  return {
+    id,
+    userId: d.userId,
+    type: d.type,
+    title: d.title,
+    body: d.body,
+    read: Boolean(d.read),
+    createdAtMs: toMs(d.createdAt),
+  };
+}
+
+const lastChatNotifAt: Record<string, number> = {};
+
 export async function sendEncounterMessage(
   encounterId: string,
   senderId: string,
-  rawText: string
+  rawText: string,
+  recipientId?: string
 ): Promise<ContactFilterResult> {
   const filterRes = await runServerContactFilter(rawText);
   const cleanText = filterRes.sanitizedText.trim().slice(0, 1200);
@@ -508,6 +524,27 @@ export async function sendEncounterMessage(
       wasFiltered: filterRes.wasFiltered,
       createdAt: serverTimestamp(),
     });
+
+    // Notify the other participant so missed messages show up immediately upon return (throttled per encounter)
+    if (recipientId && recipientId !== senderId && !recipientId.startsWith('demo_')) {
+      const now = Date.now();
+      const prev = lastChatNotifAt[encounterId] || 0;
+      if (now - prev >= 45_000) {
+        lastChatNotifAt[encounterId] = now;
+        const preview = cleanText.length > 90 ? `${cleanText.slice(0, 87)}…` : cleanText;
+        addDoc(collection(db, 'notifications'), {
+          userId: recipientId,
+          type: 'new_message',
+          title: `Nouveau message · ${getAnonymousTag(senderId)}`,
+          body: preview || 'Vous avez reçu un nouveau message dans votre conversation.',
+          read: false,
+          createdAt: serverTimestamp(),
+        }).catch(() => {
+          // Non-blocking notification write
+        });
+      }
+    }
+
     return filterRes;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `encounters/${encounterId}/messages`);
@@ -654,6 +691,55 @@ export async function getRevealedEncounter(encounterId: string): Promise<Reveale
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `revealed_encounters/${encounterId}`);
+  }
+}
+
+export async function fetchMyRevealedEncounters(uid: string): Promise<Record<string, RevealedEncounter>> {
+  try {
+    const q = query(
+      collection(db, 'revealed_encounters'),
+      where('participants', 'array-contains', uid),
+      limit(25)
+    );
+    const snap = await getDocs(q);
+    const map: Record<string, RevealedEncounter> = {};
+    snap.docs.forEach((s) => {
+      const d = s.data();
+      map[s.id] = {
+        encounterId: d.encounterId || s.id,
+        participantA: d.participantA,
+        participantB: d.participantB,
+        participants: d.participants || [],
+        firstNameA: d.firstNameA || '',
+        firstNameB: d.firstNameB || '',
+        sharedInfoA: d.sharedInfoA || '',
+        sharedInfoB: d.sharedInfoB || '',
+      };
+    });
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+export async function fetchMyExclusionIds(uid: string): Promise<Set<string>> {
+  try {
+    const q = query(
+      collection(db, 'encounter_exclusions'),
+      where('participants', 'array-contains', uid),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    const set = new Set<string>();
+    snap.docs.forEach((s) => {
+      const parts = (s.data().participants as string[]) || [];
+      parts.forEach((p) => {
+        if (p !== uid) set.add(p);
+      });
+    });
+    return set;
+  } catch {
+    return new Set<string>();
   }
 }
 

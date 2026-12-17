@@ -6,9 +6,9 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Compass,
   HeartHandshake,
   MailOpen,
-  MessageCircle,
   Send,
   Share2,
   Users,
@@ -16,8 +16,8 @@ import {
 } from 'lucide-react';
 import { getEnrichedDailyVerse } from '../data/bibleContent';
 import { TRANSLATIONS, type LanguageCode } from '../data/translations';
+import { useUI } from '../context/LanguageContext';
 import type { BibleResourceDoc, BibleSubSection } from '../types/bible';
-import { LanguageSelector } from './LanguageSelector';
 import {
   formatRelativeDate,
   getCountdownState,
@@ -27,16 +27,24 @@ import {
   type DestinaUser,
   type EncounterRecord,
 } from '../types/destina';
-import { IOSInstallBanner, PWAInstallButton } from './PWAInstallButton';
+
+import type { BrowserNotifPermission } from '../lib/browserNotifications';
 
 interface HomeScreenProps {
   user: DestinaUser;
   activeEncounter: EncounterRecord | null;
   notifications: DestinaNotification[];
+  waitingBottleCount?: number;
+  unreadCommunityCount?: number;
+  unreadPrayerCount?: number;
+  notifPermission?: BrowserNotifPermission;
   serverNowMs: number;
   isDemoMode: boolean;
-  onNavigate: (screen: AppScreen, bottleTab?: 'write' | 'receive' | 'log') => void;
+  onNavigate: (screen: AppScreen, bottleTab?: 'hub' | 'write' | 'receive' | 'log') => void;
   onMarkNotificationRead: (id: string) => void;
+  onNotificationClick?: (n: DestinaNotification) => void;
+  onMarkAllNotificationsRead?: () => void;
+  onEnableDeviceNotifications?: () => void;
   onOpenBible?: (sub?: BibleSubSection, ref?: string) => void;
   onSaveDailyVerse?: (v: { reference: string; text: string; dateKey: string }) => void;
   onNotify?: (text: string, tone?: 'gold' | 'info') => void;
@@ -51,21 +59,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   user,
   activeEncounter,
   notifications,
+  waitingBottleCount = 0,
+  unreadCommunityCount = 0,
+  unreadPrayerCount = 0,
+  notifPermission = 'unsupported',
   serverNowMs,
   isDemoMode,
   onNavigate,
   onMarkNotificationRead,
+  onNotificationClick,
+  onMarkAllNotificationsRead,
+  onEnableDeviceNotifications,
   onOpenBible,
   onSaveDailyVerse,
   onNotify,
   dailyVerseOverride,
   currentLang = 'fr',
-  onSelectLang,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
+  const { ui } = useUI();
   const [notifOpen, setNotifOpen] = useState(false);
   const [verseExpanded, setVerseExpanded] = useState(false);
-  const baseVerse = useMemo(() => getEnrichedDailyVerse(), []);
+  const baseVerse = useMemo(() => getEnrichedDailyVerse(currentLang), [currentLang]);
   const verse = useMemo(() => {
     if (!dailyVerseOverride) return baseVerse;
     return {
@@ -109,89 +124,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     : USER_STATUS_LABELS[user.status] || USER_STATUS_LABELS.available;
 
   return (
-    <div className="space-y-6 pb-8">
-      {/* Compact Header */}
+    <div className="space-y-5 pb-8">
+      {/* Minimal Modern Header */}
       <header className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl font-semibold tracking-[0.12em] text-[#D4AF37]">
-            DESTINA
-          </h1>
-          <p className="text-xs text-[#A9C5DC]">
-            {t.slogan || 'Laisse Dieu écrire la rencontre.'}
-            {isDemoMode ? ` · ${t.demoMode || 'Mode démonstration'}` : ''}
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2.5">
+            <h1 className="font-display text-3xl sm:text-[34px] font-semibold tracking-[0.12em] text-[#D4AF37]">
+              DESTINA
+            </h1>
+            {isDemoMode && (
+              <span className="text-[11px] font-medium text-[#A9C5DC]/75">
+                · {t.demoMode || 'Démo'}
+              </span>
+            )}
+          </div>
+          <p className="text-xs sm:text-sm text-[#A9C5DC]/85 truncate">
+            {ui.hello} {user.firstName} · {t.slogan || 'Laisse Dieu écrire la rencontre.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {onSelectLang && (
-            <div className="lg:hidden">
-              <LanguageSelector
-                currentLang={currentLang}
-                onSelectLang={onSelectLang}
-                compact
-              />
-            </div>
-          )}
-          <PWAInstallButton compact />
-          <button
-            onClick={() => setNotifOpen(true)}
-            aria-label="Notifications"
-            className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#A9C5DC]/20 bg-[#142B50]/70 text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/40"
-          >
-            <Bell className="h-5 w-5" />
-            {unreadCount > 0 && (
-              <span className="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-[#D4AF37]" />
-            )}
-          </button>
-        </div>
-      </header>
-
-      {/* Easy 3-step iPhone install banner (shown only on iOS when not yet installed) */}
-      <IOSInstallBanner />
-
-      {/* Active Encounter Card (when present) */}
-      {activeEncounter && (
         <button
-          onClick={() =>
-            onNavigate(activeEncounter.status === 'revealed' ? 'revelation' : 'chat')
-          }
-          className="w-full rounded-3xl border border-[#D4AF37]/45 bg-[#142B50]/90 p-5 text-left transition hover:border-[#D4AF37]"
+          type="button"
+          onClick={() => setNotifOpen(true)}
+          aria-label={ui.notifications}
+          className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/80 text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45 shrink-0"
         >
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#D4AF37]/20 text-[#D4AF37]">
-                <MessageCircle className="h-6 w-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs text-[#D4AF37]">
-                  {activeEncounter.status === 'revealed'
-                    ? 'Rencontre révélée'
-                    : countdown?.summary || 'Rencontre en cours'}
-                </p>
-                <p className="truncate font-display text-2xl font-semibold text-white">
-                  Discussion avec Anonymat
-                </p>
-                <p className="text-xs text-[#A9C5DC] truncate">
-                  {activeEncounter.category} · Une seule rencontre active à la fois
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="h-5 w-5 shrink-0 text-[#D4AF37]" />
-          </div>
-          {activeEncounter.status === 'active' && countdown && (
-            <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[#0A1633]">
-              <div
-                className="h-full rounded-full bg-[#D4AF37] transition-all"
-                style={{ width: `${countdown.progressPct}%` }}
-              />
-            </div>
+          <Bell className="h-5 w-5" />
+          {unreadCount > 0 && (
+            <span className="absolute -top-1 -right-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#D4AF37] px-1 text-[10px] font-bold text-[#0A1633] tabular-nums shadow">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
           )}
         </button>
-      )}
+      </header>
 
-      {/* Main focal ocean & bottle block */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <section className="lg:col-span-7 overflow-hidden rounded-3xl border border-[#A9C5DC]/18 bg-[#142B50]/75 flex flex-col">
+      {/* Main Focal Editorial Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Left: Ocean & Bottle Launchpad */}
+        <section className="lg:col-span-7 overflow-hidden rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 flex flex-col shadow-xl">
           <div className="relative h-48 sm:h-56 overflow-hidden">
             <img
               src={BOTTLE_IMG}
@@ -199,53 +169,73 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover animate-destina-float"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#142B50] via-[#142B50]/35 to-transparent" />
-            <div className="absolute bottom-3 left-5 right-5 flex items-center justify-between text-xs text-[#A9C5DC]">
-              <span>État : <strong className="text-white">{statusText}</strong></span>
-              <span className="tabular-nums">Bonjour {user.firstName}</span>
+            <div className="absolute inset-0 bg-gradient-to-t from-[#102244] via-[#102244]/35 to-transparent" />
+            <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between text-xs text-[#A9C5DC]">
+              <span>
+                {ui.statusLabel} : <strong className="text-white font-semibold">{statusText}</strong>
+              </span>
+              {activeEncounter && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('bottle')}
+                  className="inline-flex items-center gap-1 text-[#E5CA70] font-semibold hover:underline"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  <span>{t.bottles}</span>
+                </button>
+              )}
             </div>
           </div>
 
           <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-white">
-                Confiez vos mots à la mer
+                {ui.oceanTitle}
               </h2>
-              <p className="mt-1.5 text-sm text-[#A9C5DC] leading-relaxed">
-                {activeEncounter
-                  ? 'Votre rencontre active occupe tout votre espace de dialogue. Vous pourrez recevoir une nouvelle bouteille une fois celle-ci terminée.'
-                  : 'Aucune recherche ni sélection de profil : écrivez sincèrement ou découvrez la bouteille que la mer vous apporte.'}
+              <p className="mt-1.5 text-sm text-[#A9C5DC]/90 leading-relaxed">
+                {activeEncounter ? ui.oceanDescActive : ui.oceanDesc}
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
+                type="button"
                 onClick={() => onNavigate('bottle', 'write')}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-5 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.98]"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#D4AF37] px-5 py-3 text-sm font-semibold text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] active:scale-[0.98]"
               >
                 <Send className="h-4 w-4 shrink-0" />
                 <span>{t.launchBottle || 'Lancer une bouteille'}</span>
               </button>
               <button
-                onClick={() => onNavigate('bottle', 'receive')}
-                disabled={Boolean(activeEncounter)}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#A9C5DC]/28 bg-[#0A1633]/60 px-5 py-3 text-sm font-medium text-white transition hover:border-[#D4AF37]/60 disabled:opacity-45 disabled:cursor-not-allowed"
+                type="button"
+                onClick={() => onNavigate('bottle', activeEncounter ? 'hub' : 'receive')}
+                className="relative inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[#A9C5DC]/24 bg-[#08132B]/70 px-5 py-3 text-sm font-medium text-white transition hover:border-[#D4AF37]/55 active:scale-[0.98]"
               >
                 <MailOpen className="h-4 w-4 shrink-0 text-[#D4AF37]" />
-                <span>{t.receiveBottle || 'Recevoir une bouteille'}</span>
+                <span>
+                  {activeEncounter
+                    ? ui.bottleActiveOpenBtn
+                    : waitingBottleCount > 0
+                    ? `${t.receiveBottle || 'Recevoir'} (${waitingBottleCount})`
+                    : t.receiveBottle || 'Recevoir une bouteille'}
+                </span>
+                {!activeEncounter && waitingBottleCount > 0 && (
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#D4AF37] shrink-0" />
+                )}
               </button>
             </div>
           </div>
         </section>
 
-        {/* Right column: Enriched Verse of the day & community/Bible pillars */}
+        {/* Right: Daily Verse & Quick Shortcuts */}
         <div className="lg:col-span-5 flex flex-col gap-4">
-          <div className="rounded-3xl border border-[#D4AF37]/28 bg-[#142B50]/75 p-5 sm:p-6 space-y-3">
+          {/* Verse of the day */}
+          <div className="rounded-3xl border border-[#D4AF37]/25 bg-[#102244]/82 p-5 sm:p-6 space-y-3 shadow-xl">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-[#D4AF37] font-medium">
+              <span className="text-[#D4AF37] font-semibold">
                 {t.dailyVerse || 'Verset du jour'} · {verse.reference}
               </span>
-              <span className="text-[#A9C5DC]/80">{verse.theme}</span>
+              <span className="text-[#A9C5DC]/75">{verse.theme}</span>
             </div>
 
             <p className="font-display text-xl sm:text-2xl italic leading-snug text-white">
@@ -253,28 +243,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </p>
 
             {verseExpanded && (
-              <div className="space-y-3 border-t border-[#A9C5DC]/15 pt-3 text-xs leading-relaxed text-[#E8EEF5]">
+              <div className="space-y-3 border-t border-[#A9C5DC]/14 pt-3 text-xs leading-relaxed text-[#E8EEF5]">
                 <div>
                   <p className="text-[11px] uppercase tracking-wider text-[#D4AF37] font-medium">
-                    Méditation
+                    {ui.meditationHeading}
                   </p>
                   <p className="mt-1 text-[#A9C5DC]">{verse.meditation}</p>
                 </div>
                 <div>
                   <p className="text-[11px] uppercase tracking-wider text-[#D4AF37] font-medium">
-                    Explication
+                    {ui.explanationHeading}
                   </p>
                   <p className="mt-1 text-[#A9C5DC]">{verse.explanation}</p>
                 </div>
                 <div>
                   <p className="text-[11px] uppercase tracking-wider text-[#D4AF37] font-medium">
-                    Application pratique
+                    {ui.applicationHeading}
                   </p>
                   <p className="mt-1 text-[#A9C5DC]">{verse.application}</p>
                 </div>
-                <div className="rounded-2xl border border-[#D4AF37]/20 bg-[#0A1633]/65 p-3">
+                <div className="rounded-2xl border border-[#D4AF37]/20 bg-[#08132B]/70 p-3">
                   <p className="text-[11px] uppercase tracking-wider text-[#D4AF37] font-medium">
-                    Courte prière
+                    {ui.prayerHeading}
                   </p>
                   <p className="mt-1 italic text-white/90">{verse.prayer}</p>
                 </div>
@@ -285,17 +275,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setVerseExpanded((v) => !v)}
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#A9C5DC]/25 bg-[#0A1633]/55 px-3 text-xs font-medium text-white transition hover:border-[#D4AF37]/55"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#A9C5DC]/20 bg-[#08132B]/65 px-3 text-xs font-medium text-white transition hover:border-[#D4AF37]/55"
               >
                 {verseExpanded ? (
                   <>
                     <ChevronUp className="h-3.5 w-3.5 text-[#D4AF37]" />
-                    <span>Réduire</span>
+                    <span>{ui.collapse}</span>
                   </>
                 ) : (
                   <>
                     <ChevronDown className="h-3.5 w-3.5 text-[#D4AF37]" />
-                    <span>Méditer</span>
+                    <span>{ui.meditate}</span>
                   </>
                 )}
               </button>
@@ -304,10 +294,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenBible('reader', verse.reference)}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/35 px-3 text-xs font-medium text-[#E5CA70] transition hover:bg-[#D4AF37]/25"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 px-3 text-xs font-medium text-[#E5CA70] transition hover:bg-[#D4AF37]/25"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
-                  <span>Lire</span>
+                  <span>{ui.read}</span>
                 </button>
               )}
 
@@ -321,83 +311,99 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       dateKey: verse.dateKey,
                     })
                   }
-                  aria-label="Sauvegarder le verset du jour"
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#A9C5DC]/20 px-2.5 text-xs text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45"
+                  aria-label={ui.save}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#A9C5DC]/18 px-2.5 text-xs text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45"
                 >
                   <Bookmark className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Sauver</span>
+                  <span className="hidden sm:inline">{ui.save}</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => void handleShareVerse()}
-                aria-label="Partager le verset du jour"
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#A9C5DC]/20 px-2.5 text-xs text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45"
+                aria-label={ui.share}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#A9C5DC]/18 px-2.5 text-xs text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45"
               >
                 <Share2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Partager</span>
+                <span className="hidden sm:inline">{ui.share}</span>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3.5 flex-1">
+          {/* Clean Grouped Shortcuts Card */}
+          <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
             <button
+              type="button"
               onClick={() => (onOpenBible ? onOpenBible('reader') : onNavigate('bible'))}
-              className="flex items-center justify-between gap-4 rounded-2xl border border-[#D4AF37]/35 bg-[#142B50]/80 p-4 text-left transition hover:border-[#D4AF37]"
+              className="flex w-full items-center justify-between gap-3.5 px-4 py-3.5 text-left transition hover:bg-white/[0.03]"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/20 text-[#D4AF37]">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/16 text-[#D4AF37]">
                   <BookOpen className="h-5 w-5" />
                 </div>
-                <div>
-                  <p className="text-sm font-semibold text-white">Ma Bible & Études</p>
-                  <p className="text-xs text-[#A9C5DC]">
-                    66 livres · 28 études · Plans & méditations
-                  </p>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white truncate">{ui.bibleCardTitle}</p>
+                  <p className="text-xs text-[#A9C5DC]/85 truncate">{ui.bibleCardDesc}</p>
                 </div>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-[#D4AF37]" />
             </button>
 
             <button
+              type="button"
               onClick={() => onNavigate('community')}
-              className="flex items-center justify-between gap-4 rounded-2xl border border-[#A9C5DC]/18 bg-[#142B50]/65 p-4 text-left transition hover:border-[#D4AF37]/45"
+              className="flex w-full items-center justify-between gap-3.5 px-4 py-3.5 text-left transition hover:bg-white/[0.03]"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0A1633] text-[#D4AF37]">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08132B] text-[#D4AF37]">
                   <Users className="h-5 w-5" />
                 </div>
-                <div>
-                  <p className="text-sm font-semibold text-white">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white truncate">
                     {t.communityWall || 'Mur communautaire'}
                   </p>
-                  <p className="text-xs text-[#A9C5DC]">
+                  <p className="text-xs text-[#A9C5DC]/85 truncate">
                     {t.communityDesc || 'Témoignages & réflexions anonymes'}
                   </p>
                 </div>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-[#A9C5DC]" />
+              <div className="flex items-center gap-2 shrink-0">
+                {unreadCommunityCount > 0 && (
+                  <span className="rounded-full bg-[#D4AF37] px-2 py-0.5 text-[10px] font-bold text-[#0A1633] tabular-nums">
+                    +{unreadCommunityCount}
+                  </span>
+                )}
+                <ChevronRight className="h-4 w-4 text-[#A9C5DC]/70" />
+              </div>
             </button>
 
             <button
+              type="button"
               onClick={() => onNavigate('prayers')}
-              className="flex items-center justify-between gap-4 rounded-2xl border border-[#A9C5DC]/18 bg-[#142B50]/65 p-4 text-left transition hover:border-[#D4AF37]/45"
+              className="flex w-full items-center justify-between gap-3.5 px-4 py-3.5 text-left transition hover:bg-white/[0.03]"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0A1633] text-[#D4AF37]">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#08132B] text-[#D4AF37]">
                   <HeartHandshake className="h-5 w-5" />
                 </div>
-                <div>
-                  <p className="text-sm font-semibold text-white">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white truncate">
                     {t.prayerWall || 'Mur de prière'}
                   </p>
-                  <p className="text-xs text-[#A9C5DC]">
+                  <p className="text-xs text-[#A9C5DC]/85 truncate">
                     {t.prayerDesc || 'Intercession & prières exaucées'}
                   </p>
                 </div>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-[#A9C5DC]" />
+              <div className="flex items-center gap-2 shrink-0">
+                {unreadPrayerCount > 0 && (
+                  <span className="rounded-full bg-[#D4AF37] px-2 py-0.5 text-[10px] font-bold text-[#0A1633] tabular-nums">
+                    +{unreadPrayerCount}
+                  </span>
+                )}
+                <ChevronRight className="h-4 w-4 text-[#A9C5DC]/70" />
+              </div>
             </button>
           </div>
         </div>
@@ -405,40 +411,74 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Notifications Drawer */}
       {notifOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-[#060D20]/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[60] flex justify-end bg-[#060D20]/75 backdrop-blur-sm">
           <div className="flex h-full w-full max-w-sm flex-col border-l border-[#A9C5DC]/20 bg-[#0F2142] p-5">
             <div className="flex items-center justify-between border-b border-[#A9C5DC]/15 pb-4">
-              <h2 className="font-display text-2xl text-white">Notifications</h2>
+              <div>
+                <h2 className="font-display text-2xl text-white">{ui.notifications}</h2>
+                {unreadCount > 0 && onMarkAllNotificationsRead && (
+                  <button
+                    type="button"
+                    onClick={onMarkAllNotificationsRead}
+                    className="mt-0.5 text-[11px] font-medium text-[#D4AF37] hover:underline"
+                  >
+                    Tout marquer comme lu
+                  </button>
+                )}
+              </div>
               <button
+                type="button"
                 onClick={() => setNotifOpen(false)}
-                aria-label="Fermer"
+                aria-label={ui.close}
                 className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
+            {notifPermission === 'default' && onEnableDeviceNotifications && (
+              <div className="mt-3 rounded-2xl border border-[#D4AF37]/30 bg-[#142B50] p-3.5 text-xs space-y-2">
+                <p className="text-white font-medium">
+                  Recevez une alerte sur votre téléphone dès qu’une bouteille, un message ou une prière arrive.
+                </p>
+                <button
+                  type="button"
+                  onClick={onEnableDeviceNotifications}
+                  className="w-full min-h-[38px] rounded-xl bg-[#D4AF37] px-3 text-xs font-semibold text-[#0A1633] hover:bg-[#E5CA70]"
+                >
+                  Activer les alertes sur cet appareil
+                </button>
+              </div>
+            )}
+
             <div className="mt-4 flex-1 overflow-y-auto space-y-3">
               {notifications.length === 0 ? (
                 <p className="py-10 text-center text-sm text-[#A9C5DC]">
-                  Aucune notification pour le moment.
+                  {ui.noNotifications}
                 </p>
               ) : (
                 notifications.map((n) => (
                   <button
+                    type="button"
                     key={n.id}
                     onClick={() => {
                       if (!n.read) onMarkNotificationRead(n.id);
+                      setNotifOpen(false);
+                      onNotificationClick?.(n);
                     }}
-                    className={`w-full rounded-2xl border p-4 text-left transition ${
+                    className={`w-full rounded-2xl border p-4 text-left transition hover:border-[#D4AF37]/60 ${
                       n.read
                         ? 'border-[#A9C5DC]/12 bg-[#0A1633]/40 text-[#A9C5DC]'
-                        : 'border-[#D4AF37]/35 bg-[#142B50] text-white'
+                        : 'border-[#D4AF37]/40 bg-[#142B50] text-white'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className={n.read ? 'text-[#A9C5DC]' : 'text-[#D4AF37]'}>{n.title}</span>
-                      <span className="text-[#A9C5DC]/70">{formatRelativeDate(n.createdAtMs)}</span>
+                      <span className={n.read ? 'text-[#A9C5DC]' : 'text-[#D4AF37] font-semibold'}>
+                        {n.title}
+                      </span>
+                      <span className="text-[#A9C5DC]/70 shrink-0">
+                        {formatRelativeDate(n.createdAtMs)}
+                      </span>
                     </div>
                     <p className="mt-1 text-xs leading-relaxed opacity-90">{n.body}</p>
                   </button>

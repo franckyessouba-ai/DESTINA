@@ -7,6 +7,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
+import { useUI } from '../context/LanguageContext';
 import {
   formatRelativeDate,
   PRAYER_CATEGORIES,
@@ -47,6 +48,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
   onAddComment,
   onReportRequest,
 }) => {
+  const { ui } = useUI();
   const [filter, setFilter] = useState<'Toutes' | PrayerCategory>('Toutes');
   const [composerOpen, setComposerOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -104,19 +106,20 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white">
-            Mur de prière
+            {ui.prayerTitle}
           </h1>
           <p className="mt-1 text-sm text-[#A9C5DC]">
-            Espace dédié à l’intercession fraternelle et aux prières exaucées.
+            {ui.prayerSubtitle}
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => setComposerOpen(true)}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] whitespace-nowrap shrink-0"
         >
           <Plus className="h-4 w-4" />
-          <span>Déposer un sujet de prière</span>
+          <span>{ui.prayerNewBtn}</span>
         </button>
       </header>
 
@@ -124,15 +127,16 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {(['Toutes', ...PRAYER_CATEGORIES] as const).map((cat) => (
           <button
+            type="button"
             key={cat}
             onClick={() => setFilter(cat)}
             className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition whitespace-nowrap shrink-0 border ${
               filter === cat
                 ? 'border-[#D4AF37] bg-[#D4AF37]/18 text-[#E5CA70]'
-                : 'border-[#A9C5DC]/16 bg-[#142B50]/50 text-[#A9C5DC] hover:text-white'
+                : 'border-[#A9C5DC]/14 bg-[#102244]/65 text-[#A9C5DC] hover:text-white'
             }`}
           >
-            {cat}
+            {cat === 'Toutes' ? ui.prayerAllFilter : cat}
           </button>
         ))}
       </div>
@@ -140,7 +144,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
       {/* Prayer stream */}
       <div className="space-y-4">
         {filtered.length === 0 ? (
-          <div className="rounded-3xl border border-[#A9C5DC]/15 bg-[#142B50]/50 py-12 px-6 text-center text-sm text-[#A9C5DC]">
+          <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/65 py-12 px-6 text-center text-sm text-[#A9C5DC]">
             Aucune demande de prière dans cette catégorie pour le moment.
           </div>
         ) : (
@@ -153,7 +157,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
             return (
               <article
                 key={req.id}
-                className="rounded-3xl border border-[#A9C5DC]/16 bg-[#142B50]/70 p-5 sm:p-6"
+                className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/85 p-5 sm:p-6 shadow-xl"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#A9C5DC]">
@@ -229,10 +233,10 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                       {hasPrayed ? (
                         <>
                           <CheckCircle2 className="h-4 w-4 text-[#D4AF37]" />
-                          <span>Tu pries pour ce sujet</span>
+                          <span>{ui.prayerPrayedBtn}</span>
                         </>
                       ) : (
-                        <span>Je prie pour toi 🙏</span>
+                        <span>{ui.prayerPrayBtn} 🙏</span>
                       )}
                     </button>
 
@@ -299,12 +303,12 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
 
       {/* Modal: submit prayer request */}
       {composerOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#060D20]/80 p-0 sm:p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#060D20]/80 p-0 sm:p-4 backdrop-blur-sm">
           <form
             onSubmit={handleCreate}
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6 space-y-4"
+            className="w-full max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] overflow-hidden shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-4">
+            <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/12 px-5 py-4">
               <h2 className="font-display text-2xl text-white">Déposer un sujet de prière</h2>
               <button
                 type="button"
@@ -316,64 +320,75 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
               </button>
             </div>
 
-            <div>
-              <label className="block text-xs text-[#A9C5DC] mb-1">Titre (facultatif)</label>
-              <input
-                type="text"
-                maxLength={120}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ex : Entretien important demain"
-                className="w-full min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
-              />
-            </div>
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-[#A9C5DC] mb-1">Titre (facultatif)</label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Ex : Entretien important"
+                    className="w-full min-h-[42px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs text-[#A9C5DC] mb-1">Catégorie</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as PrayerCategory)}
-                className="w-full min-h-[44px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                <div>
+                  <label className="block text-xs text-[#A9C5DC] mb-1">Catégorie</label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as PrayerCategory)}
+                    className="w-full min-h-[42px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                  >
+                    {PRAYER_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs text-[#A9C5DC]">Description du sujet</label>
+                  <span className="text-[11px] text-[#A9C5DC]/70 tabular-nums">
+                    {content.length} / 1000
+                  </span>
+                </div>
+                <textarea
+                  rows={4}
+                  required
+                  minLength={5}
+                  maxLength={1000}
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  placeholder="Confiez ce que vous souhaitez porter dans la prière…"
+                  className="w-full rounded-2xl border border-[#A9C5DC]/25 bg-[#0A1633] p-3.5 text-sm text-white placeholder-[#A9C5DC]/45 leading-relaxed focus:border-[#D4AF37] focus:outline-none resize-none"
+                />
+              </div>
+
+              {/* Publish button directly under the prayer box */}
+              <button
+                type="submit"
+                disabled={submitting || content.trim().length < 5}
+                className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-5 text-sm font-bold text-[#0A1633] shadow-lg transition hover:bg-[#E5CA70] disabled:opacity-50"
               >
-                {PRAYER_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                <Send className="h-4 w-4" />
+                <span>{submitting ? 'Publication…' : ui.prayerSubmitBtn}</span>
+              </button>
+
+              <label className="flex items-center gap-2.5 rounded-xl border border-[#A9C5DC]/14 bg-[#0A1633]/55 px-3.5 py-2.5 text-xs text-[#A9C5DC] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isAnonymous}
+                  onChange={(e) => setIsAnonymous(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[#D4AF37]"
+                />
+                <span>Publier de manière anonyme (« Anonymat »)</span>
+              </label>
             </div>
-
-            <div>
-              <label className="block text-xs text-[#A9C5DC] mb-1">Description du sujet</label>
-              <textarea
-                rows={4}
-                required
-                minLength={5}
-                maxLength={1000}
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                placeholder="Confiez ce que vous souhaitez porter dans la prière…"
-                className="w-full rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] p-3.5 text-sm text-white placeholder-[#A9C5DC]/45 focus:border-[#D4AF37] focus:outline-none"
-              />
-            </div>
-
-            <label className="flex items-center gap-2.5 text-xs text-[#A9C5DC] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isAnonymous}
-                onChange={(e) => setIsAnonymous(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#D4AF37]"
-              />
-              <span>Publier de manière anonyme (« Anonymat »)</span>
-            </label>
-
-            <button
-              type="submit"
-              disabled={submitting || content.trim().length < 5}
-              className="w-full min-h-[48px] rounded-xl bg-[#D4AF37] text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] disabled:opacity-50"
-            >
-              {submitting ? 'Publication…' : 'Confier à l’intercession'}
-            </button>
           </form>
         </div>
       )}

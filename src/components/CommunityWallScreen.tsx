@@ -25,6 +25,7 @@ import {
   type CommunityPost,
   type CommunityReactionType,
 } from '../types/destina';
+import { useUI } from '../context/LanguageContext';
 import { WALLPAPER_COLLECTIONS, getWallpaperById } from '../data/wallpapers';
 
 interface CommunityWallScreenProps {
@@ -93,6 +94,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
   onViewPost,
   onReportPost,
 }) => {
+  const { ui } = useUI();
   const [filter, setFilter] = useState<'Toutes' | CommunityCategory>('Toutes');
   const feedRef = useRef<HTMLDivElement>(null);
   const inFlightViewIdsRef = useRef<Set<string>>(new Set());
@@ -286,41 +288,41 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
     <div className="space-y-4 pb-8">
       <header>
         <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white">
-          Mur communautaire
+          {ui.wallTitle}
         </h1>
         <p className="mt-1 text-xs sm:text-sm text-[#A9C5DC]">
-          Exprime-toi librement et en tout anonymat dans le respect et la bienveillance.
+          {ui.wallSubtitle}
         </p>
       </header>
 
-      {/* Quick composer bar (inspired by Yolli) */}
-      <div className="rounded-2xl border border-[#A9C5DC]/20 bg-[#142B50]/85 p-2.5 shadow-lg space-y-2">
+      {/* Quick composer bar */}
+      <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/85 p-3 shadow-xl space-y-2.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#D4AF37]/40 bg-[#0A1633] text-[#D4AF37]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/30 bg-[#08132B] text-[#D4AF37]">
             <UserRound className="h-5 w-5" />
           </div>
           <button
             type="button"
             onClick={() => openNewComposer(false)}
-            className="flex-1 min-h-[42px] rounded-full border border-[#A9C5DC]/20 bg-[#0A1633]/80 px-4 text-left text-sm text-[#A9C5DC]/85 transition hover:border-[#D4AF37]/60 hover:text-white"
+            className="flex-1 min-h-[44px] rounded-2xl border border-[#A9C5DC]/16 bg-[#08132B]/80 px-4 text-left text-sm text-[#A9C5DC]/85 transition hover:border-[#D4AF37]/55 hover:text-white"
           >
-            Exprime-toi anonymement…
+            {ui.wallComposePlaceholder}
           </button>
           <button
             type="button"
             onClick={() => openNewComposer(true)}
-            aria-label="Choisir un thème"
-            title="Thème"
-            className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#D4AF37]/15 px-3 text-xs font-semibold text-[#E5CA70] transition hover:bg-[#D4AF37]/25"
+            aria-label={ui.wallThemeBtn}
+            title={ui.wallThemeBtn}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl border border-[#D4AF37]/35 bg-[#D4AF37]/15 px-3.5 text-xs font-semibold text-[#E5CA70] transition hover:bg-[#D4AF37]/25"
           >
             <Palette className="h-4 w-4" />
-            <span className="hidden sm:inline">Thème</span>
+            <span className="hidden sm:inline">{ui.wallThemeBtn}</span>
           </button>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-[#A9C5DC]/10 pt-1.5 px-1 text-[11px] text-[#A9C5DC]">
+        <div className="flex items-center justify-between gap-2 border-t border-[#A9C5DC]/10 pt-2 px-1 text-[11px] text-[#A9C5DC]">
           <span className="truncate">
-            Votre nom sur le mur :{' '}
+            Affiché sous :{' '}
             <strong className="text-[#E5CA70] font-semibold">{activeWallDisplayName}</strong>
           </span>
           <button
@@ -342,12 +344,13 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {(['Toutes', ...COMMUNITY_CATEGORIES] as const).map((cat) => (
           <button
+            type="button"
             key={cat}
             onClick={() => setFilter(cat)}
-            className={`min-h-[36px] rounded-full px-3.5 text-xs font-medium transition whitespace-nowrap shrink-0 border ${
+            className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition whitespace-nowrap shrink-0 border ${
               filter === cat
                 ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#E5CA70]'
-                : 'border-[#A9C5DC]/16 bg-[#142B50]/55 text-[#A9C5DC] hover:text-white'
+                : 'border-[#A9C5DC]/14 bg-[#102244]/65 text-[#A9C5DC] hover:text-white'
             }`}
           >
             {cat}
@@ -374,12 +377,12 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
               <article
                 key={post.id}
                 data-post-id={post.id}
-                className="relative rounded-3xl border border-[#A9C5DC]/20 bg-[#122446]/95 shadow-xl overflow-visible"
+                className="relative rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/88 shadow-xl overflow-visible"
               >
                 {/* Card Header */}
                 <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D4AF37]/35 bg-[#0A1633] text-[#D4AF37]">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/28 bg-[#08132B] text-[#D4AF37]">
                       <UserRound className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
@@ -388,12 +391,13 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                           {post.authorPseudo || getAnonymousTag(post.authorId)}
                         </span>
                         {isMine && (
-                          <span className="inline-flex items-center rounded-full bg-[#D4AF37]/25 px-2 py-0.5 text-[10px] font-semibold text-[#E5CA70] border border-[#D4AF37]/45">
-                            Auteur
-                          </span>
+                          <>
+                            <span className="text-[#A9C5DC]/50" aria-hidden="true">·</span>
+                            <span className="font-medium text-[#E5CA70]">Moi</span>
+                          </>
                         )}
-                        <span className="text-[#A9C5DC]/60" aria-hidden="true">·</span>
-                        <span className="text-[#A9C5DC]/85">{formatRelativeDate(post.createdAtMs)}</span>
+                        <span className="text-[#A9C5DC]/50" aria-hidden="true">·</span>
+                        <span className="text-[#A9C5DC]/80">{formatRelativeDate(post.createdAtMs)}</span>
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] text-[#D4AF37]/90 font-medium">
                         <span>{post.category}</span>
@@ -692,7 +696,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                   }`}
                 >
                   <Palette className="h-4 w-4 text-[#D4AF37]" />
-                  <span>Thème</span>
+                  <span>{ui.wallThemeBtn}</span>
                   <span
                     aria-hidden="true"
                     className={`h-3.5 w-3.5 rounded-full border border-white/40 ${activeWallpaper.styleClass}`}
@@ -707,12 +711,12 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                   {submitting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Publication…</span>
+                      <span>…</span>
                     </>
                   ) : (
                     <>
                       <Send className="h-4 w-4" />
-                      <span>{editingPost ? 'Enregistrer' : 'Publier'}</span>
+                      <span>{editingPost ? ui.save : ui.wallPublishBtn}</span>
                     </>
                   )}
                 </button>
@@ -879,13 +883,13 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                   value={commentDraft}
                   onChange={(e) => setCommentDraft(e.target.value)}
                   maxLength={500}
-                  placeholder={`Commenter en tant que ${activeWallDisplayName}…`}
+                  placeholder={ui.wallCommentPlaceholder}
                   className="flex-1 min-h-[44px] rounded-full border border-[#A9C5DC]/25 bg-[#142B50] px-4 text-sm text-white placeholder-[#A9C5DC]/60 focus:border-[#D4AF37] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!commentDraft.trim() || sendingComment}
-                  aria-label="Publier le commentaire"
+                  aria-label={ui.wallPublishBtn}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#D4AF37] text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] disabled:opacity-40"
                 >
                   {sendingComment ? (
