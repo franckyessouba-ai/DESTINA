@@ -237,6 +237,34 @@ export interface RevealedEncounter {
   isDemo?: boolean;
 }
 
+export interface AdminBottleOverview {
+  id: string;
+  senderId: string;
+  senderGender: Gender;
+  targetGender: TargetGender;
+  targetReason?: string;
+  recipientId?: string;
+  category: BottleCategory;
+  confession?: string;
+  shareConfession?: boolean;
+  preferredConfession?: string;
+  status: BottleRecord['status'];
+  encounterId?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  encounter?: {
+    id: string;
+    status: string;
+    participantA: string;
+    participantB: string;
+    startedAtMs: number;
+    endsAtMs: number;
+    revealOpensAtMs: number;
+    decisionA: string;
+    decisionB: string;
+  };
+}
+
 export const COMMUNITY_REACTION_TYPES = [
   'like',
   'heart',

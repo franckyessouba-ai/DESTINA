@@ -6,7 +6,7 @@ import {
   signOut as fbSignOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
-import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { CheckCircle2, Info, X } from 'lucide-react';
 import { HomeScreen } from './components/HomeScreen';
 import { NavigationBar } from './components/NavigationBar';
@@ -146,6 +146,7 @@ import {
   fetchPrayerRequests,
   findRandomEligibleBottle,
   getMyDecision,
+  getOrRestoreEncounterForBottle,
   getRevealedEncounter,
   getUserProfile,
   launchBottle,
@@ -280,6 +281,8 @@ export default function App() {
   // Navigation
   const [screen, setScreen] = useState<AppScreen>('home');
   const [bottleTab, setBottleTab] = useState<BottleViewMode>('hub');
+
+
   const [currentLang, setCurrentLangState] = useState<LanguageCode>(() => {
     try {
       const saved = localStorage.getItem('destina_lang');
@@ -319,6 +322,28 @@ export default function App() {
   const [encounters, setEncounters] = useState<EncounterRecord[]>([]);
   const [selectedEncounterId, setSelectedEncounterId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+
+  // Handle mobile swipe-to-go-back / browser back gestures to avoid exiting app from chat/subscreens
+  useEffect(() => {
+    window.history.replaceState({ destinaRoot: true }, '');
+
+    const handlePopState = (e: PopStateEvent) => {
+      if (chatOpen) {
+        setChatOpen(false);
+        window.history.pushState({ destinaRoot: true }, '');
+        e.preventDefault();
+      } else if (screen !== 'home') {
+        setScreen('home');
+        window.history.pushState({ destinaRoot: true }, '');
+        e.preventDefault();
+      } else {
+        window.history.pushState({ destinaRoot: true }, '');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [chatOpen, screen]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [lastMessagesByEncounter, setLastMessagesByEncounter] = useState<
     Record<string, ChatMessage | undefined>
@@ -634,7 +659,7 @@ export default function App() {
     return () => unsub();
   }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
 
-  // Real-time Encounters listener (active + revealed conversations)
+  // Real-time Encounters listener (active + revealed conversations with multi-query & bottle reconciliation)
   useEffect(() => {
     if (!authReady || isDemoMode || !userProfile?.uid) return;
     const uid = userProfile.uid;
@@ -642,93 +667,160 @@ export default function App() {
     let initialLoaded = false;
     const knownIds = new Set<string>();
     const fetchedRevealedIds = new Set<string>();
+    const encounterDocsMap = new Map<string, EncounterRecord>();
 
-    const encQuery = query(
+    const updateCombinedEncounters = () => {
+      const list = Array.from(encounterDocsMap.values())
+        .filter((e) => e.status === 'active' || e.status === 'revealed')
+        .sort((a, b) => {
+          if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
+          return b.startedAtMs - a.startedAtMs;
+        });
+
+      setEncounters(list);
+
+      const liveActiveIds = list
+        .filter((e) => e.status === 'active')
+        .map((e) => e.id)
+        .slice(0, MAX_ACTIVE_ENCOUNTERS);
+      const prof = userProfileRef.current;
+      if (prof) {
+        const prevIds = prof.activeEncounterIds || [];
+        const sameIds =
+          prevIds.length === liveActiveIds.length &&
+          prevIds.every((id, idx) => id === liveActiveIds[idx]);
+        const expectedPrimary = liveActiveIds[0] || '';
+        const expectedStatus = liveActiveIds.length > 0 ? 'active_encounter' : 'available';
+        if (!sameIds || (prof.activeEncounterId || '') !== expectedPrimary) {
+          void updateUserProfile(uid, {
+            status: expectedStatus,
+            activeEncounterId: expectedPrimary,
+            activeEncounterIds: liveActiveIds,
+          });
+          setUserProfile((p) =>
+            p
+              ? {
+                  ...p,
+                  status: expectedStatus,
+                  activeEncounterId: expectedPrimary,
+                  activeEncounterIds: liveActiveIds,
+                }
+              : p
+          );
+        }
+      }
+
+      const missingRevealed = list.filter(
+        (e) => e.status === 'revealed' && !fetchedRevealedIds.has(e.id)
+      );
+      if (missingRevealed.length > 0) {
+        missingRevealed.forEach((e) => fetchedRevealedIds.add(e.id));
+        void fetchMyRevealedEncounters(uid).then((map) => {
+          setRevealedByEncounterId(map);
+        });
+      }
+
+      if (!initialLoaded) {
+        list.forEach((e) => knownIds.add(e.id));
+        initialLoaded = true;
+        return;
+      }
+
+      list.forEach((e) => {
+        if (!knownIds.has(e.id)) {
+          knownIds.add(e.id);
+          if (e.status === 'active' && e.participantA === uid) {
+            showToast('Quelqu’un a ouvert votre bouteille ! Une rencontre de 96h commence.', 'gold');
+            if (notifEnabled) {
+              void showDeviceNotification(
+                'DESTINA · Bouteille acceptée',
+                'Votre bouteille a trouvé écho ! Une rencontre anonyme de 96h vient de s’ouvrir.',
+                `enc-${e.id}`
+              );
+            }
+          }
+        }
+      });
+    };
+
+    const processSnapshot = (snap: any) => {
+      snap.docs.forEach((d: any) => {
+        const parsed = parseEncounterDoc(d.id, d.data());
+        encounterDocsMap.set(d.id, parsed);
+
+        // Auto-heal missing or incomplete participants array in Firestore doc
+        const raw = d.data();
+        if (!Array.isArray(raw.participants) || raw.participants.length < 2) {
+          const pA = raw.participantA;
+          const pB = raw.participantB;
+          if (pA && pB) {
+            updateDoc(doc(db, 'encounters', d.id), {
+              participants: [pA, pB],
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
+        }
+      });
+      updateCombinedEncounters();
+    };
+
+    // 1. Query by participants array
+    const qParticipants = query(
       collection(db, 'encounters'),
       where('participants', 'array-contains', uid),
       limit(25)
     );
-    const unsub = onSnapshot(
-      encQuery,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => parseEncounterDoc(d.id, d.data()))
-          .filter((e) => e.status === 'active' || e.status === 'revealed')
-          .sort((a, b) => {
-            if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
-            return b.startedAtMs - a.startedAtMs;
-          });
+    // 2. Query by participantA
+    const qPartA = query(
+      collection(db, 'encounters'),
+      where('participantA', '==', uid),
+      limit(25)
+    );
+    // 3. Query by participantB
+    const qPartB = query(
+      collection(db, 'encounters'),
+      where('participantB', '==', uid),
+      limit(25)
+    );
 
-        setEncounters(list);
-
-        const liveActiveIds = list
-          .filter((e) => e.status === 'active')
-          .map((e) => e.id)
-          .slice(0, MAX_ACTIVE_ENCOUNTERS);
-        const prof = userProfileRef.current;
-        if (prof) {
-          const prevIds = prof.activeEncounterIds || [];
-          const sameIds =
-            prevIds.length === liveActiveIds.length &&
-            prevIds.every((id, idx) => id === liveActiveIds[idx]);
-          const expectedPrimary = liveActiveIds[0] || '';
-          const expectedStatus = liveActiveIds.length > 0 ? 'active_encounter' : 'available';
-          if (!sameIds || (prof.activeEncounterId || '') !== expectedPrimary) {
-            void updateUserProfile(uid, {
-              status: expectedStatus,
-              activeEncounterId: expectedPrimary,
-              activeEncounterIds: liveActiveIds,
-            });
-            setUserProfile((p) =>
-              p
-                ? {
-                    ...p,
-                    status: expectedStatus,
-                    activeEncounterId: expectedPrimary,
-                    activeEncounterIds: liveActiveIds,
-                  }
-                : p
-            );
-          }
-        }
-
-        const missingRevealed = list.filter(
-          (e) => e.status === 'revealed' && !fetchedRevealedIds.has(e.id)
-        );
-        if (missingRevealed.length > 0) {
-          missingRevealed.forEach((e) => fetchedRevealedIds.add(e.id));
-          void fetchMyRevealedEncounters(uid).then((map) => {
-            setRevealedByEncounterId(map);
-          });
-        }
-
-        if (!initialLoaded) {
-          list.forEach((e) => knownIds.add(e.id));
-          initialLoaded = true;
-          return;
-        }
-
-        list.forEach((e) => {
-          if (!knownIds.has(e.id)) {
-            knownIds.add(e.id);
-            if (e.status === 'active' && e.participantA === uid) {
-              showToast('Quelqu’un a ouvert votre bouteille ! Une rencontre de 96h commence.', 'gold');
-              if (notifEnabled) {
-                void showDeviceNotification(
-                  'DESTINA · Bouteille acceptée',
-                  'Votre bouteille a trouvé écho ! Une rencontre anonyme de 96h vient de s’ouvrir.',
-                  `enc-${e.id}`
-                );
-              }
-            }
-          }
-        });
-      },
+    const unsub1 = onSnapshot(
+      qParticipants,
+      processSnapshot,
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'encounters')
+    );
+    const unsub2 = onSnapshot(
+      qPartA,
+      processSnapshot,
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'encounters')
+    );
+    const unsub3 = onSnapshot(
+      qPartB,
+      processSnapshot,
       (err) => handleListenerErrorSafe(err, OperationType.LIST, 'encounters')
     );
 
-    return () => unsub();
-  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
+    // 4. Background reconciliation with all accepted bottles
+    const reconcileAcceptedBottles = async () => {
+      const accepted = myBottles.filter((b) => b.status === 'accepted');
+      for (const b of accepted) {
+        const key = b.encounterId || b.id;
+        if (!encounterDocsMap.has(key)) {
+          const restored = await getOrRestoreEncounterForBottle(b, uid);
+          if (restored) {
+            encounterDocsMap.set(restored.id, restored);
+            updateCombinedEncounters();
+          }
+        }
+      }
+    };
+    void reconcileAcceptedBottles();
+
+    return () => {
+      unsub1();
+      unsub2();
+      unsub3();
+    };
+  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, myBottles, showToast]);
 
   // Real-time latest message listener across up to 10 conversations (preview + unread detection)
   const encounterKey = encounters.slice(0, 10).map((e) => e.id).join(',');
@@ -2260,6 +2352,31 @@ export default function App() {
     setScreen('bottle');
   }, []);
 
+  const handleOpenEncounterFromBottle = useCallback(
+    async (bottle: BottleRecord) => {
+      if (!userProfile) return;
+      const found = encounters.find(
+        (e) => (bottle.encounterId && e.id === bottle.encounterId) || e.bottleId === bottle.id
+      );
+      if (found) {
+        handleOpenEncounter(found);
+        return;
+      }
+      try {
+        const restored = await getOrRestoreEncounterForBottle(bottle, userProfile.uid);
+        if (restored) {
+          setEncounters((prev) => [restored, ...prev.filter((e) => e.id !== restored.id)]);
+          handleOpenEncounter(restored);
+        } else {
+          showToast('Impossible d’ouvrir cette discussion pour le moment.', 'info');
+        }
+      } catch {
+        showToast('Impossible d’ouvrir cette discussion.', 'info');
+      }
+    },
+    [encounters, handleOpenEncounter, userProfile, showToast]
+  );
+
   const handleOpenRevelationFromEncounter = useCallback(
     async (enc: EncounterRecord) => {
       const cached = revealedByEncounterId[enc.id];
@@ -2583,6 +2700,7 @@ export default function App() {
                 onAcceptBottle={handleAcceptBottle}
                 onDeclineBottle={handleDeclineBottle}
                 onOpenEncounter={handleOpenEncounter}
+                onOpenEncounterFromBottle={handleOpenEncounterFromBottle}
                 onCloseChat={() => {
                   setChatOpen(false);
                   if (screen === 'chat') setScreen('bottle');

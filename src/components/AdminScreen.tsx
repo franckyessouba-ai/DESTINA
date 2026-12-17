@@ -2,16 +2,24 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   CheckCircle2,
+  Clock,
+  Compass,
   Eye,
   EyeOff,
+  HeartHandshake,
   Lock,
+  Mail,
+  MailOpen,
   Plus,
   RefreshCw,
   Search,
   Shield,
   Trash2,
+  Users,
+  Waves,
 } from 'lucide-react';
 import {
   createBibleResourceAdmin,
@@ -23,6 +31,7 @@ import {
   deleteCommunityPost,
   deletePrayerRequestAdmin,
   deleteReportAdmin,
+  fetchAdminBottlesOverview,
   fetchAdminReports,
   fetchAdminReportTarget,
   fetchAdminUsers,
@@ -33,7 +42,9 @@ import {
 import type { BibleResourceDoc, BibleResourceType } from '../types/bible';
 import {
   formatRelativeDate,
+  getGenderSymbol,
   USER_STATUS_LABELS,
+  type AdminBottleOverview,
   type DestinaUser,
   type ReportRecord,
 } from '../types/destina';
@@ -84,9 +95,13 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   onOpenReportsCountChange,
   onNotify,
 }) => {
-  const [tab, setTab] = useState<'moderation' | 'bible'>('moderation');
+  const [tab, setTab] = useState<'moderation' | 'bottles' | 'bible'>('moderation');
   const [reports, setReports] = useState<ReportRecord[]>([]);
   const [users, setUsers] = useState<DestinaUser[]>([]);
+  const [bottles, setBottles] = useState<AdminBottleOverview[]>([]);
+  const [bottlesLoading, setBottlesLoading] = useState(false);
+  const [bottlesFilter, setBottlesFilter] = useState<'all' | 'waiting' | 'accepted' | 'declined'>('all');
+  const [bottlesSearch, setBottlesSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -114,13 +129,33 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   const [resStatus, setResStatus] = useState<'published' | 'draft'>('published');
   const [resSaving, setResSaving] = useState(false);
 
+  const loadBottles = async () => {
+    setBottlesLoading(true);
+    try {
+      const data = await fetchAdminBottlesOverview();
+      setBottles(data);
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Impossible de charger les bouteilles.',
+        'info'
+      );
+    } finally {
+      setBottlesLoading(false);
+    }
+  };
+
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [r, u] = await Promise.all([fetchAdminReports(), fetchAdminUsers()]);
+      const [r, u, b] = await Promise.all([
+        fetchAdminReports(),
+        fetchAdminUsers(),
+        fetchAdminBottlesOverview().catch(() => []),
+      ]);
       setReports(r);
       setUsers(u);
+      if (b) setBottles(b);
       onOpenReportsCountChange?.(r.filter((item) => item.status === 'open').length);
     } catch (err) {
       setError(
@@ -155,7 +190,9 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   }, []);
 
   useEffect(() => {
-    if (tab === 'bible') {
+    if (tab === 'bottles') {
+      void loadBottles();
+    } else if (tab === 'bible') {
       void loadResources();
     }
   }, [tab]);
@@ -184,6 +221,45 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
         (u.wallPseudo || '').toLowerCase().includes(q)
     );
   }, [users, userSearch]);
+
+  const bottleStats = useMemo(() => {
+    const total = bottles.length;
+    const waiting = bottles.filter((b) => b.status === 'waiting').length;
+    const accepted = bottles.filter((b) => b.status === 'accepted').length;
+    const closed = bottles.filter((b) => b.status === 'declined' || b.status === 'expired').length;
+    return { total, waiting, accepted, closed };
+  }, [bottles]);
+
+  const filteredBottles = useMemo(() => {
+    let list = bottles;
+    if (bottlesFilter === 'waiting') {
+      list = list.filter((b) => b.status === 'waiting');
+    } else if (bottlesFilter === 'accepted') {
+      list = list.filter((b) => b.status === 'accepted');
+    } else if (bottlesFilter === 'declined') {
+      list = list.filter((b) => b.status === 'declined' || b.status === 'expired');
+    }
+    const q = bottlesSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((b) => {
+      const sUser = usersById[b.senderId];
+      const rUser = b.recipientId ? usersById[b.recipientId] : undefined;
+      return (
+        b.id.toLowerCase().includes(q) ||
+        b.category.toLowerCase().includes(q) ||
+        (sUser && (
+          sUser.firstName.toLowerCase().includes(q) ||
+          sUser.email.toLowerCase().includes(q) ||
+          (sUser.wallPseudo || '').toLowerCase().includes(q)
+        )) ||
+        (rUser && (
+          rUser.firstName.toLowerCase().includes(q) ||
+          rUser.email.toLowerCase().includes(q) ||
+          (rUser.wallPseudo || '').toLowerCase().includes(q)
+        ))
+      );
+    });
+  }, [bottles, bottlesFilter, bottlesSearch, usersById]);
 
   const syncOpenCount = (nextReports: ReportRecord[]) => {
     onOpenReportsCountChange?.(nextReports.filter((r) => r.status === 'open').length);
@@ -376,7 +452,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin text-[#D4AF37]' : ''}`} />
           </button>
-          <div className="flex items-center gap-2 rounded-2xl border border-[#A9C5DC]/18 bg-[#0A1633]/70 p-1">
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#A9C5DC]/18 bg-[#0A1633]/70 p-1">
             <button
               type="button"
               onClick={() => setTab('moderation')}
@@ -390,6 +466,18 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setTab('bottles')}
+              className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition ${
+                tab === 'bottles'
+                  ? 'bg-[#D4AF37] text-[#0A1633] font-semibold'
+                  : 'text-[#A9C5DC] hover:text-white'
+              }`}
+            >
+              <Waves className="h-3.5 w-3.5" />
+              <span>Bouteilles & Relations ({bottleStats.total})</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setTab('bible')}
               className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition ${
                 tab === 'bible'
@@ -398,7 +486,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              <span>Contenus Bible & Études</span>
+              <span>Contenus Bible</span>
             </button>
           </div>
         </div>
@@ -889,6 +977,306 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             </div>
           )}
         </>
+      )}
+
+      {tab === 'bottles' && (
+        <div className="space-y-6">
+          {/* KPI Summary Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              {
+                label: 'Bouteilles voyagées en mer',
+                val: bottleStats.total,
+                desc: 'Total confié aux flots',
+                icon: Waves,
+                color: 'text-[#D4AF37]',
+              },
+              {
+                label: 'En voyage en mer',
+                val: bottleStats.waiting,
+                desc: 'En attente d’un écho',
+                icon: Compass,
+                color: 'text-sky-300',
+              },
+              {
+                label: 'Relations en cours (96h)',
+                val: bottleStats.accepted,
+                desc: 'Discussions ouvertes',
+                icon: HeartHandshake,
+                color: 'text-emerald-300',
+              },
+              {
+                label: 'Clôturées / Reparties',
+                val: bottleStats.closed,
+                desc: 'Non retenues ou finies',
+                icon: Clock,
+                color: 'text-[#A9C5DC]',
+              },
+            ].map((s) => {
+              const Icon = s.icon;
+              return (
+                <div
+                  key={s.label}
+                  className="rounded-2xl border border-[#A9C5DC]/16 bg-[#142B50]/65 p-4 flex flex-col justify-between"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-[#A9C5DC] font-medium">{s.label}</p>
+                    <Icon className={`h-4 w-4 ${s.color}`} />
+                  </div>
+                  <div className="mt-3">
+                    <p className="font-display text-2xl sm:text-3xl font-semibold text-white">
+                      {s.val}
+                    </p>
+                    <p className="text-[11px] text-[#A9C5DC]/70 mt-0.5">{s.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Privacy Notice Banner */}
+          <div className="rounded-2xl border border-[#D4AF37]/25 bg-[#0A1633]/85 p-4 flex items-start gap-3 text-xs text-[#A9C5DC]">
+            <Lock className="h-5 w-5 text-[#D4AF37] shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-semibold text-white">
+                Supervision du flux & Confidentialité absolue des messages
+              </p>
+              <p className="leading-relaxed">
+                Vous visualisez ici qui communique avec qui (expéditeur, destinataire, date de départ, statut de la relation),
+                sans jamais afficher le contenu privé de la lettre ni les messages échangés.
+              </p>
+            </div>
+          </div>
+
+          {/* Filter Bar & Search */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#A9C5DC]/18 bg-[#0A1633]/70 p-1">
+              {[
+                { id: 'all', label: `Toutes (${bottleStats.total})` },
+                { id: 'waiting', label: `En voyage (${bottleStats.waiting})` },
+                { id: 'accepted', label: `En relation (${bottleStats.accepted})` },
+                { id: 'declined', label: `Clôturées (${bottleStats.closed})` },
+              ].map((f) => (
+                <button
+                  type="button"
+                  key={f.id}
+                  onClick={() => setBottlesFilter(f.id as typeof bottlesFilter)}
+                  className={`min-h-[34px] rounded-xl px-3 text-xs font-medium transition ${
+                    bottlesFilter === f.id
+                      ? 'bg-[#D4AF37] text-[#0A1633] font-semibold shadow-sm'
+                      : 'text-[#A9C5DC] hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative flex-1 sm:max-w-xs">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A9C5DC]/60" />
+              <input
+                type="text"
+                value={bottlesSearch}
+                onChange={(e) => setBottlesSearch(e.target.value)}
+                placeholder="Rechercher membre, email, ID…"
+                className="w-full min-h-[40px] rounded-xl border border-[#A9C5DC]/20 bg-[#102244]/80 pl-9 pr-3 text-xs text-white placeholder-[#A9C5DC]/50 focus:border-[#D4AF37] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* List of Bottles & Relations */}
+          <div className="space-y-3.5">
+            {bottlesLoading && bottles.length === 0 ? (
+              <div className="py-12 text-center text-sm text-[#A9C5DC]">
+                <RefreshCw className="mx-auto h-6 w-6 text-[#D4AF37] animate-spin mb-2" />
+                Chargement des bouteilles en mer…
+              </div>
+            ) : filteredBottles.length === 0 ? (
+              <div className="rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/60 p-8 text-center text-sm text-[#A9C5DC]">
+                Aucune bouteille ne correspond à ces critères.
+              </div>
+            ) : (
+              filteredBottles.map((b) => {
+                const sUser = usersById[b.senderId];
+                const rUser = b.recipientId ? usersById[b.recipientId] : undefined;
+                const isAccepted = b.status === 'accepted';
+                const isWaiting = b.status === 'waiting';
+
+                return (
+                  <div
+                    key={b.id}
+                    className={`rounded-2xl border p-4 sm:p-5 transition shadow-sm ${
+                      isAccepted
+                        ? 'border-[#D4AF37]/35 bg-[#10264C]/80'
+                        : isWaiting
+                        ? 'border-sky-500/25 bg-[#0c1c38]/80'
+                        : 'border-[#A9C5DC]/14 bg-[#0a1633]/60 opacity-80'
+                    }`}
+                  >
+                    {/* Header bar of the bottle card */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#A9C5DC]/10 pb-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[11px] text-[#A9C5DC]/80 font-semibold">
+                          #{b.id.slice(0, 10)}
+                        </span>
+                        <span className="text-[#A9C5DC]/40">·</span>
+                        <span className="font-semibold text-white">{b.category}</span>
+                        <span className="text-[#A9C5DC]/40">·</span>
+                        <span className="text-[#E5CA70]">
+                          {b.targetGender === 'tous' ? 'Ouverte à tous' : 'Sexe opposé'}
+                        </span>
+                        {b.targetReason && (
+                          <span className="hidden sm:inline text-[11px] text-[#A9C5DC]/70 italic">
+                            ({b.targetReason})
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-[#A9C5DC]/70">
+                          {formatRelativeDate(b.createdAtMs)}
+                        </span>
+                        <span
+                          className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                            isAccepted
+                              ? 'bg-[#D4AF37]/20 text-[#E5CA70] border border-[#D4AF37]/30'
+                              : isWaiting
+                              ? 'bg-sky-500/20 text-sky-200 border border-sky-400/30'
+                              : 'bg-white/5 text-[#A9C5DC] border border-white/10'
+                          }`}
+                        >
+                          {isAccepted
+                            ? '🤝 En relation (96h)'
+                            : isWaiting
+                            ? '🌊 En voyage en mer'
+                            : '🔒 Clôturée / Repartie'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Who communicates with whom (Qui communique avec qui) */}
+                    <div className="mt-3.5 grid grid-cols-1 md:grid-cols-11 gap-3 items-center">
+                      {/* Sender Box */}
+                      <div className="md:col-span-5 rounded-xl border border-[#A9C5DC]/14 bg-[#08132B]/80 p-3.5 flex items-start gap-3">
+                        <div className="h-9 w-9 shrink-0 rounded-xl bg-[#142B50] flex items-center justify-center text-sm font-bold text-[#D4AF37] border border-[#D4AF37]/30">
+                          {getGenderSymbol(b.senderGender) || '👤'}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D4AF37]">
+                              Expéditeur (A lancé)
+                            </p>
+                            <span className="text-[10px] text-[#A9C5DC]/60">
+                              {b.senderGender === 'homme' ? 'Homme ♂️' : 'Femme ♀️'}
+                            </span>
+                          </div>
+                          <p className="font-medium text-white truncate text-sm mt-0.5">
+                            {sUser?.firstName || 'Plume Anonyme'}
+                            {sUser?.wallPseudo ? ` (@${sUser.wallPseudo})` : ''}
+                          </p>
+                          <p className="text-[11px] text-[#A9C5DC]/75 truncate">{sUser?.email || b.senderId}</p>
+                          <p className="text-[10px] text-[#A9C5DC]/60 mt-0.5 truncate">
+                            {sUser?.country || 'Pays non précisé'} · {b.confession || sUser?.confession || 'Confession libre'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Direction / Relationship indicator */}
+                      <div className="md:col-span-1 flex flex-col items-center justify-center text-center py-1">
+                        {isAccepted ? (
+                          <div className="flex md:flex-col items-center gap-1 text-[#E5CA70]">
+                            <HeartHandshake className="h-4 w-4 animate-pulse" />
+                            <span className="text-[9px] font-bold uppercase tracking-wider">
+                              En lien
+                            </span>
+                          </div>
+                        ) : isWaiting ? (
+                          <div className="flex md:flex-col items-center gap-1 text-sky-300">
+                            <Waves className="h-4 w-4 animate-destina-float" />
+                            <span className="text-[9px] uppercase tracking-wider">
+                              Flotte
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex md:flex-col items-center gap-1 text-[#A9C5DC]/60">
+                            <Lock className="h-3.5 w-3.5" />
+                            <span className="text-[9px] uppercase">Fin</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Recipient Box */}
+                      <div className="md:col-span-5 rounded-xl border border-[#A9C5DC]/14 bg-[#08132B]/80 p-3.5 flex items-start gap-3">
+                        <div className="h-9 w-9 shrink-0 rounded-xl bg-[#142B50] flex items-center justify-center text-sm font-bold text-[#E5CA70] border border-[#A9C5DC]/20">
+                          {rUser ? getGenderSymbol(rUser.gender) : '🌊'}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A9C5DC]">
+                              Destinataire (A ouvert)
+                            </p>
+                            {rUser?.gender && (
+                              <span className="text-[10px] text-[#A9C5DC]/60">
+                                {rUser.gender === 'homme' ? 'Homme ♂️' : 'Femme ♀️'}
+                              </span>
+                            )}
+                          </div>
+                          {isAccepted && rUser ? (
+                            <>
+                              <p className="font-medium text-white truncate text-sm mt-0.5">
+                                {rUser.firstName}
+                                {rUser.wallPseudo ? ` (@${rUser.wallPseudo})` : ''}
+                              </p>
+                              <p className="text-[11px] text-[#A9C5DC]/75 truncate">{rUser.email || b.recipientId}</p>
+                              <p className="text-[10px] text-[#A9C5DC]/60 mt-0.5 truncate">
+                                {rUser.country || 'Pays non précisé'} · {rUser.confession || 'Confession libre'}
+                              </p>
+                            </>
+                          ) : isWaiting ? (
+                            <p className="text-xs text-sky-200/80 italic mt-2">
+                              En attente sur l’océan (aucun destinataire n’a encore ouvert)
+                            </p>
+                          ) : (
+                            <p className="text-xs text-[#A9C5DC]/60 italic mt-2">
+                              Non acceptée / retournée aux flots
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Encounter live status details & admin close action */}
+                    {isAccepted && b.encounter && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#D4AF37]/20 pt-2.5 text-[11px] text-[#E5CA70]">
+                        <span className="flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>
+                            Rencontre anonyme : débutée {formatRelativeDate(b.encounter.startedAtMs)} · Dévoilement : {b.encounter.decisionA !== 'pending' || b.encounter.decisionB !== 'pending' ? 'Décision(s) en cours' : 'En cours'}
+                          </span>
+                        </span>
+                        {b.encounter.status === 'active' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (confirm('Voulez-vous clôturer cette conversation par mesure de modération ?')) {
+                                await closeEncounterAdmin(b.encounter!.id);
+                                void loadBottles();
+                                onNotify?.('Conversation clôturée par modération.');
+                              }
+                            }}
+                            className="text-rose-300 hover:text-rose-200 underline text-[11px]"
+                          >
+                            Clôturer la conversation (Modération)
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
       )}
 
       {tab === 'bible' && (

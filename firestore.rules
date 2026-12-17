@@ -576,8 +576,18 @@ service cloud.firestore {
     }
 
     match /encounters/{encounterId} {
-      allow get: if isValidId(encounterId) && isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
-      allow list: if isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
+      allow get: if isValidId(encounterId) && isSignedIn() && (
+        existing().participantA == request.auth.uid ||
+        existing().participantB == request.auth.uid ||
+        ('participants' in existing() && request.auth.uid in existing().participants) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().participantA == request.auth.uid ||
+        existing().participantB == request.auth.uid ||
+        ('participants' in existing() && request.auth.uid in existing().participants) ||
+        isAdmin()
+      );
       allow create: if isValidId(encounterId)
         && isSignedIn()
         && isValidEncounter(incoming())
@@ -604,11 +614,14 @@ service cloud.firestore {
           isAdmin() ||
           (
             existing().status == 'active'
-            && request.auth.uid in existing().participants
+            && (
+              existing().participantA == request.auth.uid ||
+              existing().participantB == request.auth.uid ||
+              ('participants' in existing() && request.auth.uid in existing().participants)
+            )
             && incoming().bottleId == existing().bottleId
             && incoming().participantA == existing().participantA
             && incoming().participantB == existing().participantB
-            && incoming().participants == existing().participants
             && incoming().startedAt == existing().startedAt
             && incoming().revealOpensAt == existing().revealOpensAt
             && incoming().endsAt == existing().endsAt
@@ -640,21 +653,39 @@ service cloud.firestore {
           && isOwner(userId)
           && isValidEncounterDecision(incoming(), encounterId, userId)
           && incoming().updatedAt == request.time
-          && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants
+          && (
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantB == request.auth.uid ||
+            ('participants' in get(/databases/$(database)/documents/encounters/$(encounterId)).data && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants)
+          )
           && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status == 'active';
         allow delete: if isValidId(encounterId) && isValidId(userId) && isAdmin();
       }
 
       match /messages/{messageId} {
         allow get: if isValidId(encounterId) && isValidId(messageId) && isSignedIn()
-          && (request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants || isAdmin());
+          && (
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantB == request.auth.uid ||
+            ('participants' in get(/databases/$(database)/documents/encounters/$(encounterId)).data && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants) ||
+            isAdmin()
+          );
         allow list: if isSignedIn()
-          && (request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants || isAdmin());
+          && (
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantB == request.auth.uid ||
+            ('participants' in get(/databases/$(database)/documents/encounters/$(encounterId)).data && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants) ||
+            isAdmin()
+          );
         allow create: if isValidId(encounterId) && isValidId(messageId) && isSignedIn()
           && isValidMessage(incoming(), encounterId)
           && incoming().senderId == request.auth.uid
           && incoming().createdAt == request.time
-          && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants
+          && (
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantB == request.auth.uid ||
+            ('participants' in get(/databases/$(database)/documents/encounters/$(encounterId)).data && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants)
+          )
           && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status in ['active', 'revealed'];
         allow update, delete: if isValidId(encounterId) && isValidId(messageId) && isAdmin();
       }

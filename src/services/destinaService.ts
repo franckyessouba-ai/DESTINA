@@ -28,6 +28,7 @@ import {
   isBottleCompatibleWithGender,
   makeExclusionId,
   oppositeGender,
+  type AdminBottleOverview,
   type BottleCategory,
   type BottleRecord,
   type ChatMessage,
@@ -198,6 +199,33 @@ export async function launchBottle(params: {
   const targetReason = analysis.reason.trim().slice(0, 200);
 
   const uid = params.user.uid;
+  const now = Date.now();
+  const startOfDayMs = new Date(now).setHours(0, 0, 0, 0);
+  try {
+    const q = query(
+      collection(db, 'bottles'),
+      where('senderId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(10)
+    );
+    const snap = await getDocs(q);
+    let launchedTodayCount = 0;
+    snap.docs.forEach((d) => {
+      const data = d.data();
+      if (toMs(data.createdAt) >= startOfDayMs) {
+        launchedTodayCount++;
+      }
+    });
+    if (launchedTodayCount >= 2) {
+      throw new Error('Vous avez atteint la limite de 2 bouteilles lancées par jour. Revenez demain pour en lancer de nouvelles !');
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('limite de 2 bouteilles')) {
+      throw err;
+    }
+    // ignore query errors if offline or index building, fallback to letting launch proceed
+  }
+
   const bottleRef = doc(collection(db, 'bottles'));
   const queueRef = doc(db, 'bottle_queue', bottleRef.id);
   const sharedConfession =
@@ -375,6 +403,33 @@ export async function acceptBottleAndCreateEncounter(
   bottle: IncomingBottle,
   serverNowMs: number
 ): Promise<string> {
+  const now = Date.now();
+  const startOfDayMs = new Date(now).setHours(0, 0, 0, 0);
+  try {
+    const acceptedSnap = await getDocs(
+      query(
+        collection(db, 'bottles'),
+        where('recipientId', '==', user.uid),
+        where('status', '==', 'accepted'),
+        limit(10)
+      )
+    );
+    let acceptedTodayCount = 0;
+    acceptedSnap.docs.forEach((d) => {
+      const data = d.data();
+      if (toMs(data.updatedAt || data.createdAt) >= startOfDayMs) {
+        acceptedTodayCount++;
+      }
+    });
+    if (acceptedTodayCount >= 1) {
+      throw new Error("Vous ne pouvez ouvrir qu'une seule bouteille par jour. Revenez demain pour une nouvelle rencontre !");
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("ne pouvez ouvrir qu'une seule")) {
+      throw err;
+    }
+  }
+
   const encounterRef = doc(collection(db, 'encounters'));
   const bottleRef = doc(db, 'bottles', bottle.bottleId);
   const queueRef = doc(db, 'bottle_queue', bottle.id);
@@ -721,6 +776,89 @@ export async function leaveEncounterEarly(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `encounters/${encounter.id}`);
   }
+}
+
+export async function getOrRestoreEncounterForBottle(
+  bottle: BottleRecord,
+  currentUid: string
+): Promise<EncounterRecord | null> {
+  const encId = bottle.encounterId || bottle.id;
+  try {
+    const encRef = doc(db, 'encounters', encId);
+    const snap = await getDoc(encRef);
+    if (snap.exists()) {
+      const data = snap.data();
+      const userA = data.participantA || bottle.senderId;
+      const userB = data.participantB || bottle.recipientId || currentUid;
+      const parts: string[] = Array.isArray(data.participants) && data.participants.length > 0
+        ? data.participants
+        : [userA, userB];
+
+      if (!Array.isArray(data.participants) || data.participants.length < 2 || !data.participants.includes(currentUid)) {
+        try {
+          await updateDoc(encRef, {
+            participants: [userA, userB],
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // Non-blocking healing
+        }
+      }
+      return parseEncounterDoc(snap.id, {
+        ...data,
+        participants: parts,
+      });
+    }
+
+    // Encounter doc missing in Firestore: rebuild it from the accepted bottle
+    if (bottle.status === 'accepted') {
+      const userA = bottle.senderId;
+      const userB = bottle.recipientId || currentUid;
+      if (!userA || !userB || userA === userB) return null;
+
+      const startedMs = bottle.createdAtMs || Date.now();
+      const startedAt = Timestamp.fromMillis(startedMs);
+      const revealOpensAt = Timestamp.fromMillis(startedMs + HOURS_72_MS);
+      const endsAt = Timestamp.fromMillis(startedMs + HOURS_96_MS);
+
+      const restoredPayload = {
+        bottleId: bottle.id,
+        participantA: userA,
+        participantB: userB,
+        participants: [userA, userB],
+        senderGender: bottle.senderGender,
+        category: bottle.category,
+        openingMessage: bottle.content,
+        sharedConfessionA: bottle.shareConfession ? (bottle.confession || '') : '',
+        status: 'active',
+        decisionA: 'pending',
+        decisionB: 'pending',
+        closedBy: '',
+        startedAt,
+        revealOpensAt,
+        endsAt,
+        createdAt: startedAt,
+        updatedAt: serverTimestamp(),
+      };
+
+      try {
+        await setDoc(encRef, restoredPayload);
+        if (bottle.encounterId !== encId) {
+          await updateDoc(doc(db, 'bottles', bottle.id), {
+            encounterId: encId,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (err) {
+        console.error('Non-blocking encounter restore write error:', err);
+      }
+
+      return parseEncounterDoc(encId, restoredPayload);
+    }
+  } catch (err) {
+    console.error('Failed to get or restore encounter for bottle:', err);
+  }
+  return null;
 }
 
 export async function getRevealedEncounter(encounterId: string): Promise<RevealedEncounter | null> {
@@ -1487,6 +1625,75 @@ export async function deleteReportAdmin(reportId: string): Promise<void> {
     await deleteDoc(doc(db, 'reports', reportId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `reports/${reportId}`);
+  }
+}
+
+export async function fetchAdminBottlesOverview(): Promise<AdminBottleOverview[]> {
+  try {
+    const bQuery = query(collection(db, 'bottles'), limit(250));
+    const encQuery = query(collection(db, 'encounters'), limit(250));
+    const [bSnap, encSnap] = await Promise.all([getDocs(bQuery), getDocs(encQuery)]);
+
+    const encMap = new Map<string, {
+      id: string;
+      bottleId: string;
+      status: string;
+      participantA: string;
+      participantB: string;
+      startedAtMs: number;
+      endsAtMs: number;
+      revealOpensAtMs: number;
+      decisionA: string;
+      decisionB: string;
+    }>();
+
+    encSnap.docs.forEach((s) => {
+      const d = s.data();
+      encMap.set(s.id, {
+        id: s.id,
+        bottleId: d.bottleId,
+        status: d.status,
+        participantA: d.participantA,
+        participantB: d.participantB,
+        startedAtMs: toMs(d.startedAt),
+        endsAtMs: toMs(d.endsAt),
+        revealOpensAtMs: toMs(d.revealOpensAt),
+        decisionA: d.decisionA || 'pending',
+        decisionB: d.decisionB || 'pending',
+      });
+    });
+
+    return bSnap.docs
+      .map((s) => {
+        const d = s.data();
+        const sGender: Gender = d.senderGender === 'homme' ? 'homme' : 'femme';
+        const tGender: TargetGender =
+          d.targetGender === 'homme' || d.targetGender === 'femme' || d.targetGender === 'tous'
+            ? d.targetGender
+            : oppositeGender(sGender);
+
+        const enc = d.encounterId ? encMap.get(d.encounterId) : undefined;
+        return {
+          id: s.id,
+          senderId: d.senderId,
+          senderGender: sGender,
+          targetGender: tGender,
+          targetReason: typeof d.targetReason === 'string' ? d.targetReason : '',
+          recipientId: d.recipientId || '',
+          category: d.category,
+          confession: d.confession || '',
+          shareConfession: Boolean(d.shareConfession),
+          preferredConfession: d.preferredConfession || 'Toutes',
+          status: d.status,
+          encounterId: d.encounterId || '',
+          createdAtMs: toMs(d.createdAt),
+          updatedAtMs: toMs(d.updatedAt),
+          encounter: enc,
+        } as AdminBottleOverview;
+      })
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'bottles');
   }
 }
 

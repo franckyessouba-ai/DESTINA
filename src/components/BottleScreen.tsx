@@ -73,6 +73,7 @@ interface BottleScreenProps {
   onAcceptBottle: (bottle: IncomingBottle) => Promise<void>;
   onDeclineBottle: (bottle: IncomingBottle) => Promise<void>;
   onOpenEncounter: (encounter: EncounterRecord) => void;
+  onOpenEncounterFromBottle?: (bottle: BottleRecord) => void;
   onCloseChat: () => void;
   onOpenRevelation: (encounter: EncounterRecord) => void;
   onSendMessage: (text: string) => Promise<{ wasFiltered: boolean; warningMessage: string | null }>;
@@ -112,6 +113,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   onAcceptBottle,
   onDeclineBottle,
   onOpenEncounter,
+  onOpenEncounterFromBottle,
   onCloseChat,
   onOpenRevelation,
   onSendMessage,
@@ -1074,6 +1076,32 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                         <p className="mt-1.5 text-[11px] text-[#A9C5DC]/75">
                           {b.targetReason}
                         </p>
+                      )}
+                      {b.status === 'accepted' && (
+                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#A9C5DC]/12 pt-3">
+                          <span className="text-[11px] font-medium text-[#E5CA70] flex items-center gap-1.5">
+                            <span className="inline-block h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                            Rencontre de 96h ouverte
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLogModalOpen(false);
+                              if (onOpenEncounterFromBottle) {
+                                onOpenEncounterFromBottle(b);
+                              } else {
+                                const enc = encounters.find(
+                                  (e) => (b.encounterId && e.id === b.encounterId) || e.bottleId === b.id
+                                );
+                                if (enc) onOpenEncounter(enc);
+                              }
+                            }}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#D4AF37] px-4 text-xs font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] shadow-md"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            <span>Accéder à la discussion</span>
+                          </button>
+                        </div>
                       )}
                     </article>
                   );
