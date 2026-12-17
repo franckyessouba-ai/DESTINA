@@ -2427,10 +2427,19 @@ export default function App() {
                   setAuthVerifyTick((n) => n + 1);
                   showToast('Compte vérifié — Administration DESTINA débloquée.');
                 } catch (err) {
-                  showToast(
-                    err instanceof Error ? err.message : 'Connexion Google annulée.',
-                    'info'
-                  );
+                  const code = (err as { code?: string })?.code || '';
+                  if (code === 'auth/unauthorized-domain') {
+                    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+                    showToast(
+                      `Domaine « ${host} » non autorisé pour Google dans Firebase. Utilisez « Envoyer l’e-mail de vérification » juste à côté ou ajoutez ce domaine dans Firebase Console.`,
+                      'info'
+                    );
+                  } else {
+                    showToast(
+                      err instanceof Error ? err.message : 'Connexion Google annulée.',
+                      'info'
+                    );
+                  }
                 }
               }}
               onSendAdminVerification={async () => {

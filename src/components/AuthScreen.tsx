@@ -47,6 +47,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
   const mapAuthError = (err: unknown): string => {
     const code = (err as { code?: string })?.code || '';
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    if (code === 'auth/unauthorized-domain') {
+      return `Connexion Google bloquée : le domaine « ${host} » n’est pas encore autorisé dans Firebase Console (Authentication > Paramètres > Domaines autorisés). Ajoutez « ${host} » dans votre console Firebase, ou connectez-vous immédiatement par e-mail et mot de passe ci-dessous.`;
+    }
+    if (code === 'auth/popup-blocked') {
+      return 'La fenêtre de connexion Google a été bloquée par votre navigateur. Autorisez les pop-ups ou utilisez la connexion par e-mail ci-dessous.';
+    }
     if (code === 'auth/operation-not-allowed') {
       return "La connexion par e-mail n'est pas encore activée dans la console Firebase. Utilisez le bouton Google ci-dessus ou activez le fournisseur E-mail/Mot de passe dans Firebase Authentication.";
     }
