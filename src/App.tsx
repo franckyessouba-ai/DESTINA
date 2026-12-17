@@ -100,6 +100,7 @@ import {
   showDeviceNotification,
   type BrowserNotifPermission,
 } from './lib/browserNotifications';
+import { analyzeBottleAudience } from './lib/bottleAudience';
 import {
   ADMIN_EMAIL,
   auth,
@@ -174,6 +175,7 @@ import {
   DEMO_PRAYER_REQUESTS,
   HOURS_72_MS,
   HOURS_96_MS,
+  isBottleCompatibleWithGender,
   MAX_ACTIVE_ENCOUNTERS,
   oppositeGender,
   type AppScreen,
@@ -194,11 +196,12 @@ import {
   type PrayerCategory,
   type PrayerComment,
   type PrayerRequest,
-  type PrayerStatus,
   type PreferredConfession,
+  type PrayerStatus,
   type ReportRecord,
   type RevealedEncounter,
   type RevelationDecision,
+  type TargetGender,
 } from './types/destina';
 import { SUPPORTED_LANGUAGES, type LanguageCode } from './data/translations';
 
@@ -246,9 +249,8 @@ function toMillis(val: any): number {
 }
 
 function getEligibleDemoBottles(userGender: Gender): IncomingBottle[] {
-  const requiredSender = oppositeGender(userGender);
-  return DEMO_INCOMING_BOTTLES.filter(
-    (b) => b.senderGender === requiredSender && b.targetGender === userGender
+  return DEMO_INCOMING_BOTTLES.filter((b) =>
+    isBottleCompatibleWithGender(b.senderGender, b.targetGender, userGender)
   );
 }
 
@@ -854,7 +856,6 @@ export default function App() {
     }
     const uid = userProfile.uid;
     const userGender = userProfile.gender;
-    const requiredSender = oppositeGender(userGender);
     const notifEnabled = userProfile.notificationsEnabled;
     let initialLoaded = false;
     const knownIds = new Set<string>();
@@ -862,8 +863,7 @@ export default function App() {
     const bQuery = query(
       collection(db, 'bottle_queue'),
       where('status', '==', 'waiting'),
-      where('targetGender', '==', userGender),
-      limit(20)
+      limit(60)
     );
     const unsub = onSnapshot(
       bQuery,
@@ -874,7 +874,7 @@ export default function App() {
           const d = docSnap.data();
           if (d.senderId === uid) return;
           if (blockedSet.has(d.senderId) || excludedUserIds.has(d.senderId)) return;
-          if (d.senderGender !== requiredSender || d.targetGender !== userGender) return;
+          if (!isBottleCompatibleWithGender(d.senderGender, d.targetGender, userGender)) return;
           if (
             d.preferredConfession &&
             d.preferredConfession !== 'Toutes' &&
@@ -896,6 +896,7 @@ export default function App() {
             senderId: d.senderId,
             senderGender: d.senderGender,
             targetGender: d.targetGender,
+            targetReason: typeof d.targetReason === 'string' ? d.targetReason : '',
             content: d.content,
             category: d.category,
             sharedConfession: d.sharedConfession || '',
@@ -1298,15 +1299,23 @@ export default function App() {
     category: BottleCategory;
     shareConfession: boolean;
     preferredConfession: PreferredConfession;
-  }) => {
-    if (!userProfile) return;
+  }): Promise<{ targetGender: TargetGender; targetReason: string }> => {
+    if (!userProfile) {
+      throw new Error('Profil utilisateur indisponible.');
+    }
     if (isDemoMode) {
       const senderGender: Gender = userProfile.gender || 'femme';
+      const analysis = await analyzeBottleAudience({
+        category: payload.category,
+        content: payload.content,
+        senderGender,
+      });
       const demoBottle: BottleRecord = {
         id: `demo-sent-${Date.now()}`,
         senderId: userProfile.uid,
         senderGender,
-        targetGender: oppositeGender(senderGender),
+        targetGender: analysis.targetGender,
+        targetReason: analysis.reason,
         recipientId: '',
         content: payload.content,
         category: payload.category,
@@ -1321,17 +1330,21 @@ export default function App() {
       };
       setMyBottles((prev) => [demoBottle, ...prev]);
       setUserProfile((p) => (p && !p.activeEncounterId ? { ...p, status: 'waiting_bottle' } : p));
-      return;
+      return { targetGender: analysis.targetGender, targetReason: analysis.reason };
     }
 
-    const newId = await launchBottle({ user: userProfile, ...payload });
+    const result = await launchBottle({ user: userProfile, ...payload });
     const updatedBottles = await fetchMyBottles(userProfile.uid);
     setMyBottles(updatedBottles);
     if (!userProfile.activeEncounterId) {
       setUserProfile((p) => (p ? { ...p, status: 'waiting_bottle' } : p));
     }
-    showToast('Votre bouteille a été confiée à la mer.');
-    void newId;
+    showToast(
+      result.targetGender === 'tous'
+        ? 'Bouteille lancée · ouverte à tous (femmes et hommes).'
+        : 'Bouteille lancée · destinée au sexe opposé.'
+    );
+    return { targetGender: result.targetGender, targetReason: result.targetReason };
   };
 
   const handleSearchIncoming = async () => {
@@ -1363,8 +1376,11 @@ export default function App() {
       );
       return;
     }
-    if (!userProfile.gender || bottle.senderGender === userProfile.gender || bottle.targetGender !== userProfile.gender) {
-      showToast('Cette bouteille n’est pas compatible avec votre profil (Homme ↔ Femme uniquement).', 'info');
+    if (
+      !userProfile.gender ||
+      !isBottleCompatibleWithGender(bottle.senderGender, bottle.targetGender, userProfile.gender)
+    ) {
+      showToast('Cette bouteille n’est pas compatible avec votre profil.', 'info');
       return;
     }
     if (isDemoMode || bottle.isDemo) {

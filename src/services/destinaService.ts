@@ -18,12 +18,14 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { analyzeBottleAudience } from '../lib/bottleAudience';
 import { filterContactInfo, type ContactFilterResult } from '../lib/contactFilter';
 import { moderateText } from '../lib/moderationFilter';
 import {
   getAnonymousTag,
   HOURS_72_MS,
   HOURS_96_MS,
+  isBottleCompatibleWithGender,
   makeExclusionId,
   oppositeGender,
   type BottleCategory,
@@ -46,6 +48,7 @@ import {
   type PreferredConfession,
   type ReportRecord,
   type RevealedEncounter,
+  type TargetGender,
 } from '../types/destina';
 
 function toMs(val: unknown): number {
@@ -179,14 +182,22 @@ export async function launchBottle(params: {
   category: BottleCategory;
   shareConfession: boolean;
   preferredConfession: PreferredConfession;
-}): Promise<string> {
+}): Promise<{ id: string; targetGender: TargetGender; targetReason: string }> {
   const senderGender = params.user.gender;
   if (senderGender !== 'homme' && senderGender !== 'femme') {
     throw new Error('Veuillez renseigner votre sexe dans votre profil avant d’envoyer une bouteille.');
   }
-  const targetGender = oppositeGender(senderGender);
-  const uid = params.user.uid;
   const trimmed = params.content.trim().slice(0, 600);
+  const analysis = await analyzeBottleAudience({
+    category: params.category,
+    content: trimmed,
+    senderGender,
+  });
+  const targetGender: TargetGender =
+    analysis.targetGender === 'tous' ? 'tous' : oppositeGender(senderGender);
+  const targetReason = analysis.reason.trim().slice(0, 200);
+
+  const uid = params.user.uid;
   const bottleRef = doc(collection(db, 'bottles'));
   const queueRef = doc(db, 'bottle_queue', bottleRef.id);
   const sharedConfession =
@@ -200,6 +211,7 @@ export async function launchBottle(params: {
       senderId: uid,
       senderGender,
       targetGender,
+      targetReason,
       recipientId: '',
       content: trimmed,
       category: params.category,
@@ -216,6 +228,7 @@ export async function launchBottle(params: {
       senderId: uid,
       senderGender,
       targetGender,
+      targetReason,
       content: trimmed,
       category: params.category,
       sharedConfession,
@@ -231,7 +244,7 @@ export async function launchBottle(params: {
       });
     }
     await batch.commit();
-    return bottleRef.id;
+    return { id: bottleRef.id, targetGender, targetReason };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'bottles');
   }
@@ -247,8 +260,8 @@ export async function fetchMyBottles(uid: string): Promise<BottleRecord[]> {
     for (const s of [...sentSnap.docs, ...recvSnap.docs]) {
       const d = s.data();
       const sGender: Gender = d.senderGender === 'homme' ? 'homme' : 'femme';
-      const tGender: Gender =
-        d.targetGender === 'homme' || d.targetGender === 'femme'
+      const tGender: TargetGender =
+        d.targetGender === 'homme' || d.targetGender === 'femme' || d.targetGender === 'tous'
           ? d.targetGender
           : oppositeGender(sGender);
       map.set(s.id, {
@@ -256,6 +269,7 @@ export async function fetchMyBottles(uid: string): Promise<BottleRecord[]> {
         senderId: d.senderId,
         senderGender: sGender,
         targetGender: tGender,
+        targetReason: typeof d.targetReason === 'string' ? d.targetReason : '',
         recipientId: d.recipientId || '',
         content: d.content,
         category: d.category,
@@ -279,14 +293,12 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
   if (userGender !== 'homme' && userGender !== 'femme') {
     throw new Error('Veuillez renseigner votre sexe avant de recevoir une bouteille.');
   }
-  const requiredSenderGender = oppositeGender(userGender);
 
   try {
     const q = query(
       collection(db, 'bottle_queue'),
       where('status', '==', 'waiting'),
-      where('targetGender', '==', userGender),
-      limit(40)
+      limit(60)
     );
     const exclQ = query(
       collection(db, 'encounter_exclusions'),
@@ -318,8 +330,7 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
       const d = docSnap.data();
       if (d.senderId === user.uid) return;
       if (excludedUsers.has(d.senderId)) return;
-      // Strict opposite-gender guarantee (Homme <-> Femme only)
-      if (d.senderGender !== requiredSenderGender || d.targetGender !== userGender) return;
+      if (!isBottleCompatibleWithGender(d.senderGender, d.targetGender, userGender)) return;
       if (
         d.preferredConfession &&
         d.preferredConfession !== 'Toutes' &&
@@ -341,6 +352,7 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
         senderId: d.senderId,
         senderGender: d.senderGender,
         targetGender: d.targetGender,
+        targetReason: typeof d.targetReason === 'string' ? d.targetReason : '',
         content: d.content,
         category: d.category,
         sharedConfession: d.sharedConfession || '',
@@ -393,7 +405,7 @@ export async function acceptBottleAndCreateEncounter(
         throw new Error("Cette bouteille n'est plus disponible.");
       }
       const qData = qSnap.data();
-      if (qData.targetGender !== myGender || qData.senderGender === myGender) {
+      if (!isBottleCompatibleWithGender(qData.senderGender, qData.targetGender, myGender)) {
         throw new Error('Cette bouteille n’est pas compatible avec votre profil.');
       }
 

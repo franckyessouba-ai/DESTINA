@@ -125,7 +125,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       return null;
     }
     if (!gender) {
-      setError('Veuillez préciser si vous êtes une femme ou un homme (nécessaire pour la mise en relation Homme ↔ Femme).');
+      setError('Veuillez préciser si vous êtes une femme ou un homme (nécessaire pour l’orientation des bouteilles).');
       return null;
     }
     const age = calculateAge(birthDate);
@@ -232,7 +232,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </span>
             <p className="mt-1 text-xs text-[#A9C5DC]">
               {tab === 'complete-gender'
-                ? 'Mise à jour requise pour le respect des rencontres Homme ↔ Femme'
+                ? 'Mise à jour requise pour l’orientation intelligente des bouteilles'
                 : tab === 'complete-profile'
                 ? 'Dernière étape pour préserver votre confidentialité'
                 : 'Vos informations personnelles restent strictement privées.'}
@@ -411,9 +411,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           {tab === 'complete-gender' && (
             <form onSubmit={handleCompleteGender} className="mt-5 space-y-4">
               <p className="text-xs text-[#A9C5DC] leading-relaxed">
-                Sur DESTINA, chaque bouteille est strictement remise à une personne du sexe opposé
-                (<strong className="text-white">Femme ↔ Homme</strong>). Veuillez préciser votre sexe
-                pour continuer.
+                Sur DESTINA, les thèmes sentimentaux sont orientés vers le sexe opposé
+                (<strong className="text-white">Femme ↔ Homme</strong>), tandis que les sujets
+                ouverts (conseil, prière, partage) peuvent réunir tout le monde. Veuillez préciser
+                votre sexe pour continuer.
               </p>
               <div>
                 <label className="mb-1.5 block text-xs text-[#A9C5DC]">Je suis</label>
@@ -484,7 +485,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   ))}
                 </div>
                 <p className="mt-1 text-[11px] text-[#A9C5DC]/70">
-                  La bouteille associe strictement un homme et une femme.
+                  Utilisé pour les bouteilles destinées au sexe opposé selon le thème et le message.
                 </p>
               </div>
 

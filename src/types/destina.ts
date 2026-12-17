@@ -3,6 +3,8 @@ export const BOTTLE_CATEGORIES = [
   'Témoignage',
   'Amitié',
   'Romance chrétienne',
+  'Communication',
+  'Conseil',
   'Juste parler',
   'Réflexion biblique',
   'Encouragement',
@@ -14,6 +16,9 @@ export const GENDERS = ['femme', 'homme'] as const;
 
 export type Gender = (typeof GENDERS)[number];
 
+export type TargetGender = Gender | 'tous';
+export type BottleAudienceMode = 'opposite' | 'all';
+
 export const GENDER_LABELS: Record<Gender, string> = {
   femme: 'Femme',
   homme: 'Homme',
@@ -21,6 +26,16 @@ export const GENDER_LABELS: Record<Gender, string> = {
 
 export function oppositeGender(gender: Gender): Gender {
   return gender === 'femme' ? 'homme' : 'femme';
+}
+
+export function isBottleCompatibleWithGender(
+  senderGender: Gender,
+  targetGender: TargetGender,
+  recipientGender?: Gender
+): boolean {
+  if (recipientGender !== 'homme' && recipientGender !== 'femme') return false;
+  if (targetGender === 'tous') return true;
+  return targetGender === recipientGender && senderGender !== recipientGender;
 }
 
 export const CONFESSIONS = [
@@ -133,7 +148,8 @@ export interface BottleRecord {
   id: string;
   senderId: string;
   senderGender: Gender;
-  targetGender: Gender;
+  targetGender: TargetGender;
+  targetReason?: string;
   recipientId: string;
   content: string;
   category: BottleCategory;
@@ -152,7 +168,8 @@ export interface IncomingBottle {
   bottleId: string;
   senderId: string;
   senderGender: Gender;
-  targetGender: Gender;
+  targetGender: TargetGender;
+  targetReason?: string;
   content: string;
   category: BottleCategory;
   sharedConfession: string; // "" if hidden
@@ -478,7 +495,8 @@ export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
     bottleId: 'demo-bottle-m-1',
     senderId: 'demo_sender_m1',
     senderGender: 'homme',
-    targetGender: 'femme',
+    targetGender: 'tous',
+    targetReason: 'Réflexion biblique ouverte à tous (femmes et hommes).',
     content:
       "Bonjour à toi qui trouveras cette bouteille. En ce moment, j'apprends à lâcher prise et à faire confiance au temps de Dieu plutôt qu'au mien. Comment gardes-tu la paix quand tu attends une réponse importante ?",
     category: 'Réflexion biblique',
@@ -494,8 +512,9 @@ export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
     senderId: 'demo_sender_m2',
     senderGender: 'homme',
     targetGender: 'femme',
+    targetReason: 'Rencontre chrétienne orientée vers le sexe opposé.',
     content:
-      "Je n'ai jamais écrit dans une bouteille auparavant, mais l'idée de parler simplement, sans image ni jugement, me touche beaucoup. Si tu cherches un échange chrétien sincère et respectueux, je serais heureux de te lire.",
+      "Je n'ai jamais écrit dans une bouteille auparavant, mais l'idée de parler simplement, sans image ni jugement, me touche beaucoup. Si tu cherches un échange chrétien sincère pour bâtir une belle histoire dans le respect, je serais heureux de te lire.",
     category: 'Romance chrétienne',
     sharedConfession: '',
     preferredConfession: 'Toutes',
@@ -508,10 +527,11 @@ export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
     bottleId: 'demo-bottle-m-3',
     senderId: 'demo_sender_m3',
     senderGender: 'homme',
-    targetGender: 'femme',
+    targetGender: 'tous',
+    targetReason: 'Demande de conseil ouverte à tous (femmes et hommes).',
     content:
-      "Ce matin en lisant le Psaume 23, j'ai compris que même les vallées sombres ont un berger présent à nos côtés. Je confie ce mot à la mer pour encourager quelqu'un qui traverse un moment de doute.",
-    category: 'Encouragement',
+      "J'hésite entre deux orientations professionnelles importantes cette année et j'aimerais recueillir un regard extérieur bienveillant. Quel conseil t'a le plus aidé lors d'un grand choix de vie ?",
+    category: 'Conseil',
     sharedConfession: 'Évangélique',
     preferredConfession: 'Toutes',
     status: 'waiting',
@@ -523,10 +543,11 @@ export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
     bottleId: 'demo-bottle-f-1',
     senderId: 'demo_sender_f1',
     senderGender: 'femme',
-    targetGender: 'homme',
+    targetGender: 'tous',
+    targetReason: 'Échange fraternel ouvert à tous (femmes et hommes).',
     content:
-      "Bonsoir à toi qui ouvres ce message. J'aime la simplicité d'une conversation où l'on découvre d'abord la foi, les valeurs et la douceur des mots avant le reste. Quel passage biblique t'accompagne en ce moment ?",
-    category: 'Réflexion biblique',
+      "Bonsoir à toi qui ouvres ce message. J'aime la simplicité d'une conversation où l'on partage nos lectures, notre foi et nos encouragements. Quel passage biblique t'accompagne en ce moment ?",
+    category: 'Communication',
     sharedConfession: 'Protestant',
     preferredConfession: 'Toutes',
     status: 'waiting',
@@ -539,6 +560,7 @@ export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
     senderId: 'demo_sender_f2',
     senderGender: 'femme',
     targetGender: 'homme',
+    targetReason: 'Démarche sentimentale destinée au sexe opposé.',
     content:
       "Je confie ces lignes à la mer avec paix. J'aimerais échanger dans le respect et la prière avec quelqu'un qui souhaite construire quelque chose de vrai, sans précipitation.",
     category: 'Romance chrétienne',
@@ -553,7 +575,8 @@ export const DEMO_INCOMING_BOTTLES: IncomingBottle[] = [
     bottleId: 'demo-bottle-f-3',
     senderId: 'demo_sender_f3',
     senderGender: 'femme',
-    targetGender: 'homme',
+    targetGender: 'tous',
+    targetReason: 'Témoignage ouvert à tous (femmes et hommes).',
     content:
       "Aujourd'hui je rends grâce pour une petite victoire toute simple : avoir pris le temps de prier avant de répondre avec impatience. Et toi, quelle petite grâce as-tu remarquée cette semaine ?",
     category: 'Témoignage',

@@ -1,3 +1,4 @@
+import { GoogleGenAI } from '@google/genai';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -6,6 +7,13 @@ import { filterContactInfo } from './src/lib/contactFilter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const geminiClient = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    })
+  : null;
 
 async function startServer() {
   const app = express();
@@ -31,6 +39,96 @@ async function startServer() {
     }
     const result = filterContactInfo(rawText);
     res.json(result);
+  });
+
+  // Server-side Gemini analysis of bottle theme + message content to decide opposite-sex vs open-to-all routing
+  app.post('/api/analyze-bottle', async (req, res) => {
+    const category = typeof req.body?.category === 'string' ? req.body.category.trim() : '';
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    const senderGender =
+      req.body?.senderGender === 'homme' || req.body?.senderGender === 'femme'
+        ? req.body.senderGender
+        : 'femme';
+
+    if (!category || content.length < 10 || content.length > 1000) {
+      res.status(400).json({ error: 'Catégorie ou contenu de bouteille invalide.' });
+      return;
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({ error: 'GEMINI_API_KEY non configurée sur le serveur.' });
+      return;
+    }
+
+    const ai =
+      geminiClient ||
+      new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-4-hydrogen',
+        system_instruction:
+          "Tu es le moteur de routage de DESTINA, une application chrétienne de bouteilles à la mer. " +
+          "Ton rôle est d'analyser À LA FOIS le thème choisi et le contenu du message pour déterminer si cette bouteille doit être envoyée exclusivement au sexe opposé ('opposite') ou si n'importe quel sexe peut la recevoir et y répondre ('all'). " +
+          "Règles : " +
+          "1) Choisis 'opposite' si le thème est orienté rencontre sentimentale/couple ('Romance chrétienne') ou si le message exprime une recherche amoureuse, de couple, de fiançailles/mariage, de séduction ou s'adresse explicitement au sexe opposé. " +
+          "2) Choisis 'all' si le thème et le contenu concernent la prière, un conseil de vie/foi, un témoignage, une réflexion biblique, un encouragement, l'amitié, la communication générale ou une discussion ouverte à tous (sauf si le message lui-même exprime clairement une démarche sentimentale ou vise exclusivement le sexe opposé). " +
+          "Réponds uniquement en JSON valide avec `audience` ('opposite' ou 'all') et `reason` (courte phrase claire en français de 60 à 140 caractères expliquant le choix).",
+        input: `Sexe de l'auteur : ${senderGender}\nThème sélectionné : ${category}\nMessage : """${content.slice(0, 600)}"""`,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              audience: {
+                type: 'string',
+                enum: ['opposite', 'all'],
+                description: "'opposite' si exclusivement sexe opposé, 'all' si ouvert aux femmes et aux hommes.",
+              },
+              reason: {
+                type: 'string',
+                description: 'Courte justification en français destinée à l’utilisateur.',
+              },
+            },
+            required: ['audience', 'reason'],
+          },
+        },
+        store: false,
+      });
+
+      const rawOutput = interaction.output_text?.trim();
+      if (!rawOutput) {
+        res.status(502).json({ error: 'Réponse vide du service d’analyse.' });
+        return;
+      }
+
+      const parsed = JSON.parse(rawOutput) as { audience?: string; reason?: string };
+      const audience = parsed.audience === 'opposite' ? 'opposite' : parsed.audience === 'all' ? 'all' : null;
+      if (!audience) {
+        res.status(502).json({ error: 'Format d’analyse inattendu.' });
+        return;
+      }
+
+      const reason =
+        typeof parsed.reason === 'string' && parsed.reason.trim()
+          ? parsed.reason.trim().slice(0, 180)
+          : audience === 'opposite'
+          ? 'Destinée au sexe opposé selon le thème et le message.'
+          : 'Ouverte à tous (femmes et hommes) selon le thème et le message.';
+
+      res.json({ audience, reason });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur d’analyse Gemini.';
+      console.error('Gemini analyze-bottle error:', message);
+      res.status(502).json({ error: message });
+    }
   });
 
   // Mount Vite middleware in development, static dist in production

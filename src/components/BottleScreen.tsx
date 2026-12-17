@@ -17,6 +17,10 @@ import {
 } from 'lucide-react';
 import { useUI } from '../context/LanguageContext';
 import {
+  analyzeBottleAudienceLocal,
+  formatTargetAudienceLabel,
+} from '../lib/bottleAudience';
+import {
   BOTTLE_CATEGORIES,
   formatRelativeDate,
   GENDER_LABELS,
@@ -34,6 +38,7 @@ import {
   type PreferredConfession,
   type RevealedEncounter,
   type RevelationDecision,
+  type TargetGender,
 } from '../types/destina';
 import { AnonymousChatScreen } from './AnonymousChatScreen';
 
@@ -61,7 +66,7 @@ interface BottleScreenProps {
     category: BottleCategory;
     shareConfession: boolean;
     preferredConfession: PreferredConfession;
-  }) => Promise<void>;
+  }) => Promise<{ targetGender: TargetGender; targetReason: string } | void>;
   onSearchIncoming: () => Promise<void>;
   onAcceptBottle: (bottle: IncomingBottle) => Promise<void>;
   onDeclineBottle: (bottle: IncomingBottle) => Promise<void>;
@@ -125,11 +130,25 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   );
   const [shareConfession, setShareConfession] = useState<boolean>(user.shareConfessionDefault);
   const [launchingPhase, setLaunchingPhase] = useState<'idle' | 'animating' | 'sent'>('idle');
+  const [lastSentRouting, setLastSentRouting] = useState<{
+    targetGender: TargetGender;
+    targetReason: string;
+  } | null>(null);
   const [openedBottleIds, setOpenedBottleIds] = useState<Set<string>>(() => new Set());
   const [carouselIndex, setCarouselIndex] = useState(0);
   const touchStartXRef = useRef<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [logFilter, setLogFilter] = useState<'all' | 'waiting' | 'accepted' | 'declined'>('all');
+
+  const liveRoutingPreview = useMemo(
+    () =>
+      analyzeBottleAudienceLocal({
+        category,
+        content,
+        senderGender: user.gender === 'homme' ? 'homme' : 'femme',
+      }),
+    [category, content, user.gender]
+  );
 
   const isAtMaxEncounters = activeEncounterCount >= maxActiveEncounters;
 
@@ -212,17 +231,21 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
       return;
     }
     setLaunchingPhase('animating');
+    setLastSentRouting(null);
     try {
-      await onLaunchBottle({
+      const routing = await onLaunchBottle({
         content: trimmed,
         category,
         shareConfession,
         preferredConfession,
       });
+      if (routing) {
+        setLastSentRouting(routing);
+      }
       window.setTimeout(() => {
         setLaunchingPhase('sent');
         setContent('');
-      }, 1400);
+      }, 1200);
     } catch (err) {
       setLaunchingPhase('idle');
       setFormError(err instanceof Error ? err.message : 'Impossible d’envoyer la bouteille.');
@@ -501,9 +524,11 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
               <div>
                 <h2 className="font-display text-2xl text-white">{ui.bottleWriteHeading}</h2>
                 <p className="text-[11px] text-[#E5CA70]">
-                  {user.gender === 'femme'
-                    ? 'Remise exclusivement à un homme'
-                    : 'Remise exclusivement à une femme'}
+                  {liveRoutingPreview.targetGender === 'tous'
+                    ? 'Audience estimée : Ouverte à tous (Femmes & Hommes)'
+                    : liveRoutingPreview.targetGender === 'homme'
+                    ? 'Audience estimée : Sexe opposé (Homme)'
+                    : 'Audience estimée : Sexe opposé (Femme)'}
                 </p>
               </div>
               <button
@@ -528,7 +553,10 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                     />
                   </div>
                   <p className="mt-4 font-display text-2xl text-[#D4AF37]">
-                    Les vagues emportent votre bouteille…
+                    Analyse du thème et du message…
+                  </p>
+                  <p className="mt-1 text-xs text-[#A9C5DC]">
+                    Les vagues orientent et emportent votre bouteille.
                   </p>
                 </div>
               )}
@@ -541,14 +569,27 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                   <h3 className="mt-4 font-display text-3xl text-white">
                     Ta bouteille est partie.
                   </h3>
-                  <p className="mt-2 text-sm text-[#A9C5DC] leading-relaxed">
+                  {lastSentRouting && (
+                    <div className="mt-3 w-full rounded-2xl border border-[#D4AF37]/30 bg-[#08132B]/75 px-4 py-3 text-left">
+                      <p className="text-xs font-semibold text-[#E5CA70]">
+                        {formatTargetAudienceLabel(lastSentRouting.targetGender)}
+                      </p>
+                      <p className="mt-1 text-xs text-[#A9C5DC] leading-relaxed">
+                        {lastSentRouting.targetReason}
+                      </p>
+                    </div>
+                  )}
+                  <p className="mt-3 text-sm text-[#A9C5DC] leading-relaxed">
                     Dès qu’un membre éligible l’ouvrira et répondra, tu recevras une alerte et ta
                     rencontre de 96 heures apparaîtra dans tes conversations.
                   </p>
                   <div className="mt-6 flex flex-col sm:flex-row gap-3 w-full">
                     <button
                       type="button"
-                      onClick={() => setLaunchingPhase('idle')}
+                      onClick={() => {
+                        setLastSentRouting(null);
+                        setLaunchingPhase('idle');
+                      }}
                       className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 px-4 text-sm font-medium text-white"
                     >
                       Écrire une autre
@@ -577,9 +618,25 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                       value={content}
                       onChange={(e) => setContent(e.target.value.slice(0, MAX_LEN))}
                       rows={5}
-                      placeholder="Écrivez une pensée, une prière, un témoignage ou une question sincère… Aucune donnée personnelle (téléphone, e-mail)."
+                      placeholder="Écrivez une pensée, une prière, une demande de conseil, un témoignage… Aucune donnée personnelle (téléphone, e-mail)."
                       className="w-full rounded-2xl border border-[#A9C5DC]/20 bg-[#08132B]/90 p-4 text-sm text-white placeholder-[#A9C5DC]/45 leading-relaxed focus:border-[#D4AF37] focus:outline-none"
                     />
+                  </div>
+
+                  <div className="rounded-2xl border border-[#A9C5DC]/16 bg-[#08132B]/70 px-4 py-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#E5CA70]">
+                        {liveRoutingPreview.targetGender === 'tous'
+                          ? 'Routage intelligent : Ouverte à tous (Femmes & Hommes)'
+                          : 'Routage intelligent : Sexe opposé uniquement'}
+                      </span>
+                      <span className="text-[11px] text-[#A9C5DC]/75 shrink-0">
+                        Thème + message
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[#A9C5DC] leading-relaxed">
+                      {liveRoutingPreview.reason}
+                    </p>
                   </div>
 
                   <button
@@ -792,8 +849,8 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                     Aucune nouvelle bouteille pour l’instant
                   </h3>
                   <p className="mt-2 text-sm text-[#A9C5DC]">
-                    L’océan est calme pour l’instant. Seules les bouteilles écrites par{' '}
-                    {user.gender === 'femme' ? 'des hommes' : 'des femmes'} vous sont présentées.
+                    L’océan est calme pour l’instant. Les bouteilles ouvertes à tous ou destinées
+                    au sexe opposé apparaîtront ici dès leur arrivée.
                   </p>
                   <button
                     type="button"
@@ -844,6 +901,11 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                             ? ` · ${activeShoreBottle.sharedConfession}`
                             : ''}
                         </p>
+                        <p className="mt-1 text-xs font-medium text-[#E5CA70]">
+                          {activeShoreBottle.targetGender === 'tous'
+                            ? 'Ouverte à tous · Femmes & Hommes peuvent répondre'
+                            : 'Adressée exclusivement au sexe opposé'}
+                        </p>
                         {shoreBottles.length > 1 && (
                           <p className="mt-1.5 text-[11px] text-[#E5CA70]/85">
                             Glissez gauche/droite pour comparer les {shoreBottles.length} bouteilles
@@ -871,6 +933,12 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                           </span>
                           <span>·</span>
                           <span>{activeShoreBottle.category}</span>
+                          <span>·</span>
+                          <span className="text-[#E5CA70]">
+                            {activeShoreBottle.targetGender === 'tous'
+                              ? 'Ouverte à tous'
+                              : 'Sexe opposé'}
+                          </span>
                           {activeShoreBottle.sharedConfession && (
                             <>
                               <span>·</span>
@@ -978,18 +1046,27 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                       className="rounded-2xl border border-[#A9C5DC]/14 bg-[#08132B]/65 p-4"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A9C5DC]">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[#D4AF37] font-medium">
                             {isMine ? 'Envoyée' : 'Reçue'}
                           </span>
                           <span>·</span>
                           <span>{b.category}</span>
                           <span>·</span>
+                          <span className="text-[#E5CA70]">
+                            {b.targetGender === 'tous' ? 'Ouverte à tous' : 'Sexe opposé'}
+                          </span>
+                          <span>·</span>
                           <span>{statusLabel(b.status)}</span>
                         </div>
                         <span>{formatRelativeDate(b.createdAtMs)}</span>
                       </div>
                       <p className="mt-2 text-sm text-white/95 leading-relaxed">{b.content}</p>
+                      {b.targetReason && (
+                        <p className="mt-1.5 text-[11px] text-[#A9C5DC]/75">
+                          {b.targetReason}
+                        </p>
+                      )}
                     </article>
                   );
                 })

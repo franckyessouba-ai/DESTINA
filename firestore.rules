@@ -43,6 +43,17 @@ service cloud.firestore {
       return val in ['homme', 'femme'];
     }
 
+    function isValidTargetGender(val) {
+      return val in ['homme', 'femme', 'tous'];
+    }
+
+    function isEligibleBottleTarget(targetGender, senderGender, recipientGender) {
+      return isValidTargetGender(targetGender)
+        && isValidGender(senderGender)
+        && isValidGender(recipientGender)
+        && (targetGender == 'tous' || (targetGender == recipientGender && senderGender != recipientGender));
+    }
+
     function isValidConfession(val) {
       return val in ['Adventiste', 'Catholique', 'Évangélique', 'Protestant', 'Orthodoxe', 'Autre', 'Je préfère ne pas préciser'];
     }
@@ -52,7 +63,7 @@ service cloud.firestore {
     }
 
     function isValidBottleCategory(val) {
-      return val in ['Prière', 'Témoignage', 'Amitié', 'Romance chrétienne', 'Juste parler', 'Réflexion biblique', 'Encouragement'];
+      return val in ['Prière', 'Témoignage', 'Amitié', 'Romance chrétienne', 'Communication', 'Conseil', 'Juste parler', 'Réflexion biblique', 'Encouragement'];
     }
 
     function isValidCommunityCategory(val) {
@@ -114,11 +125,12 @@ service cloud.firestore {
 
     function isValidBottle(data) {
       return data.keys().hasAll(['senderId', 'senderGender', 'targetGender', 'recipientId', 'content', 'category', 'confession', 'shareConfession', 'preferredConfession', 'status', 'encounterId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['senderId', 'senderGender', 'targetGender', 'recipientId', 'content', 'category', 'confession', 'shareConfession', 'preferredConfession', 'status', 'encounterId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['senderId', 'senderGender', 'targetGender', 'targetReason', 'recipientId', 'content', 'category', 'confession', 'shareConfession', 'preferredConfession', 'status', 'encounterId', 'createdAt', 'updatedAt'])
         && isValidId(data.senderId)
         && isValidGender(data.senderGender)
-        && isValidGender(data.targetGender)
+        && isValidTargetGender(data.targetGender)
         && data.targetGender != data.senderGender
+        && (!('targetReason' in data) || (data.targetReason is string && data.targetReason.size() <= 200))
         && data.recipientId is string && data.recipientId.size() <= 128
         && isValidString(data.content, 10, 600)
         && isValidBottleCategory(data.category)
@@ -133,12 +145,13 @@ service cloud.firestore {
 
     function isValidBottleQueue(data) {
       return data.keys().hasAll(['bottleId', 'senderId', 'senderGender', 'targetGender', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['bottleId', 'senderId', 'senderGender', 'targetGender', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bottleId', 'senderId', 'senderGender', 'targetGender', 'targetReason', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
         && isValidId(data.bottleId)
         && isValidId(data.senderId)
         && isValidGender(data.senderGender)
-        && isValidGender(data.targetGender)
+        && isValidTargetGender(data.targetGender)
         && data.targetGender != data.senderGender
+        && (!('targetReason' in data) || (data.targetReason is string && data.targetReason.size() <= 200))
         && isValidString(data.content, 10, 600)
         && isValidBottleCategory(data.category)
         && data.sharedConfession is string && data.sharedConfession.size() <= 40
@@ -501,9 +514,11 @@ service cloud.firestore {
             && incoming().senderId == existing().senderId
             && incoming().senderGender == existing().senderGender
             && incoming().targetGender == existing().targetGender
-            && isValidGender(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender)
-            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender == existing().targetGender
-            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender != existing().senderGender
+            && isEligibleBottleTarget(
+              existing().targetGender,
+              existing().senderGender,
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
+            )
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && incoming().recipientId == request.auth.uid
@@ -539,9 +554,11 @@ service cloud.firestore {
               (existing().senderId == request.auth.uid && incoming().status == 'closed') ||
               (
                 existing().senderId != request.auth.uid
-                && isValidGender(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender)
-                && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender == existing().targetGender
-                && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender != existing().senderGender
+                && isEligibleBottleTarget(
+                  existing().targetGender,
+                  existing().senderGender,
+                  get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
+                )
               )
             )
             && incoming().status in ['taken', 'closed']
@@ -571,9 +588,11 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().startedAt == request.time
         && exists(/databases/$(database)/documents/bottles/$(incoming().bottleId))
-        && isValidGender(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender)
-        && get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.targetGender == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
-        && get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.senderGender != get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
+        && isEligibleBottleTarget(
+          get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.targetGender,
+          get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.senderGender,
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
+        )
         && (
           !('activeEncounterIds' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
           || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeEncounterIds.size() < 5

@@ -40,17 +40,18 @@
     },
     "Bottle": {
       "title": "Bottle",
-      "description": "Bouteille envoyée à la mer par un membre (anonymat strict).",
+      "description": "Bouteille envoyée à la mer par un membre (anonymat strict, destinée au sexe opposé ou ouverte à tous selon le thème et le contenu).",
       "type": "object",
       "properties": {
         "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderGender": { "type": "string", "enum": ["homme", "femme"] },
-        "targetGender": { "type": "string", "enum": ["homme", "femme"] },
+        "targetGender": { "type": "string", "enum": ["homme", "femme", "tous"] },
+        "targetReason": { "type": "string", "maxLength": 200 },
         "recipientId": { "type": "string", "maxLength": 128 },
         "content": { "type": "string", "minLength": 10, "maxLength": 600 },
         "category": {
           "type": "string",
-          "enum": ["Prière", "Témoignage", "Amitié", "Romance chrétienne", "Juste parler", "Réflexion biblique", "Encouragement"]
+          "enum": ["Prière", "Témoignage", "Amitié", "Romance chrétienne", "Communication", "Conseil", "Juste parler", "Réflexion biblique", "Encouragement"]
         },
         "confession": {
           "type": "string",
@@ -79,11 +80,12 @@
         "bottleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderGender": { "type": "string", "enum": ["homme", "femme"] },
-        "targetGender": { "type": "string", "enum": ["homme", "femme"] },
+        "targetGender": { "type": "string", "enum": ["homme", "femme", "tous"] },
+        "targetReason": { "type": "string", "maxLength": 200 },
         "content": { "type": "string", "minLength": 10, "maxLength": 600 },
         "category": {
           "type": "string",
-          "enum": ["Prière", "Témoignage", "Amitié", "Romance chrétienne", "Juste parler", "Réflexion biblique", "Encouragement"]
+          "enum": ["Prière", "Témoignage", "Amitié", "Romance chrétienne", "Communication", "Conseil", "Juste parler", "Réflexion biblique", "Encouragement"]
         },
         "sharedConfession": { "type": "string", "maxLength": 40 },
         "preferredConfession": { "type": "string", "maxLength": 40 },
