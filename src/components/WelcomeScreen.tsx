@@ -1,5 +1,6 @@
 import React from 'react';
-import { ArrowRight, Compass, MailOpen, Send } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, MailOpen, Send } from 'lucide-react';
+import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { getDailyVerse } from '../types/destina';
 import { OceanBackdrop } from './OceanBackdrop';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -7,13 +8,19 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface WelcomeScreenProps {
   onStartAuth: (intent: 'launch' | 'receive' | 'general') => void;
   onEnterDemo: () => void;
+  onEnterOfflineHome: (targetScreen?: 'home' | 'bible') => void;
 }
 
 const OCEAN_IMG = '/src/assets/images/destina_ocean_night_1797354531528.jpg';
 const BOTTLE_IMG = '/src/assets/images/destina_bottle_floating_1797354529437.jpg';
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onStartAuth, onEnterDemo }) => {
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
+  onStartAuth,
+  onEnterDemo,
+  onEnterOfflineHome,
+}) => {
   const verse = getDailyVerse();
+  const isOnline = useOnlineStatus();
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0A1633] text-white flex flex-col">
@@ -55,30 +62,51 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onStartAuth, onEnt
 
           {/* Primary actions */}
           <div className="mt-8 flex flex-col sm:flex-row gap-3">
-            <button
-              onClick={() => onStartAuth('launch')}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.98]"
-            >
-              <Send className="h-4 w-4 shrink-0" />
-              <span>Lancer une bouteille</span>
-            </button>
-            <button
-              onClick={() => onStartAuth('receive')}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl border border-[#A9C5DC]/30 bg-[#142B50]/65 px-6 py-3 text-sm font-medium text-white backdrop-blur-sm transition hover:border-[#D4AF37]/60 hover:bg-[#142B50]"
-            >
-              <MailOpen className="h-4 w-4 shrink-0 text-[#D4AF37]" />
-              <span>Recevoir une bouteille</span>
-            </button>
+            {!isOnline ? (
+              <button
+                onClick={() => onEnterOfflineHome('home')}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.98]"
+              >
+                <BookOpen className="h-4 w-4 shrink-0" />
+                <span>Accéder hors ligne (Accueil & Bible)</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  onClick={() => onStartAuth('launch')}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.98]"
+                >
+                  <Send className="h-4 w-4 shrink-0" />
+                  <span>Lancer une bouteille</span>
+                </button>
+                <button
+                  onClick={() => onStartAuth('receive')}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl border border-[#A9C5DC]/30 bg-[#142B50]/65 px-6 py-3 text-sm font-medium text-white backdrop-blur-sm transition hover:border-[#D4AF37]/60 hover:bg-[#142B50]"
+                >
+                  <MailOpen className="h-4 w-4 shrink-0 text-[#D4AF37]" />
+                  <span>Recevoir une bouteille</span>
+                </button>
+              </>
+            )}
           </div>
 
-          <button
-            onClick={onEnterDemo}
-            className="mt-4 inline-flex min-h-[44px] w-fit items-center gap-2 text-sm text-[#A9C5DC] transition hover:text-[#D4AF37]"
-          >
-            <Compass className="h-4 w-4 shrink-0" />
-            <span>Explorer en mode démonstration</span>
-            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-          </button>
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <button
+              onClick={() => onEnterOfflineHome('bible')}
+              className="inline-flex min-h-[44px] w-fit items-center gap-2 text-sm text-[#E5CA70] transition hover:text-white"
+            >
+              <BookOpen className="h-4 w-4 shrink-0" />
+              <span>Lire la Bible (accessible hors ligne)</span>
+            </button>
+            <button
+              onClick={onEnterDemo}
+              className="inline-flex min-h-[44px] w-fit items-center gap-2 text-sm text-[#A9C5DC] transition hover:text-[#D4AF37]"
+            >
+              <Compass className="h-4 w-4 shrink-0" />
+              <span>Explorer en mode démonstration</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+            </button>
+          </div>
 
           {/* 3 foundational rules */}
           <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-5 border-t border-[#A9C5DC]/15 pt-6">

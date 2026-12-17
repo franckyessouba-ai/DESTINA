@@ -30,7 +30,14 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             <h1 className="font-display text-3xl text-[#D4AF37]">DESTINA</h1>
             <p className="mt-3 text-sm text-[#A9C5DC] leading-relaxed">{readable}</p>
             <button
-              onClick={() => window.location.reload()}
+              onClick={() => {
+                const win = window as { __destinaRecover?: (force: boolean) => void };
+                if (typeof win.__destinaRecover === 'function') {
+                  win.__destinaRecover(true);
+                } else {
+                  window.location.reload();
+                }
+              }}
               className="mt-6 w-full min-h-[44px] rounded-xl bg-[#D4AF37] px-5 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
             >
               Recharger l’application

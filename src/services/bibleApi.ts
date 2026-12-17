@@ -3,7 +3,49 @@ import type { BibleChapterData, BibleSearchResult } from '../types/bible';
 
 const CACHE_KEY_PREFIX = 'destina_bible_ch_';
 const CACHE_INDEX_KEY = 'destina_bible_cache_idx';
-const MAX_CACHED_CHAPTERS = 45;
+const MAX_CACHED_CHAPTERS = 120;
+
+const STARTER_REFS_BY_TRANSLATION: Record<string, ReadonlyArray<readonly [number, number]>> = {
+  ls1910: [
+    [1, 1],
+    [2, 20],
+    [19, 1],
+    [19, 23],
+    [19, 51],
+    [19, 91],
+    [19, 121],
+    [20, 3],
+    [23, 40],
+    [23, 53],
+    [40, 5],
+    [40, 6],
+    [40, 7],
+    [42, 15],
+    [43, 1],
+    [43, 3],
+    [43, 14],
+    [43, 15],
+    [44, 2],
+    [45, 8],
+    [45, 12],
+    [46, 13],
+    [48, 5],
+    [49, 6],
+    [50, 4],
+    [58, 11],
+    [59, 1],
+    [66, 21],
+  ],
+  web: [
+    [1, 1],
+    [19, 23],
+    [40, 5],
+    [43, 3],
+    [45, 8],
+    [46, 13],
+    [50, 4],
+  ],
+};
 
 function cacheKey(translation: string, bookNr: number, chapter: number): string {
   return `${CACHE_KEY_PREFIX}${translation}_${bookNr}_${chapter}`;
@@ -23,6 +65,45 @@ function readCachedChapter(
   } catch {
     return null;
   }
+}
+
+async function readStarterChapter(
+  translationId: string,
+  bookNr: number,
+  chapter: number
+): Promise<BibleChapterData | null> {
+  const translation = getTranslationById(translationId);
+  const book = getBookByNr(bookNr);
+
+  const exactKey = `${translation.id}_${book.nr}_${chapter}`;
+  const fallbackKey = translation.lang === 'fr' ? `ls1910_${book.nr}_${chapter}` : '';
+
+  const starterMod = await import('../data/bibleOfflineStarter');
+  const bundled =
+    starterMod.OFFLINE_STARTER_CHAPTERS[exactKey] ||
+    (fallbackKey ? starterMod.OFFLINE_STARTER_CHAPTERS[fallbackKey] : undefined);
+
+  if (!bundled || bundled.length === 0) return null;
+
+  const usingFallback = !starterMod.OFFLINE_STARTER_CHAPTERS[exactKey] && Boolean(fallbackKey);
+  const effectiveTrans = usingFallback ? getTranslationById('ls1910') : translation;
+
+  return {
+    translation: effectiveTrans.id,
+    translationName: effectiveTrans.name,
+    bookNr: book.nr,
+    bookName: book.name,
+    chapter,
+    name: `${book.name} ${chapter}`,
+    verses: bundled.map((v) => ({
+      chapter,
+      verse: v.v,
+      name: `${book.name} ${chapter}:${v.v}`,
+      text: v.t,
+    })),
+    fromCache: true,
+    fetchedAtMs: Date.now(),
+  };
 }
 
 function writeCachedChapter(data: BibleChapterData): void {
@@ -53,6 +134,58 @@ export function getCachedChaptersCount(): number {
   }
 }
 
+export interface OfflineChapterRef {
+  bookNr: number;
+  chapter: number;
+  source: 'cached' | 'starter';
+}
+
+/**
+ * Returns all chapters available immediately offline (from user's visited localStorage cache + bundled starter chapters).
+ */
+export function getAvailableOfflineChapterRefs(translationId: string): OfflineChapterRef[] {
+  const translation = getTranslationById(translationId);
+  const seen = new Set<string>();
+  const refs: OfflineChapterRef[] = [];
+
+  try {
+    const rawIdx = localStorage.getItem(CACHE_INDEX_KEY);
+    const idx: string[] = rawIdx ? (JSON.parse(rawIdx) as string[]) : [];
+    const prefix = `${CACHE_KEY_PREFIX}${translation.id}_`;
+    for (const k of idx) {
+      if (!k.startsWith(prefix)) continue;
+      const rest = k.slice(prefix.length);
+      const [bStr, cStr] = rest.split('_');
+      const b = Number(bStr);
+      const c = Number(cStr);
+      if (!Number.isFinite(b) || !Number.isFinite(c)) continue;
+      const id = `${b}_${c}`;
+      if (!seen.has(id)) {
+        seen.add(id);
+        refs.push({ bookNr: b, chapter: c, source: 'cached' });
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+
+  const starterKey = STARTER_REFS_BY_TRANSLATION[translation.id]
+    ? translation.id
+    : translation.lang === 'fr'
+    ? 'ls1910'
+    : 'web';
+  const starters = STARTER_REFS_BY_TRANSLATION[starterKey] || [];
+  for (const [b, c] of starters) {
+    const id = `${b}_${c}`;
+    if (!seen.has(id)) {
+      seen.add(id);
+      refs.push({ bookNr: b, chapter: c, source: 'starter' });
+    }
+  }
+
+  return refs;
+}
+
 function stripHtmlTags(raw: string): string {
   return raw
     .replace(/<[^>]*>/g, '')
@@ -66,7 +199,7 @@ function stripHtmlTags(raw: string): string {
 
 /**
  * Fetches a full chapter from the open GetBible v2 API (no key required, CORS enabled).
- * Always checks the local offline cache first if preferOffline or when network fails.
+ * Always checks the local offline cache first, and serves bundled starter chapters immediately when offline.
  */
 export async function fetchBibleChapter(
   translationId: string,
@@ -80,6 +213,15 @@ export async function fetchBibleChapter(
   if (!options?.forceRefresh) {
     const cached = readCachedChapter(translation.id, book.nr, chapter);
     if (cached) return cached;
+  }
+
+  // When offline, serve bundled starter chapters immediately with zero network wait
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const starter = await readStarterChapter(translation.id, book.nr, chapter);
+    if (starter) return starter;
+    throw new Error(
+      'Ce chapitre n’est pas encore enregistré hors ligne. Sélectionnez un chapitre disponible hors ligne ci-dessous ou ouvrez-le une fois avec connexion.'
+    );
   }
 
   const url = `https://api.getbible.net/v2/${encodeURIComponent(translation.id)}/${book.nr}/${chapter}.json`;
@@ -131,6 +273,8 @@ export async function fetchBibleChapter(
   } catch (err) {
     const fallback = readCachedChapter(translation.id, book.nr, chapter);
     if (fallback) return fallback;
+    const starter = await readStarterChapter(translation.id, book.nr, chapter);
+    if (starter) return starter;
     throw err instanceof Error
       ? new Error('Impossible de charger ce chapitre. Vérifiez votre connexion Internet.')
       : new Error('Erreur lors du chargement du chapitre.');
@@ -142,7 +286,7 @@ export async function fetchBibleChapter(
 /**
  * Full-text keyword search across the entire 66-book Bible using bolls.life
  * strictly for public-domain / freely distributed translations (FRLSG, FRDBY, WEB).
- * Falls back to searching locally cached chapters when offline or for unsupported translations.
+ * Falls back to searching locally cached & bundled starter chapters when offline or for unsupported translations.
  */
 export async function searchBibleKeywords(
   queryText: string,
@@ -154,7 +298,7 @@ export async function searchBibleKeywords(
   const translation = getTranslationById(translationId);
   const bollsCode = translation.bollsSearchCode;
 
-  if (bollsCode) {
+  if (bollsCode && (typeof navigator === 'undefined' || navigator.onLine)) {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 9000);
     try {
@@ -186,12 +330,14 @@ export async function searchBibleKeywords(
     }
   }
 
-  // Fallback: search locally cached chapters offline
+  // Fallback: search locally cached chapters + bundled starter chapters offline
   const normalizedQuery = cleaned
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
   const localResults: BibleSearchResult[] = [];
+  const seenVerseKeys = new Set<string>();
+
   try {
     const rawIdx = localStorage.getItem(CACHE_INDEX_KEY);
     const idx: string[] = rawIdx ? (JSON.parse(rawIdx) as string[]) : [];
@@ -205,6 +351,7 @@ export async function searchBibleKeywords(
           .normalize('NFD')
           .replace(/[\u0300-\u036f]/g, '');
         if (hay.includes(normalizedQuery)) {
+          seenVerseKeys.add(`${ch.bookNr}_${ch.chapter}_${v.verse}`);
           localResults.push({
             translation: ch.translation,
             bookNr: ch.bookNr,
@@ -220,5 +367,41 @@ export async function searchBibleKeywords(
   } catch {
     // Ignore storage read errors
   }
+
+  try {
+    const starterMod = await import('../data/bibleOfflineStarter');
+    const starterPrefix =
+      translation.id === 'web' ? 'web_' : translation.lang === 'fr' ? 'ls1910_' : `${translation.id}_`;
+    for (const [key, verses] of Object.entries(starterMod.OFFLINE_STARTER_CHAPTERS)) {
+      if (!key.startsWith(starterPrefix)) continue;
+      const parts = key.split('_');
+      const bNr = Number(parts[1]);
+      const chNr = Number(parts[2]);
+      const bMeta = getBookByNr(bNr);
+      for (const v of verses) {
+        const vKey = `${bNr}_${chNr}_${v.v}`;
+        if (seenVerseKeys.has(vKey)) continue;
+        const hay = v.t
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        if (hay.includes(normalizedQuery)) {
+          seenVerseKeys.add(vKey);
+          localResults.push({
+            translation: translation.id,
+            bookNr: bNr,
+            bookName: bMeta.name,
+            chapter: chNr,
+            verse: v.v,
+            text: v.t,
+          });
+          if (localResults.length >= 25) return { results: localResults, source: 'cache' };
+        }
+      }
+    }
+  } catch {
+    // Ignore starter chunk errors
+  }
+
   return { results: localResults, source: 'cache' };
 }

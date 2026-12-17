@@ -42,6 +42,8 @@ interface HomeScreenProps {
   notifPermission?: BrowserNotifPermission;
   serverNowMs: number;
   isDemoMode: boolean;
+  isOfflineReader?: boolean;
+  onRequestSignIn?: () => void;
   onNavigate: (screen: AppScreen, bottleTab?: 'hub' | 'write' | 'receive' | 'log') => void;
   onMarkNotificationRead: (id: string) => void;
   onNotificationClick?: (n: DestinaNotification) => void;
@@ -69,6 +71,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   notifPermission = 'unsupported',
   serverNowMs,
   isDemoMode,
+  isOfflineReader = false,
+  onRequestSignIn,
   onNavigate,
   onMarkNotificationRead,
   onNotificationClick,
@@ -136,10 +140,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <h1 className="font-display text-3xl sm:text-[34px] font-semibold tracking-[0.12em] text-[#D4AF37]">
               DESTINA
             </h1>
-            {isDemoMode && (
+            {isOfflineReader ? (
               <span className="text-[11px] font-medium text-[#A9C5DC]/75">
-                · {t.demoMode || 'Démo'}
+                · Lecture hors ligne
               </span>
+            ) : (
+              isDemoMode && (
+                <span className="text-[11px] font-medium text-[#A9C5DC]/75">
+                  · {t.demoMode || 'Démo'}
+                </span>
+              )
             )}
           </div>
           <p className="text-xs sm:text-sm text-[#A9C5DC]/85 truncate">
@@ -147,19 +157,31 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setNotifOpen(true)}
-          aria-label={ui.notifications}
-          className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/80 text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45 shrink-0"
-        >
-          <Bell className="h-5 w-5" />
-          {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#D4AF37] px-1 text-[10px] font-bold text-[#0A1633] tabular-nums shadow">
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {isOfflineReader && onRequestSignIn && (
+            <button
+              type="button"
+              onClick={onRequestSignIn}
+              className="min-h-[44px] rounded-2xl border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-3.5 text-xs font-semibold text-[#E5CA70] transition hover:bg-[#D4AF37]/25"
+            >
+              Connexion
+            </button>
           )}
-        </button>
+
+          <button
+            type="button"
+            onClick={() => setNotifOpen(true)}
+            aria-label={ui.notifications}
+            className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/80 text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45 shrink-0"
+          >
+            <Bell className="h-5 w-5" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#D4AF37] px-1 text-[10px] font-bold text-[#0A1633] tabular-nums shadow">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Main Focal Editorial Grid */}

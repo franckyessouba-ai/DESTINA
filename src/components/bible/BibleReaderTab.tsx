@@ -34,7 +34,12 @@ import {
   getLocalizedTestament,
 } from '../../data/bibleLocalizedBooks';
 import { useUI } from '../../context/LanguageContext';
-import { fetchBibleChapter, searchBibleKeywords } from '../../services/bibleApi';
+import { useOnlineStatus } from '../../hooks/usePWAInstall';
+import {
+  fetchBibleChapter,
+  getAvailableOfflineChapterRefs,
+  searchBibleKeywords,
+} from '../../services/bibleApi';
 import type {
   BibleChapterData,
   BibleReferenceTarget,
@@ -100,6 +105,7 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
 }) => {
   const { lang } = useUI();
   const bui = useMemo(() => getBibleUI(lang), [lang]);
+  const isOnline = useOnlineStatus();
 
   const [bookNr, setBookNr] = useState(43); // Jean par défaut
   const [chapter, setChapter] = useState(3);
@@ -132,6 +138,18 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
   const currentTranslation = getTranslationById(translation);
   const chapterKey = `${bookNr}_${chapter}`;
   const isChapterRead = Boolean(readChapters[chapterKey]);
+  const offlineRefs = useMemo(
+    () => getAvailableOfflineChapterRefs(translation),
+    [translation, chapterData]
+  );
+  const offlineRefSet = useMemo(
+    () => new Set(offlineRefs.map((r) => `${r.bookNr}_${r.chapter}`)),
+    [offlineRefs]
+  );
+  const offlineBookSet = useMemo(
+    () => new Set(offlineRefs.map((r) => r.bookNr)),
+    [offlineRefs]
+  );
 
   const favoriteByRef = useMemo(() => {
     const map = new Map<string, BibleUserItem>();
@@ -505,15 +523,74 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
           </span>
         </div>
 
+        {!isOnline && offlineRefs.length > 0 && (
+          <div className="mb-4 rounded-2xl border border-[#D4AF37]/30 bg-[#D4AF37]/10 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs text-[#E5CA70]">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <WifiOff className="h-3.5 w-3.5 shrink-0" />
+                {offlineRefs.length} chapitres disponibles hors ligne
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {offlineRefs.slice(0, 14).map((ref) => {
+                const refBook = getBookByNr(ref.bookNr);
+                const refName = getLocalizedBookName(refBook.nr, refBook.name, lang);
+                const isActive = ref.bookNr === bookNr && ref.chapter === chapter;
+                return (
+                  <button
+                    key={`${ref.bookNr}_${ref.chapter}`}
+                    type="button"
+                    onClick={() => goTo(ref.bookNr, ref.chapter)}
+                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                      isActive
+                        ? 'bg-[#D4AF37] text-[#0A1633]'
+                        : comfortMode
+                        ? 'border border-[#8C6A11]/30 bg-[#EFE6D2] text-[#2A2218]'
+                        : 'border border-[#A9C5DC]/20 bg-[#0A1633]/80 text-white hover:border-[#D4AF37]/60'
+                    }`}
+                  >
+                    {refName} {ref.chapter}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {loading ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3 opacity-80">
             <Loader2 className="h-7 w-7 animate-spin text-[#D4AF37]" />
             <p className="text-sm">{bui.loadingText}</p>
           </div>
         ) : error ? (
-          <div className="rounded-2xl border border-rose-400/35 bg-rose-500/12 p-6 text-center space-y-2">
-            <p className="text-sm font-medium">{error}</p>
-            <p className="text-xs opacity-80">{bui.offlineReadableHint}</p>
+          <div className="rounded-2xl border border-rose-400/35 bg-rose-500/12 p-6 text-center space-y-4">
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">{error}</p>
+              <p className="text-xs opacity-80">{bui.offlineReadableHint}</p>
+            </div>
+            {offlineRefs.length > 0 && (
+              <div className="pt-2 border-t border-white/10 space-y-2.5">
+                <p className="text-xs font-semibold text-[#E5CA70]">
+                  Ouvrir un chapitre disponible hors ligne :
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {offlineRefs.slice(0, 14).map((ref) => {
+                    const refBook = getBookByNr(ref.bookNr);
+                    const refName = getLocalizedBookName(refBook.nr, refBook.name, lang);
+                    return (
+                      <button
+                        key={`err-${ref.bookNr}_${ref.chapter}`}
+                        type="button"
+                        onClick={() => goTo(ref.bookNr, ref.chapter)}
+                        className="min-h-[36px] rounded-xl border border-[#D4AF37]/40 bg-[#0A1633]/85 px-3 text-xs font-medium text-[#E5CA70] transition hover:border-[#D4AF37] hover:bg-[#142B50]"
+                      >
+                        {refName} {ref.chapter}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         ) : chapterData ? (
           <div className="space-y-1.5 leading-relaxed" style={{ fontSize: `${fontSize}px`, lineHeight: 1.72 }}>
@@ -701,20 +778,29 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                   {Array.from({ length: activePickerBook.chapters }, (_, i) => i + 1).map((ch) => {
                     const isRead = Boolean(readChapters[`${activePickerBook.nr}_${ch}`]);
                     const isCurrent = activePickerBook.nr === bookNr && ch === chapter;
+                    const isOfflineReady = offlineRefSet.has(`${activePickerBook.nr}_${ch}`);
                     return (
                       <button
                         key={ch}
                         type="button"
                         onClick={() => goTo(activePickerBook.nr, ch)}
-                        className={`min-h-[44px] rounded-xl border text-sm font-semibold tabular-nums transition ${
+                        className={`relative min-h-[44px] rounded-xl border text-sm font-semibold tabular-nums transition ${
                           isCurrent
                             ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0A1633]'
                             : isRead
                             ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                            : isOfflineReady
+                            ? 'border-[#D4AF37]/45 bg-[#142B50] text-[#E5CA70]'
                             : 'border-[#A9C5DC]/20 bg-[#0A1633]/75 text-white hover:border-[#D4AF37]/60'
                         }`}
                       >
                         {ch}
+                        {isOfflineReady && !isCurrent && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#D4AF37]"
+                          />
+                        )}
                       </button>
                     );
                   })}
@@ -742,6 +828,11 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                   ))}
                 </div>
                 <div className="flex-1 overflow-y-auto px-4 pb-5 space-y-5">
+                  {!isOnline && offlineRefs.length > 0 && (
+                    <p className="rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-3 py-2 text-[11px] text-[#E5CA70]">
+                      Hors ligne : les livres et chapitres marqués d’un point doré sont prêts à être lus sans connexion.
+                    </p>
+                  )}
                   {categoriesForPicker.map((cat) => {
                     const booksInCat = BIBLE_BOOKS.filter((b) => b.category === cat);
                     return (
@@ -750,25 +841,36 @@ export const BibleReaderTab: React.FC<BibleReaderTabProps> = ({
                           {getLocalizedCategory(cat, lang)}
                         </h3>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                          {booksInCat.map((b) => (
-                            <button
-                              key={b.nr}
-                              type="button"
-                              onClick={() => setPickerBookNr(b.nr)}
-                              className={`flex min-h-[46px] items-center justify-between rounded-xl border px-3 text-left text-xs font-medium transition ${
-                                b.nr === bookNr
-                                  ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#E5CA70]'
-                                  : 'border-[#A9C5DC]/16 bg-[#0A1633]/70 text-white hover:border-[#D4AF37]/50'
-                              }`}
-                            >
-                              <span className="truncate">
-                                {getLocalizedBookName(b.nr, b.name, lang)}
-                              </span>
-                              <span className="ml-1 shrink-0 text-[10px] text-[#A9C5DC]/75 tabular-nums">
-                                {b.chapters}
-                              </span>
-                            </button>
-                          ))}
+                          {booksInCat.map((b) => {
+                            const hasOfflineBook = offlineBookSet.has(b.nr);
+                            return (
+                              <button
+                                key={b.nr}
+                                type="button"
+                                onClick={() => setPickerBookNr(b.nr)}
+                                className={`flex min-h-[46px] items-center justify-between rounded-xl border px-3 text-left text-xs font-medium transition ${
+                                  b.nr === bookNr
+                                    ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#E5CA70]'
+                                    : hasOfflineBook && !isOnline
+                                    ? 'border-[#D4AF37]/40 bg-[#142B50]/90 text-white'
+                                    : 'border-[#A9C5DC]/16 bg-[#0A1633]/70 text-white hover:border-[#D4AF37]/50'
+                                }`}
+                              >
+                                <span className="truncate">
+                                  {getLocalizedBookName(b.nr, b.name, lang)}
+                                </span>
+                                <span className="ml-1.5 inline-flex items-center gap-1.5 shrink-0 text-[10px] text-[#A9C5DC]/75 tabular-nums">
+                                  {hasOfflineBook && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="h-1.5 w-1.5 rounded-full bg-[#D4AF37]"
+                                    />
+                                  )}
+                                  {b.chapters}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     );

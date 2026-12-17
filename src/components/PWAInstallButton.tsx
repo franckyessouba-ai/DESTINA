@@ -324,7 +324,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div className="fixed top-3 left-1/2 z-50 -translate-x-1/2 inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-[#142B50]/95 px-4 py-2 text-xs font-medium text-amber-200 backdrop-blur-md">
       <WifiOff className="h-3.5 w-3.5 shrink-0" />
-      <span>Mode hors ligne — affichage des données en cache</span>
+      <span>Mode hors ligne — Accueil &amp; Bible disponibles</span>
     </div>
   );
 };

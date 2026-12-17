@@ -6,7 +6,8 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
 } from 'firebase/auth';
-import { ArrowLeft, CheckCircle2, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { auth, googleProvider } from '../lib/firebase';
 import { createUserProfile, updateUserProfile } from '../services/destinaService';
 import { calculateAge, CONFESSIONS, GENDER_LABELS, GENDERS, type Confession, type Gender } from '../types/destina';
@@ -19,6 +20,7 @@ interface AuthScreenProps {
   initialDisplayName?: string;
   onBack: () => void;
   onAuthenticated: () => void;
+  onEnterOfflineHome?: () => void;
 }
 
 const OCEAN_IMG = '/src/assets/images/destina_ocean_night_1797354531528.jpg';
@@ -30,7 +32,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   initialDisplayName = '',
   onBack,
   onAuthenticated,
+  onEnterOfflineHome,
 }) => {
+  const isOnline = useOnlineStatus();
   const [tab, setTab] = useState<'login' | 'register' | 'forgot' | 'complete-profile' | 'complete-gender'>(initialMode);
   const [email, setEmail] = useState(firebaseEmail || '');
   const [password, setPassword] = useState('');
@@ -234,6 +238,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 : 'Vos informations personnelles restent strictement privées.'}
             </p>
           </div>
+
+          {!isOnline && onEnterOfflineHome && (
+            <div className="mt-4 rounded-2xl border border-[#D4AF37]/40 bg-[#D4AF37]/12 p-3.5 text-center space-y-2.5">
+              <p className="text-xs text-[#E5CA70] leading-relaxed">
+                Vous êtes actuellement hors ligne. Vous pouvez tout de même accéder à l’Accueil et lire la Bible.
+              </p>
+              <button
+                type="button"
+                onClick={onEnterOfflineHome}
+                className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-2.5 text-xs font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
+              >
+                <BookOpen className="h-4 w-4 shrink-0" />
+                <span>Accéder à l’Accueil &amp; à la Bible (hors ligne)</span>
+              </button>
+            </div>
+          )}
 
           {tab !== 'complete-profile' && tab !== 'complete-gender' && (
             <>

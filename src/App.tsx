@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   sendEmailVerification,
@@ -8,22 +8,89 @@ import {
 } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { CheckCircle2, Info, X } from 'lucide-react';
-import { AdminScreen } from './components/AdminScreen';
-import { AuthScreen } from './components/AuthScreen';
-import { BibleScreen } from './components/BibleScreen';
-import { BottleScreen } from './components/BottleScreen';
-import { CommunityWallScreen } from './components/CommunityWallScreen';
 import { HomeScreen } from './components/HomeScreen';
-import { MySpaceScreen } from './components/MySpaceScreen';
 import { NavigationBar } from './components/NavigationBar';
 import { OceanBackdrop } from './components/OceanBackdrop';
-import { PrayerWallScreen } from './components/PrayerWallScreen';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ReportModal } from './components/ReportModal';
-import { RevelationScreen } from './components/RevelationScreen';
 import { WelcomeScreen } from './components/WelcomeScreen';
+
+const AdminScreen = lazy(() =>
+  import('./components/AdminScreen').then((m) => ({ default: m.AdminScreen }))
+);
+const AuthScreen = lazy(() =>
+  import('./components/AuthScreen').then((m) => ({ default: m.AuthScreen }))
+);
+const BibleScreen = lazy(() =>
+  import('./components/BibleScreen').then((m) => ({ default: m.BibleScreen }))
+);
+const BottleScreen = lazy(() =>
+  import('./components/BottleScreen').then((m) => ({ default: m.BottleScreen }))
+);
+const CommunityWallScreen = lazy(() =>
+  import('./components/CommunityWallScreen').then((m) => ({ default: m.CommunityWallScreen }))
+);
+const MySpaceScreen = lazy(() =>
+  import('./components/MySpaceScreen').then((m) => ({ default: m.MySpaceScreen }))
+);
+const PrayerWallScreen = lazy(() =>
+  import('./components/PrayerWallScreen').then((m) => ({ default: m.PrayerWallScreen }))
+);
+const RevelationScreen = lazy(() =>
+  import('./components/RevelationScreen').then((m) => ({ default: m.RevelationScreen }))
+);
+
+const ScreenLoadingFallback: React.FC = () => (
+  <div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-3 px-6 text-center">
+    <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#D4AF37]/30 border-t-[#D4AF37]" />
+    <p className="text-xs text-[#A9C5DC]/80">Chargement…</p>
+  </div>
+);
+
+function readCachedProfile(uid: string): DestinaUser | null {
+  try {
+    const raw = localStorage.getItem(`destina_profile_cache_${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DestinaUser;
+    return parsed && parsed.uid === uid ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readLastCachedProfile(): DestinaUser | null {
+  try {
+    const lastUid = localStorage.getItem('destina_last_uid');
+    if (!lastUid) return null;
+    return readCachedProfile(lastUid);
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProfile(profile: DestinaUser | null): void {
+  if (!profile?.uid) return;
+  try {
+    localStorage.setItem(`destina_profile_cache_${profile.uid}`, JSON.stringify(profile));
+    localStorage.setItem('destina_last_uid', profile.uid);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function handleListenerErrorSafe(error: unknown, operationType: OperationType, path: string | null): void {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  if (msg.includes('offline') || msg.includes('unavailable') || msg.includes('network')) {
+    return;
+  }
+  handleFirestoreError(error, operationType, path);
+}
 import { parseBibleReference } from './data/bibleBooks';
 import { LanguageProvider } from './context/LanguageContext';
+import { useOnlineStatus } from './hooks/usePWAInstall';
 import { useServerClock } from './hooks/useServerClock';
 import {
   getBrowserNotifPermission,
@@ -154,6 +221,23 @@ const DEMO_USER: DestinaUser = {
   activeEncounterIds: [],
 };
 
+const OFFLINE_READER_USER: DestinaUser = {
+  uid: 'offline_reader',
+  firstName: 'Lecteur',
+  email: '',
+  gender: 'femme',
+  age: 26,
+  country: 'France',
+  confession: 'Je préfère ne pas préciser',
+  shareConfessionDefault: false,
+  shareAgeDefault: false,
+  preferredConfession: 'Toutes',
+  notificationsEnabled: false,
+  status: 'available',
+  activeEncounterId: '',
+  activeEncounterIds: [],
+};
+
 function toMillis(val: any): number {
   if (!val) return Date.now();
   if (typeof val.toMillis === 'function') return val.toMillis();
@@ -177,11 +261,17 @@ export default function App() {
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<DestinaUser | null>(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
+  const [isOfflineReader, setIsOfflineReader] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [authIntent, setAuthIntent] = useState<'launch' | 'receive' | 'general'>('general');
+  const [profileLoadError, setProfileLoadError] = useState(false);
+  const authIntentRef = useRef(authIntent);
+  authIntentRef.current = authIntent;
+  const isOnline = useOnlineStatus();
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setShowSplash(false), 1900);
+    const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+    const timer = window.setTimeout(() => setShowSplash(false), offline ? 700 : 1600);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -359,42 +449,88 @@ export default function App() {
           }
         });
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'reports')
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'reports')
     );
 
     return () => unsub();
   }, [authReady, isDemoMode, isAdmin, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
 
-  // Startup connection check & Auth listener
+  // Startup connection check & Auth listener (resilient offline & on slow 4G)
   useEffect(() => {
-    void testConnection();
+    const isCurrentlyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (!isCurrentlyOffline) {
+      void testConnection();
+    } else {
+      const lastCached = readLastCachedProfile();
+      if (lastCached) {
+        setUserProfile(lastCached);
+        setShowAuth(false);
+        setAuthReady(true);
+      }
+    }
+
+    const safetyTimer = window.setTimeout(() => {
+      setAuthReady(true);
+    }, isCurrentlyOffline ? 1200 : 5000);
+
     const unsub = onAuthStateChanged(auth, async (u) => {
       setFbUser(u);
+      setProfileLoadError(false);
       if (u) {
         setIsDemoMode(false);
+        setIsOfflineReader(false);
+        const cached = readCachedProfile(u.uid);
+        if (cached) {
+          setUserProfile(cached);
+          setShowAuth(false);
+          setAuthReady(true);
+        }
+        if (typeof navigator !== 'undefined' && !navigator.onLine && cached) {
+          window.clearTimeout(safetyTimer);
+          setAuthReady(true);
+          return;
+        }
         try {
-          const prof = await getUserProfile(u.uid);
+          const prof = await Promise.race<DestinaUser | null>([
+            getUserProfile(u.uid),
+            new Promise<DestinaUser | null>((_, reject) =>
+              window.setTimeout(() => reject(new Error('profile_timeout')), 6500)
+            ),
+          ]);
           setUserProfile(prof);
+          writeCachedProfile(prof);
           if (prof) {
             setShowAuth(false);
-            if (authIntent === 'launch') {
+            if (authIntentRef.current === 'launch') {
               setBottleTab('write');
               setScreen('bottle');
-            } else if (authIntent === 'receive') {
+            } else if (authIntentRef.current === 'receive') {
               setBottleTab('receive');
               setScreen('bottle');
             }
           }
         } catch {
-          setUserProfile(null);
+          if (!cached) {
+            setProfileLoadError(true);
+          }
         }
       } else {
-        setUserProfile(null);
+        const lastCached =
+          typeof navigator !== 'undefined' && !navigator.onLine ? readLastCachedProfile() : null;
+        if (lastCached) {
+          setUserProfile(lastCached);
+        } else {
+          setUserProfile(null);
+        }
       }
+      window.clearTimeout(safetyTimer);
       setAuthReady(true);
     });
-    return unsub;
-  }, [authIntent]);
+    return () => {
+      window.clearTimeout(safetyTimer);
+      unsub();
+    };
+  }, []);
 
   // Load real Firestore data when signed in with complete profile
   const loadRealData = useCallback(async (profile: DestinaUser) => {
@@ -490,7 +626,7 @@ export default function App() {
           }
         });
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'notifications')
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'notifications')
     );
 
     return () => unsub();
@@ -586,7 +722,7 @@ export default function App() {
           }
         });
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'encounters')
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'encounters')
     );
 
     return () => unsub();
@@ -640,7 +776,7 @@ export default function App() {
             }
           }
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, `encounters/${enc.id}/messages`)
+        (err) => handleListenerErrorSafe(err, OperationType.LIST, `encounters/${enc.id}/messages`)
       );
       unsubs.push(unsub);
     });
@@ -673,7 +809,7 @@ export default function App() {
           });
         }
       },
-      (err) => handleFirestoreError(err, OperationType.GET, `encounters/${currentSelectedEncId}`)
+      (err) => handleListenerErrorSafe(err, OperationType.GET, `encounters/${currentSelectedEncId}`)
     );
 
     const msgQuery = query(
@@ -687,7 +823,7 @@ export default function App() {
         setMessages(snap.docs.map((d) => parseMessageDoc(d.id, d.data())));
       },
       (err) =>
-        handleFirestoreError(err, OperationType.LIST, `encounters/${currentSelectedEncId}/messages`)
+        handleListenerErrorSafe(err, OperationType.LIST, `encounters/${currentSelectedEncId}/messages`)
     );
 
     void getMyDecision(currentSelectedEncId, userProfile.uid).then(setMyDecision);
@@ -790,7 +926,7 @@ export default function App() {
           }
         }
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'bottle_queue')
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'bottle_queue')
     );
 
     return () => unsub();
@@ -867,7 +1003,7 @@ export default function App() {
           }
         }
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'community_posts')
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'community_posts')
     );
 
     return () => unsub();
@@ -929,7 +1065,7 @@ export default function App() {
           }
         }
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'prayer_requests')
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'prayer_requests')
     );
 
     return () => unsub();
@@ -1086,6 +1222,7 @@ export default function App() {
   // Demo mode bootstrap
   const enterDemoMode = () => {
     setIsDemoMode(true);
+    setIsOfflineReader(false);
     setUserProfile(DEMO_USER);
     setEncounters([]);
     setSelectedEncounterId(null);
@@ -1124,6 +1261,36 @@ export default function App() {
     setScreen('home');
     showToast('Mode démonstration actif — testez librement tous les parcours.', 'info');
   };
+
+  // Offline reading bootstrap (allows offline access to Accueil & Ma Bible without requiring network auth)
+  const enterOfflineReadingMode = useCallback(
+    (targetScreen: 'home' | 'bible' = 'home') => {
+      setIsDemoMode(true);
+      setIsOfflineReader(true);
+      setUserProfile(OFFLINE_READER_USER);
+      setEncounters([]);
+      setSelectedEncounterId(null);
+      setChatOpen(false);
+      setRevealedByEncounterId({});
+      setLastMessagesByEncounter({});
+      setWaitingBottles([]);
+      setIncomingBottle(null);
+      setCommunityPosts([]);
+      setPrayerRequests([]);
+      setNotifications([]);
+      setShowAuth(false);
+      setProfileLoadError(false);
+      setScreen(targetScreen);
+      showToast('Mode hors ligne : accès à l’Accueil et à la Bible.', 'info');
+    },
+    [showToast]
+  );
+
+  // If the app opens completely offline with no signed-in or cached user, enter offline Accueil automatically
+  useEffect(() => {
+    if (!authReady || isOnline || fbUser || userProfile || showAuth || profileLoadError) return;
+    enterOfflineReadingMode('home');
+  }, [authReady, isOnline, fbUser, userProfile, showAuth, profileLoadError, enterOfflineReadingMode]);
 
   // Actions: Bottles
   const handleLaunchBottle = async (payload: {
@@ -1882,7 +2049,11 @@ export default function App() {
   }) => {
     if (!userProfile) return;
     const genderChanged = isDemoMode && updates.gender && updates.gender !== userProfile.gender;
-    setUserProfile((p) => (p ? { ...p, ...updates } : p));
+    setUserProfile((p) => {
+      const next = p ? { ...p, ...updates } : p;
+      if (!isDemoMode) writeCachedProfile(next);
+      return next;
+    });
     if (genderChanged && updates.gender) {
       const pool = getEligibleDemoBottles(updates.gender);
       setDemoQueueIndex(0);
@@ -1914,11 +2085,21 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    if (userProfile?.uid) {
+      try {
+        localStorage.removeItem(`destina_profile_cache_${userProfile.uid}`);
+        localStorage.removeItem('destina_last_uid');
+      } catch {
+        // ignore storage errors
+      }
+    }
     if (!isDemoMode) {
       await fbSignOut(auth);
     }
     setIsDemoMode(false);
+    setIsOfflineReader(false);
     setUserProfile(null);
+    setProfileLoadError(false);
     setEncounters([]);
     setSelectedEncounterId(null);
     setChatOpen(false);
@@ -1935,8 +2116,16 @@ export default function App() {
 
   const handleDeleteAccount = async () => {
     if (!userProfile || isDemoMode) return;
+    try {
+      localStorage.removeItem(`destina_profile_cache_${userProfile.uid}`);
+      localStorage.removeItem('destina_last_uid');
+    } catch {
+      // ignore storage errors
+    }
     await deleteAccountData(userProfile.uid);
+    setIsOfflineReader(false);
     setUserProfile(null);
+    setProfileLoadError(false);
     setShowAuth(false);
     setScreen('home');
     showToast('Votre compte a été supprimé.', 'info');
@@ -2160,49 +2349,112 @@ export default function App() {
     );
   }
 
+  // Signed in to Firebase Auth, but slow/unreachable network prevented fetching profile and no cache exists
+  if (fbUser && !userProfile && !isDemoMode && profileLoadError) {
+    return (
+      <div className="relative min-h-screen w-full flex flex-col items-center justify-center bg-[#0A1633] text-white px-6 text-center">
+        <OceanBackdrop imageSrc={OCEAN_IMG} intensity="subtle" />
+        <div className="relative z-10 max-w-sm w-full rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50]/85 p-7 backdrop-blur-md">
+          <h1 className="font-display text-3xl text-[#D4AF37]">DESTINA</h1>
+          <p className="mt-3 text-sm text-[#A9C5DC] leading-relaxed">
+            La connexion internet semble lente pour charger votre profil.
+          </p>
+          <button
+            type="button"
+            onClick={async () => {
+              setProfileLoadError(false);
+              try {
+                const prof = await getUserProfile(fbUser.uid);
+                setUserProfile(prof);
+                writeCachedProfile(prof);
+              } catch {
+                setProfileLoadError(true);
+              }
+            }}
+            className="mt-5 w-full min-h-[44px] rounded-xl bg-[#D4AF37] px-4 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
+          >
+            Réessayer
+          </button>
+          <button
+            type="button"
+            onClick={() => enterOfflineReadingMode('bible')}
+            className="mt-3 w-full min-h-[44px] rounded-xl border border-[#D4AF37]/40 bg-[#0A1633]/65 px-4 py-2.5 text-xs font-semibold text-[#E5CA70] transition hover:border-[#D4AF37]"
+          >
+            Accéder à l’Accueil &amp; à la Bible hors ligne
+          </button>
+          <button
+            type="button"
+            onClick={() => void fbSignOut(auth)}
+            className="mt-3 w-full min-h-[40px] text-xs text-[#A9C5DC] hover:text-white"
+          >
+            Se déconnecter
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // Signed in to Firebase Auth but onboarding profile not yet completed
   if (fbUser && !userProfile && !isDemoMode) {
     return (
-      <AuthScreen
-        mode="complete-profile"
-        firebaseUid={fbUser.uid}
-        firebaseEmail={fbUser.email || ''}
-        initialDisplayName={fbUser.displayName || ''}
-        onBack={() => void fbSignOut(auth)}
-        onAuthenticated={async () => {
-          const prof = await getUserProfile(fbUser.uid);
-          if (prof) setUserProfile(prof);
-        }}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-[#0A1633] flex items-center justify-center"><ScreenLoadingFallback /></div>}>
+        <AuthScreen
+          mode="complete-profile"
+          firebaseUid={fbUser.uid}
+          firebaseEmail={fbUser.email || ''}
+          initialDisplayName={fbUser.displayName || ''}
+          onBack={() => void fbSignOut(auth)}
+          onAuthenticated={async () => {
+            const prof = await getUserProfile(fbUser.uid);
+            if (prof) {
+              setUserProfile(prof);
+              writeCachedProfile(prof);
+            }
+          }}
+          onEnterOfflineHome={() => enterOfflineReadingMode('home')}
+        />
+      </Suspense>
     );
   }
 
   // Legacy signed-in profile created before opposite-gender rule requires selecting sex once
   if (fbUser && userProfile && !isDemoMode && !userProfile.gender) {
     return (
-      <AuthScreen
-        mode="complete-gender"
-        firebaseUid={fbUser.uid}
-        firebaseEmail={fbUser.email || ''}
-        onBack={() => void fbSignOut(auth)}
-        onAuthenticated={async () => {
-          const prof = await getUserProfile(fbUser.uid);
-          if (prof) setUserProfile(prof);
-        }}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-[#0A1633] flex items-center justify-center"><ScreenLoadingFallback /></div>}>
+        <AuthScreen
+          mode="complete-gender"
+          firebaseUid={fbUser.uid}
+          firebaseEmail={fbUser.email || ''}
+          onBack={() => void fbSignOut(auth)}
+          onAuthenticated={async () => {
+            const prof = await getUserProfile(fbUser.uid);
+            if (prof) {
+              setUserProfile(prof);
+              writeCachedProfile(prof);
+            }
+          }}
+          onEnterOfflineHome={() => enterOfflineReadingMode('home')}
+        />
+      </Suspense>
     );
   }
 
   // Auth screen
   if (showAuth && !userProfile) {
     return (
-      <AuthScreen
-        mode={authIntent === 'general' ? 'login' : 'register'}
-        onBack={() => setShowAuth(false)}
-        onAuthenticated={() => {
-          setShowAuth(false);
-        }}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-[#0A1633] flex items-center justify-center"><ScreenLoadingFallback /></div>}>
+        <AuthScreen
+          mode={authIntent === 'general' ? 'login' : 'register'}
+          onBack={() => setShowAuth(false)}
+          onAuthenticated={() => {
+            setShowAuth(false);
+          }}
+          onEnterOfflineHome={() => {
+            setShowAuth(false);
+            enterOfflineReadingMode('home');
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -2217,6 +2469,7 @@ export default function App() {
             setShowAuth(true);
           }}
           onEnterDemo={enterDemoMode}
+          onEnterOfflineHome={(target) => enterOfflineReadingMode(target || 'home')}
         />
       </>
     );
@@ -2267,6 +2520,8 @@ export default function App() {
               notifPermission={notifPermission}
               serverNowMs={serverNowMs}
               isDemoMode={isDemoMode}
+              isOfflineReader={isOfflineReader}
+              onRequestSignIn={() => void handleSignOut().then(() => setShowAuth(true))}
               onNavigate={handleNavigate}
               onMarkNotificationRead={(id) => {
                 setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
@@ -2286,231 +2541,233 @@ export default function App() {
             />
           )}
 
-          {(screen === 'bottle' || screen === 'chat') && (
-            <BottleScreen
-              user={userProfile}
-              initialTab={bottleTab}
-              activeEncounterCount={activeEncounterCount}
-              maxActiveEncounters={MAX_ACTIVE_ENCOUNTERS}
-              encounters={encounters}
-              selectedEncounter={selectedEncounter}
-              chatOpen={chatOpen || screen === 'chat'}
-              chatMessages={messages}
-              myDecision={myDecision}
-              revealedByEncounterId={revealedByEncounterId}
-              lastMessagesByEncounter={lastMessagesByEncounter}
-              unreadEncounterIds={unreadEncounterIds}
-              waitingBottles={waitingBottles}
-              serverNowMs={serverNowMs}
-              myBottles={myBottles}
-              incomingBottle={incomingBottle}
-              loadingIncoming={loadingIncoming}
-              isDemoMode={isDemoMode}
-              onLaunchBottle={handleLaunchBottle}
-              onSearchIncoming={handleSearchIncoming}
-              onAcceptBottle={handleAcceptBottle}
-              onDeclineBottle={handleDeclineBottle}
-              onOpenEncounter={handleOpenEncounter}
-              onCloseChat={() => {
-                setChatOpen(false);
-                if (screen === 'chat') setScreen('bottle');
-              }}
-              onOpenRevelation={(enc) => void handleOpenRevelationFromEncounter(enc)}
-              onSendMessage={handleSendMessage}
-              onSubmitDecision={handleSubmitDecision}
-              onLeaveEarly={handleLeaveEarly}
-              onReportEncounter={(enc) =>
-                setReportTarget({
-                  open: true,
-                  label: 'Rencontre en cours',
-                  targetType: 'encounter',
-                  targetId: enc.id,
-                })
-              }
-              onSimulateDay4={isDemoMode ? handleSimulateDay4 : undefined}
-            />
-          )}
+          <Suspense fallback={<ScreenLoadingFallback />}>
+            {(screen === 'bottle' || screen === 'chat') && (
+              <BottleScreen
+                user={userProfile}
+                initialTab={bottleTab}
+                activeEncounterCount={activeEncounterCount}
+                maxActiveEncounters={MAX_ACTIVE_ENCOUNTERS}
+                encounters={encounters}
+                selectedEncounter={selectedEncounter}
+                chatOpen={chatOpen || screen === 'chat'}
+                chatMessages={messages}
+                myDecision={myDecision}
+                revealedByEncounterId={revealedByEncounterId}
+                lastMessagesByEncounter={lastMessagesByEncounter}
+                unreadEncounterIds={unreadEncounterIds}
+                waitingBottles={waitingBottles}
+                serverNowMs={serverNowMs}
+                myBottles={myBottles}
+                incomingBottle={incomingBottle}
+                loadingIncoming={loadingIncoming}
+                isDemoMode={isDemoMode}
+                onLaunchBottle={handleLaunchBottle}
+                onSearchIncoming={handleSearchIncoming}
+                onAcceptBottle={handleAcceptBottle}
+                onDeclineBottle={handleDeclineBottle}
+                onOpenEncounter={handleOpenEncounter}
+                onCloseChat={() => {
+                  setChatOpen(false);
+                  if (screen === 'chat') setScreen('bottle');
+                }}
+                onOpenRevelation={(enc) => void handleOpenRevelationFromEncounter(enc)}
+                onSendMessage={handleSendMessage}
+                onSubmitDecision={handleSubmitDecision}
+                onLeaveEarly={handleLeaveEarly}
+                onReportEncounter={(enc) =>
+                  setReportTarget({
+                    open: true,
+                    label: 'Rencontre en cours',
+                    targetType: 'encounter',
+                    targetId: enc.id,
+                  })
+                }
+                onSimulateDay4={isDemoMode ? handleSimulateDay4 : undefined}
+              />
+            )}
 
-          {screen === 'revelation' && revealedData && (
-            <RevelationScreen
-              user={userProfile}
-              revealed={revealedData}
-              onSaveShare={handleSaveRevealedShare}
-              onContinueChat={() => {
-                setSelectedEncounterId(revealedData.encounterId);
-                setChatOpen(true);
-                setBottleTab('hub');
-                setScreen('bottle');
-              }}
-            />
-          )}
+            {screen === 'revelation' && revealedData && (
+              <RevelationScreen
+                user={userProfile}
+                revealed={revealedData}
+                onSaveShare={handleSaveRevealedShare}
+                onContinueChat={() => {
+                  setSelectedEncounterId(revealedData.encounterId);
+                  setChatOpen(true);
+                  setBottleTab('hub');
+                  setScreen('bottle');
+                }}
+              />
+            )}
 
-          {screen === 'community' && (
-            <CommunityWallScreen
-              currentUid={userProfile.uid}
-              userFirstName={userProfile.firstName}
-              userWallPseudo={userProfile.wallPseudo || ''}
-              posts={communityPosts}
-              commentsByPost={commentsByPost}
-              myReactions={myCommunityReactions}
-              viewedPostIds={viewedCommunityPostIds}
-              onSaveWallPseudo={handleSaveWallPseudo}
-              onCreatePost={handleCreatePost}
-              onUpdatePost={handleUpdatePost}
-              onReactPost={handleReactPost}
-              onDeletePost={handleDeletePost}
-              onLoadComments={handleLoadPostComments}
-              onAddComment={handleAddPostComment}
-              onViewPost={handleViewPost}
-              onReportPost={(post) =>
-                setReportTarget({
-                  open: true,
-                  label: `Publication · ${post.category}`,
-                  targetType: 'community_post',
-                  targetId: post.id,
-                })
-              }
-            />
-          )}
+            {screen === 'community' && (
+              <CommunityWallScreen
+                currentUid={userProfile.uid}
+                userFirstName={userProfile.firstName}
+                userWallPseudo={userProfile.wallPseudo || ''}
+                posts={communityPosts}
+                commentsByPost={commentsByPost}
+                myReactions={myCommunityReactions}
+                viewedPostIds={viewedCommunityPostIds}
+                onSaveWallPseudo={handleSaveWallPseudo}
+                onCreatePost={handleCreatePost}
+                onUpdatePost={handleUpdatePost}
+                onReactPost={handleReactPost}
+                onDeletePost={handleDeletePost}
+                onLoadComments={handleLoadPostComments}
+                onAddComment={handleAddPostComment}
+                onViewPost={handleViewPost}
+                onReportPost={(post) =>
+                  setReportTarget({
+                    open: true,
+                    label: `Publication · ${post.category}`,
+                    targetType: 'community_post',
+                    targetId: post.id,
+                  })
+                }
+              />
+            )}
 
-          {screen === 'prayers' && (
-            <PrayerWallScreen
-              currentUid={userProfile.uid}
-              requests={prayerRequests}
-              prayedIds={prayedIds}
-              commentsByRequest={commentsByPrayer}
-              onCreateRequest={handleCreatePrayer}
-              onPray={handlePray}
-              onUpdateStatus={handleUpdatePrayerStatus}
-              onLoadComments={handleLoadPrayerComments}
-              onAddComment={handleAddPrayerComment}
-              onReportRequest={(req) =>
-                setReportTarget({
-                  open: true,
-                  label: req.title || `Prière · ${req.category}`,
-                  targetType: 'prayer_request',
-                  targetId: req.id,
-                })
-              }
-            />
-          )}
+            {screen === 'prayers' && (
+              <PrayerWallScreen
+                currentUid={userProfile.uid}
+                requests={prayerRequests}
+                prayedIds={prayedIds}
+                commentsByRequest={commentsByPrayer}
+                onCreateRequest={handleCreatePrayer}
+                onPray={handlePray}
+                onUpdateStatus={handleUpdatePrayerStatus}
+                onLoadComments={handleLoadPrayerComments}
+                onAddComment={handleAddPrayerComment}
+                onReportRequest={(req) =>
+                  setReportTarget({
+                    open: true,
+                    label: req.title || `Prière · ${req.category}`,
+                    targetType: 'prayer_request',
+                    targetId: req.id,
+                  })
+                }
+              />
+            )}
 
-          {screen === 'bible' && (
-            <BibleScreen
-              uid={userProfile.uid}
-              isDemoMode={isDemoMode}
-              initialSubSection={bibleSubSection}
-              initialRef={bibleTargetRef}
-              onInitialConsumed={() => {
-                setBibleSubSection(undefined);
-                setBibleTargetRef(null);
-              }}
-              customResources={publishedBibleResources}
-              onNotify={showToast}
-              externalProgressVersion={bibleProgressVersion}
-            />
-          )}
+            {screen === 'bible' && (
+              <BibleScreen
+                uid={userProfile.uid}
+                isDemoMode={isDemoMode}
+                initialSubSection={bibleSubSection}
+                initialRef={bibleTargetRef}
+                onInitialConsumed={() => {
+                  setBibleSubSection(undefined);
+                  setBibleTargetRef(null);
+                }}
+                customResources={publishedBibleResources}
+                onNotify={showToast}
+                externalProgressVersion={bibleProgressVersion}
+              />
+            )}
 
-          {screen === 'space' && (
-            <MySpaceScreen
-              user={userProfile}
-              bottleCount={myBottles.length}
-              blockedUserIds={blockedIds}
-              isAdmin={isAdmin}
-              adminEmailPendingVerification={adminEmailPendingVerification}
-              openReportsCount={isAdmin ? openReportsCount : 0}
-              isDemoMode={isDemoMode}
-              onVerifyAdminGoogle={async () => {
-                try {
-                  const cred = await signInWithPopup(auth, googleProvider);
-                  setFbUser(cred.user);
-                  setAuthVerifyTick((n) => n + 1);
-                  showToast('Compte vérifié — Administration DESTINA débloquée.');
-                } catch (err) {
-                  const code = (err as { code?: string })?.code || '';
-                  if (code === 'auth/unauthorized-domain') {
-                    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+            {screen === 'space' && (
+              <MySpaceScreen
+                user={userProfile}
+                bottleCount={myBottles.length}
+                blockedUserIds={blockedIds}
+                isAdmin={isAdmin}
+                adminEmailPendingVerification={adminEmailPendingVerification}
+                openReportsCount={isAdmin ? openReportsCount : 0}
+                isDemoMode={isDemoMode}
+                onVerifyAdminGoogle={async () => {
+                  try {
+                    const cred = await signInWithPopup(auth, googleProvider);
+                    setFbUser(cred.user);
+                    setAuthVerifyTick((n) => n + 1);
+                    showToast('Compte vérifié — Administration DESTINA débloquée.');
+                  } catch (err) {
+                    const code = (err as { code?: string })?.code || '';
+                    if (code === 'auth/unauthorized-domain') {
+                      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+                      showToast(
+                        `Domaine « ${host} » non autorisé pour Google dans Firebase. Utilisez « Envoyer l’e-mail de vérification » juste à côté ou ajoutez ce domaine dans Firebase Console.`,
+                        'info'
+                      );
+                    } else {
+                      showToast(
+                        err instanceof Error ? err.message : 'Connexion Google annulée.',
+                        'info'
+                      );
+                    }
+                  }
+                }}
+                onSendAdminVerification={async () => {
+                  if (!auth.currentUser) return;
+                  try {
+                    await sendEmailVerification(auth.currentUser);
+                    showToast(`E-mail de vérification envoyé à ${auth.currentUser.email}.`);
+                  } catch (err) {
                     showToast(
-                      `Domaine « ${host} » non autorisé pour Google dans Firebase. Utilisez « Envoyer l’e-mail de vérification » juste à côté ou ajoutez ce domaine dans Firebase Console.`,
-                      'info'
-                    );
-                  } else {
-                    showToast(
-                      err instanceof Error ? err.message : 'Connexion Google annulée.',
+                      err instanceof Error
+                        ? err.message
+                        : 'Impossible d’envoyer l’e-mail pour le moment.',
                       'info'
                     );
                   }
-                }
-              }}
-              onSendAdminVerification={async () => {
-                if (!auth.currentUser) return;
-                try {
-                  await sendEmailVerification(auth.currentUser);
-                  showToast(`E-mail de vérification envoyé à ${auth.currentUser.email}.`);
-                } catch (err) {
-                  showToast(
-                    err instanceof Error
-                      ? err.message
-                      : 'Impossible d’envoyer l’e-mail pour le moment.',
-                    'info'
-                  );
-                }
-              }}
-              onRefreshVerification={async () => {
-                if (!auth.currentUser) return;
-                await auth.currentUser.reload();
-                setFbUser(auth.currentUser);
-                setAuthVerifyTick((n) => n + 1);
-                if (auth.currentUser.emailVerified) {
-                  showToast('Adresse vérifiée ! Administration DESTINA est maintenant visible.');
-                } else {
-                  showToast(
-                    'Adresse pas encore vérifiée. Cliquez sur le lien reçu par e-mail ou utilisez Google.',
-                    'info'
-                  );
-                }
-              }}
-              onSavePreferences={handleSavePreferences}
-              onUnblock={async (bid) => {
-                setBlockedIds((prev) => prev.filter((id) => id !== bid));
-                if (!isDemoMode) await unblockUser(userProfile.uid, bid);
-                showToast('Compte débloqué.', 'info');
-              }}
-              onOpenAdmin={() => setScreen('admin')}
-              onSignOut={handleSignOut}
-              onDeleteAccount={handleDeleteAccount}
-              onSendFeedback={async (reason, details) => {
-                await handleSubmitReport({
-                  targetType: 'user',
-                  targetId: userProfile.uid,
-                  reason,
-                  details,
-                });
-              }}
-              currentLang={currentLang}
-              onSelectLang={setCurrentLang}
-            />
-          )}
+                }}
+                onRefreshVerification={async () => {
+                  if (!auth.currentUser) return;
+                  await auth.currentUser.reload();
+                  setFbUser(auth.currentUser);
+                  setAuthVerifyTick((n) => n + 1);
+                  if (auth.currentUser.emailVerified) {
+                    showToast('Adresse vérifiée ! Administration DESTINA est maintenant visible.');
+                  } else {
+                    showToast(
+                      'Adresse pas encore vérifiée. Cliquez sur le lien reçu par e-mail ou utilisez Google.',
+                      'info'
+                    );
+                  }
+                }}
+                onSavePreferences={handleSavePreferences}
+                onUnblock={async (bid) => {
+                  setBlockedIds((prev) => prev.filter((id) => id !== bid));
+                  if (!isDemoMode) await unblockUser(userProfile.uid, bid);
+                  showToast('Compte débloqué.', 'info');
+                }}
+                onOpenAdmin={() => setScreen('admin')}
+                onSignOut={handleSignOut}
+                onDeleteAccount={handleDeleteAccount}
+                onSendFeedback={async (reason, details) => {
+                  await handleSubmitReport({
+                    targetType: 'user',
+                    targetId: userProfile.uid,
+                    reason,
+                    details,
+                  });
+                }}
+                currentLang={currentLang}
+                onSelectLang={setCurrentLang}
+              />
+            )}
 
-          {screen === 'admin' && isAdmin && (
-            <AdminScreen
-              onBack={() => setScreen('space')}
-              totalCommunityPosts={communityPosts.length}
-              totalPrayerRequests={prayerRequests.length}
-              adminUid={userProfile.uid}
-              onResourcesChanged={() => {
-                void fetchPublishedBibleResources().then(setPublishedBibleResources);
-              }}
-              onPostDeletedAdmin={(postId) =>
-                setCommunityPosts((prev) => prev.filter((p) => p.id !== postId))
-              }
-              onPrayerDeletedAdmin={(reqId) =>
-                setPrayerRequests((prev) => prev.filter((r) => r.id !== reqId))
-              }
-              onOpenReportsCountChange={setOpenReportsCount}
-              onNotify={showToast}
-            />
-          )}
+            {screen === 'admin' && isAdmin && (
+              <AdminScreen
+                onBack={() => setScreen('space')}
+                totalCommunityPosts={communityPosts.length}
+                totalPrayerRequests={prayerRequests.length}
+                adminUid={userProfile.uid}
+                onResourcesChanged={() => {
+                  void fetchPublishedBibleResources().then(setPublishedBibleResources);
+                }}
+                onPostDeletedAdmin={(postId) =>
+                  setCommunityPosts((prev) => prev.filter((p) => p.id !== postId))
+                }
+                onPrayerDeletedAdmin={(reqId) =>
+                  setPrayerRequests((prev) => prev.filter((r) => r.id !== reqId))
+                }
+                onOpenReportsCountChange={setOpenReportsCount}
+                onNotify={showToast}
+              />
+            )}
+          </Suspense>
         </div>
       </main>
 
