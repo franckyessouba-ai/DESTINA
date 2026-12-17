@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -140,6 +141,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setLoading(true);
     try {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      void sendEmailVerification(cred.user).catch(() => {});
       await createUserProfile(cred.user.uid, {
         firstName,
         email: email.trim(),

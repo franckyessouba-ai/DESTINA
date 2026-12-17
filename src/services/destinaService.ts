@@ -1408,13 +1408,14 @@ export async function updateReportStatus(
 
 export async function fetchAdminUsers(): Promise<DestinaUser[]> {
   try {
-    const q = query(collection(db, 'users'), limit(50));
+    const q = query(collection(db, 'users'), limit(100));
     const snap = await getDocs(q);
     return snap.docs.map((s) => {
       const d = s.data();
       return {
         uid: d.uid,
         firstName: d.firstName,
+        wallPseudo: typeof d.wallPseudo === 'string' ? d.wallPseudo : '',
         email: d.email,
         gender: d.gender === 'homme' || d.gender === 'femme' ? d.gender : undefined,
         age: d.age,
@@ -1426,6 +1427,7 @@ export async function fetchAdminUsers(): Promise<DestinaUser[]> {
         notificationsEnabled: d.notificationsEnabled !== false,
         status: d.status,
         activeEncounterId: d.activeEncounterId || '',
+        activeEncounterIds: Array.isArray(d.activeEncounterIds) ? d.activeEncounterIds : [],
       };
     });
   } catch (error) {
@@ -1441,5 +1443,176 @@ export async function moderateUserStatus(uid: string, status: DestinaUser['statu
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+}
+
+export async function deletePrayerRequestAdmin(requestId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'prayer_requests', requestId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `prayer_requests/${requestId}`);
+  }
+}
+
+export async function closeEncounterAdmin(encounterId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'encounters', encounterId), {
+      status: 'closed',
+      closedBy: auth.currentUser?.uid || 'admin',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `encounters/${encounterId}`);
+  }
+}
+
+export async function deleteReportAdmin(reportId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'reports', reportId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `reports/${reportId}`);
+  }
+}
+
+export type AdminReportTargetPreview =
+  | {
+      kind: 'community_post';
+      exists: boolean;
+      authorId?: string;
+      authorPseudo?: string;
+      category?: string;
+      content?: string;
+      reactionCount?: number;
+      commentCount?: number;
+    }
+  | {
+      kind: 'prayer_request';
+      exists: boolean;
+      authorId?: string;
+      displayName?: string;
+      category?: string;
+      title?: string;
+      content?: string;
+      status?: string;
+      prayerCount?: number;
+    }
+  | {
+      kind: 'encounter';
+      exists: boolean;
+      status?: string;
+      category?: string;
+      openingMessage?: string;
+      participantA?: string;
+      participantB?: string;
+      messages?: { id: string; senderId: string; text: string; createdAtMs: number }[];
+    }
+  | {
+      kind: 'user';
+      exists: boolean;
+      uid?: string;
+      firstName?: string;
+      email?: string;
+      country?: string;
+      confession?: string;
+      status?: DestinaUser['status'];
+    };
+
+export async function fetchAdminReportTarget(
+  targetType: ReportRecord['targetType'],
+  targetId: string
+): Promise<AdminReportTargetPreview> {
+  if (!targetId || targetId.startsWith('demo-')) {
+    return targetType === 'community_post'
+      ? { kind: 'community_post', exists: false }
+      : targetType === 'prayer_request'
+      ? { kind: 'prayer_request', exists: false }
+      : targetType === 'user'
+      ? { kind: 'user', exists: false }
+      : { kind: 'encounter', exists: false };
+  }
+
+  try {
+    if (targetType === 'community_post') {
+      const snap = await getDoc(doc(db, 'community_posts', targetId));
+      if (!snap.exists()) return { kind: 'community_post', exists: false };
+      const d = snap.data();
+      return {
+        kind: 'community_post',
+        exists: true,
+        authorId: d.authorId,
+        authorPseudo: d.authorPseudo || '',
+        category: d.category,
+        content: d.content,
+        reactionCount: d.reactionCount || 0,
+        commentCount: d.commentCount || 0,
+      };
+    }
+
+    if (targetType === 'prayer_request') {
+      const snap = await getDoc(doc(db, 'prayer_requests', targetId));
+      if (!snap.exists()) return { kind: 'prayer_request', exists: false };
+      const d = snap.data();
+      return {
+        kind: 'prayer_request',
+        exists: true,
+        authorId: d.authorId,
+        displayName: d.displayName || 'Anonymat',
+        category: d.category,
+        title: d.title || '',
+        content: d.content,
+        status: d.status,
+        prayerCount: d.prayerCount || 0,
+      };
+    }
+
+    if (targetType === 'user') {
+      const snap = await getDoc(doc(db, 'users', targetId));
+      if (!snap.exists()) return { kind: 'user', exists: false };
+      const d = snap.data();
+      return {
+        kind: 'user',
+        exists: true,
+        uid: d.uid,
+        firstName: d.firstName,
+        email: d.email,
+        country: d.country,
+        confession: d.confession,
+        status: d.status,
+      };
+    }
+
+    const encSnap = await getDoc(doc(db, 'encounters', targetId));
+    if (!encSnap.exists()) return { kind: 'encounter', exists: false };
+    const encData = encSnap.data();
+    const msgSnap = await getDocs(
+      query(
+        collection(db, 'encounters', targetId, 'messages'),
+        orderBy('createdAt', 'desc'),
+        limit(15)
+      )
+    );
+    const messages = msgSnap.docs
+      .map((m) => {
+        const md = m.data();
+        return {
+          id: m.id,
+          senderId: md.senderId as string,
+          text: md.text as string,
+          createdAtMs: toMs(md.createdAt),
+        };
+      })
+      .reverse();
+    return {
+      kind: 'encounter',
+      exists: true,
+      status: encData.status,
+      category: encData.category,
+      openingMessage: encData.openingMessage,
+      participantA: encData.participantA,
+      participantB: encData.participantB,
+      messages,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `${targetType}/${targetId}`);
   }
 }

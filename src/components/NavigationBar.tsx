@@ -21,6 +21,7 @@ interface NavigationBarProps {
   unreadBottleCount?: number;
   unreadCommunityCount?: number;
   unreadPrayerCount?: number;
+  openReportsCount?: number;
   isAdmin: boolean;
   currentLang: LanguageCode;
   onSelectLang?: (lang: LanguageCode) => void;
@@ -34,6 +35,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   unreadBottleCount = 0,
   unreadCommunityCount = 0,
   unreadPrayerCount = 0,
+  openReportsCount = 0,
   isAdmin,
   currentLang,
   onNavigate,
@@ -56,6 +58,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     if (id === 'bottle') return unreadBottleCount;
     if (id === 'community') return unreadCommunityCount;
     if (id === 'prayers') return unreadPrayerCount;
+    if (id === 'space' && isAdmin) return openReportsCount;
     return 0;
   };
 
@@ -143,14 +146,21 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('admin')}
-              className={`mt-2 flex w-full min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition ${
+              className={`mt-2 flex w-full min-h-[44px] items-center justify-between gap-2 rounded-xl px-3.5 text-sm font-medium transition ${
                 currentScreen === 'admin'
                   ? 'bg-[#142B50] text-[#D4AF37]'
                   : 'text-[#A9C5DC]/80 hover:bg-[#142B50]/45 hover:text-white'
               }`}
             >
-              <Shield className="h-5 w-5 shrink-0" />
-              <span className="whitespace-nowrap">{ui.navModeration}</span>
+              <span className="flex items-center gap-3 min-w-0">
+                <Shield className="h-5 w-5 shrink-0" />
+                <span className="whitespace-nowrap">{ui.navModeration}</span>
+              </span>
+              {openReportsCount > 0 && (
+                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#D4AF37] px-1.5 text-[11px] font-bold text-[#0A1633] tabular-nums">
+                  {openReportsCount > 99 ? '99+' : openReportsCount}
+                </span>
+              )}
             </button>
           )}
         </nav>

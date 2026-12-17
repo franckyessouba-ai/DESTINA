@@ -83,5 +83,5 @@ export async function testConnection(): Promise<boolean> {
 
 export const ADMIN_EMAIL = '066509602f@gmail.com';
 export const isCurrentUserAdmin = (email?: string | null, emailVerified?: boolean | null): boolean => {
-  return Boolean(emailVerified && email && email.toLowerCase() === ADMIN_EMAIL);
+  return Boolean(emailVerified && email && email.trim().toLowerCase() === ADMIN_EMAIL);
 };

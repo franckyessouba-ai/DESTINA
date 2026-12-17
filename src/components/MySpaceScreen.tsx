@@ -55,7 +55,12 @@ interface MySpaceScreenProps {
   bottleCount: number;
   blockedUserIds: string[];
   isAdmin: boolean;
+  adminEmailPendingVerification?: boolean;
+  openReportsCount?: number;
   isDemoMode: boolean;
+  onVerifyAdminGoogle?: () => Promise<void>;
+  onSendAdminVerification?: () => Promise<void>;
+  onRefreshVerification?: () => Promise<void>;
   onSavePreferences: (updates: {
     firstName: string;
     wallPseudo?: string;
@@ -82,6 +87,7 @@ interface MenuRowProps {
   subtitle?: string;
   onClick: () => void;
   tone?: 'default' | 'gold' | 'danger';
+  badgeCount?: number;
   hideChevron?: boolean;
 }
 
@@ -91,6 +97,7 @@ const MenuRow: React.FC<MenuRowProps> = ({
   subtitle,
   onClick,
   tone = 'default',
+  badgeCount = 0,
   hideChevron = false,
 }) => {
   const iconBg =
@@ -121,7 +128,14 @@ const MenuRow: React.FC<MenuRowProps> = ({
           )}
         </div>
       </div>
-      {!hideChevron && <ChevronRight className="h-4.5 w-4.5 shrink-0 text-[#A9C5DC]/55" />}
+      <div className="flex items-center gap-2 shrink-0">
+        {badgeCount > 0 && (
+          <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#D4AF37] px-1.5 text-[11px] font-bold text-[#0A1633] tabular-nums">
+            {badgeCount > 99 ? '99+' : badgeCount}
+          </span>
+        )}
+        {!hideChevron && <ChevronRight className="h-4.5 w-4.5 text-[#A9C5DC]/55" />}
+      </div>
     </button>
   );
 };
@@ -131,7 +145,12 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   bottleCount,
   blockedUserIds,
   isAdmin,
+  adminEmailPendingVerification = false,
+  openReportsCount = 0,
   isDemoMode,
+  onVerifyAdminGoogle,
+  onSendAdminVerification,
+  onRefreshVerification,
   onSavePreferences,
   onUnblock,
   onOpenAdmin,
@@ -758,7 +777,61 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         <p className="mt-1 text-xs sm:text-sm text-[#A9C5DC]/85">
           {ui.spaceSubtitle}
         </p>
+        <p className="mt-1.5 text-[11px] text-[#E5CA70]/85 truncate">
+          {isDemoMode
+            ? 'Session actuelle : Mode démonstration (non connecté à un compte)'
+            : `Compte connecté : ${user.email}`}
+        </p>
       </header>
+
+      {adminEmailPendingVerification && (
+        <section className="rounded-3xl border border-[#D4AF37]/45 bg-[#D4AF37]/10 p-4 sm:p-5 space-y-3 shadow-lg">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/20 text-[#D4AF37]">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-white">
+                Activer l’accès Administration DESTINA
+              </h2>
+              <p className="mt-1 text-xs text-[#A9C5DC] leading-relaxed">
+                Votre compte administrateur (<strong className="text-white">{user.email}</strong>) est
+                connecté par mot de passe, mais l’adresse e-mail n’est pas encore vérifiée. Validez-la
+                pour débloquer la modération :
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {onVerifyAdminGoogle && (
+              <button
+                type="button"
+                onClick={() => void onVerifyAdminGoogle()}
+                className="min-h-[40px] rounded-xl bg-[#D4AF37] px-3.5 text-xs font-semibold text-[#0A1633] hover:bg-[#E5CA70]"
+              >
+                Valider avec Google (immédiat)
+              </button>
+            )}
+            {onSendAdminVerification && (
+              <button
+                type="button"
+                onClick={() => void onSendAdminVerification()}
+                className="min-h-[40px] rounded-xl border border-[#D4AF37]/45 bg-[#0A1633]/65 px-3.5 text-xs font-medium text-[#E5CA70] hover:bg-[#0A1633]"
+              >
+                Envoyer l’e-mail de vérification
+              </button>
+            )}
+            {onRefreshVerification && (
+              <button
+                type="button"
+                onClick={() => void onRefreshVerification()}
+                className="min-h-[40px] rounded-xl border border-[#A9C5DC]/25 px-3.5 text-xs font-medium text-[#A9C5DC] hover:text-white"
+              >
+                J’ai validé le lien (actualiser)
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Group 1: Preferences & App */}
       <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
@@ -798,8 +871,13 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
           <MenuRow
             icon={<Shield className="h-5 w-5" />}
             title={ui.spaceOpenAdmin}
-            subtitle="Signalements, modération et ressources bibliques"
+            subtitle={
+              openReportsCount > 0
+                ? `${openReportsCount} signalement${openReportsCount > 1 ? 's' : ''} en attente`
+                : 'Signalements, modération et ressources bibliques'
+            }
             tone="gold"
+            badgeCount={openReportsCount}
             onClick={onOpenAdmin}
           />
         )}

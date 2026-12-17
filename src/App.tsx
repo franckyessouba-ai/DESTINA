@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signOut as fbSignOut, type User as FirebaseUser } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  sendEmailVerification,
+  signInWithPopup,
+  signOut as fbSignOut,
+  type User as FirebaseUser,
+} from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { CheckCircle2, Info, X } from 'lucide-react';
 import { AdminScreen } from './components/AdminScreen';
@@ -27,7 +33,16 @@ import {
   showDeviceNotification,
   type BrowserNotifPermission,
 } from './lib/browserNotifications';
-import { auth, db, handleFirestoreError, isCurrentUserAdmin, OperationType, testConnection } from './lib/firebase';
+import {
+  ADMIN_EMAIL,
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  isCurrentUserAdmin,
+  OperationType,
+  testConnection,
+} from './lib/firebase';
 import {
   fetchBibleProgress,
   fetchPublishedBibleResources,
@@ -285,7 +300,70 @@ export default function App() {
     window.setTimeout(() => setToast((prev) => (prev?.text === text ? null : prev)), 4200);
   }, []);
 
-  const isAdmin = !isDemoMode && isCurrentUserAdmin(fbUser?.email, fbUser?.emailVerified);
+  const [authVerifyTick, setAuthVerifyTick] = useState(0);
+  const isAdmin =
+    !isDemoMode &&
+    authVerifyTick >= 0 &&
+    isCurrentUserAdmin(fbUser?.email, fbUser?.emailVerified);
+  const adminEmailPendingVerification =
+    !isDemoMode &&
+    Boolean(
+      fbUser?.email &&
+        fbUser.email.trim().toLowerCase() === ADMIN_EMAIL &&
+        !fbUser.emailVerified
+    );
+  const [openReportsCount, setOpenReportsCount] = useState(0);
+
+  // Real-time open reports alert listener (Admin only)
+  useEffect(() => {
+    if (!authReady || isDemoMode || !isAdmin || !userProfile?.uid) {
+      setOpenReportsCount(0);
+      return;
+    }
+    const notifEnabled = userProfile.notificationsEnabled;
+    let initialLoaded = false;
+    const knownIds = new Set<string>();
+
+    const repQuery = query(
+      collection(db, 'reports'),
+      where('status', '==', 'open'),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      repQuery,
+      (snap) => {
+        setOpenReportsCount(snap.size);
+
+        if (!initialLoaded) {
+          snap.docs.forEach((d) => knownIds.add(d.id));
+          initialLoaded = true;
+          return;
+        }
+
+        snap.docs.forEach((d) => {
+          if (!knownIds.has(d.id)) {
+            knownIds.add(d.id);
+            const data = d.data();
+            if (screenRef.current !== 'admin') {
+              showToast('Nouveau signalement reçu pour modération.', 'gold');
+              if (notifEnabled) {
+                void showDeviceNotification(
+                  'DESTINA · Nouveau signalement',
+                  typeof data.reason === 'string' && data.reason
+                    ? data.reason
+                    : 'Un signalement ou retour attend votre vérification.',
+                  `admin-rep-${d.id}`
+                );
+              }
+            }
+          }
+        });
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'reports')
+    );
+
+    return () => unsub();
+  }, [authReady, isDemoMode, isAdmin, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
 
   // Startup connection check & Auth listener
   useEffect(() => {
@@ -974,6 +1052,21 @@ export default function App() {
       });
     }
 
+    if (isAdmin && openReportsCount > 0) {
+      result.unshift({
+        id: 'live-admin-reports',
+        userId: userProfile?.uid || '',
+        type: 'admin_report',
+        title:
+          openReportsCount > 1
+            ? `${openReportsCount} signalements ouverts à traiter`
+            : '1 signalement ouvert à traiter',
+        body: 'Touchez ici pour inspecter le contenu et modérer depuis Administration.',
+        read: false,
+        createdAtMs: Date.now(),
+      });
+    }
+
     return result;
   }, [
     notifications,
@@ -986,6 +1079,8 @@ export default function App() {
     communityPosts,
     prayerRequests,
     userProfile?.uid,
+    isAdmin,
+    openReportsCount,
   ]);
 
   // Demo mode bootstrap
@@ -1937,6 +2032,11 @@ export default function App() {
         return;
       }
 
+      if (n.id === 'live-admin-reports' || n.type === 'admin_report') {
+        setScreen('admin');
+        return;
+      }
+
       if (n.type === 'prayer_received' || n.type === 'prayer_comment') {
         handleNavigate('prayers');
       }
@@ -2145,6 +2245,7 @@ export default function App() {
         }
         unreadCommunityCount={unreadCommunityCount}
         unreadPrayerCount={unreadPrayerCount}
+        openReportsCount={isAdmin ? openReportsCount : 0}
         isAdmin={isAdmin}
         currentLang={currentLang}
         onSelectLang={setCurrentLang}
@@ -2316,7 +2417,50 @@ export default function App() {
               bottleCount={myBottles.length}
               blockedUserIds={blockedIds}
               isAdmin={isAdmin}
+              adminEmailPendingVerification={adminEmailPendingVerification}
+              openReportsCount={isAdmin ? openReportsCount : 0}
               isDemoMode={isDemoMode}
+              onVerifyAdminGoogle={async () => {
+                try {
+                  const cred = await signInWithPopup(auth, googleProvider);
+                  setFbUser(cred.user);
+                  setAuthVerifyTick((n) => n + 1);
+                  showToast('Compte vérifié — Administration DESTINA débloquée.');
+                } catch (err) {
+                  showToast(
+                    err instanceof Error ? err.message : 'Connexion Google annulée.',
+                    'info'
+                  );
+                }
+              }}
+              onSendAdminVerification={async () => {
+                if (!auth.currentUser) return;
+                try {
+                  await sendEmailVerification(auth.currentUser);
+                  showToast(`E-mail de vérification envoyé à ${auth.currentUser.email}.`);
+                } catch (err) {
+                  showToast(
+                    err instanceof Error
+                      ? err.message
+                      : 'Impossible d’envoyer l’e-mail pour le moment.',
+                    'info'
+                  );
+                }
+              }}
+              onRefreshVerification={async () => {
+                if (!auth.currentUser) return;
+                await auth.currentUser.reload();
+                setFbUser(auth.currentUser);
+                setAuthVerifyTick((n) => n + 1);
+                if (auth.currentUser.emailVerified) {
+                  showToast('Adresse vérifiée ! Administration DESTINA est maintenant visible.');
+                } else {
+                  showToast(
+                    'Adresse pas encore vérifiée. Cliquez sur le lien reçu par e-mail ou utilisez Google.',
+                    'info'
+                  );
+                }
+              }}
               onSavePreferences={handleSavePreferences}
               onUnblock={async (bid) => {
                 setBlockedIds((prev) => prev.filter((id) => id !== bid));
@@ -2348,6 +2492,14 @@ export default function App() {
               onResourcesChanged={() => {
                 void fetchPublishedBibleResources().then(setPublishedBibleResources);
               }}
+              onPostDeletedAdmin={(postId) =>
+                setCommunityPosts((prev) => prev.filter((p) => p.id !== postId))
+              }
+              onPrayerDeletedAdmin={(reqId) =>
+                setPrayerRequests((prev) => prev.filter((r) => r.id !== reqId))
+              }
+              onOpenReportsCountChange={setOpenReportsCount}
+              onNotify={showToast}
             />
           )}
         </div>
