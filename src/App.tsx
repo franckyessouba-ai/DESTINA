@@ -7,7 +7,8 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
-import { AlertTriangle, Award, CheckCircle2, Info, Megaphone, X } from 'lucide-react';
+import { AlertTriangle, Award, CheckCircle2, Info, Megaphone, Menu, X } from 'lucide-react';
+import { AppMenuDrawer } from './components/AppMenuDrawer';
 import { DestinaWaitAnimation } from './components/DestinaWaitAnimation';
 import { HomeScreen } from './components/HomeScreen';
 import { NavigationBar } from './components/NavigationBar';
@@ -297,6 +298,11 @@ export default function App() {
   // Navigation
   const [screen, setScreen] = useState<AppScreen>('home');
   const [bottleTab, setBottleTab] = useState<BottleViewMode>('hub');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [spaceSubViewRequest, setSpaceSubViewRequest] = useState<{
+    view: 'menu' | 'profile' | 'install' | 'help' | 'language' | 'blocked' | 'about' | 'privacy' | 'terms' | 'feedback';
+    tick: number;
+  }>({ view: 'menu', tick: 0 });
 
 
   const [currentLang, setCurrentLangState] = useState<LanguageCode>(() => {
@@ -3135,10 +3141,31 @@ export default function App() {
         currentLang={currentLang}
         onSelectLang={setCurrentLang}
         onNavigate={(s) => handleNavigate(s)}
+        onOpenMenu={() => setMenuOpen(true)}
       />
 
       <main className="relative lg:pl-64 min-h-screen">
         <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-8 pt-5 pb-24 lg:pb-10">
+          {screen !== 'home' && screen !== 'chat' && screen !== 'revelation' && (
+            <div className="lg:hidden mb-4 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => handleNavigate('home')}
+                className="font-display text-2xl font-semibold tracking-[0.14em] text-[#D4AF37]"
+              >
+                DESTINA
+              </button>
+              <button
+                type="button"
+                onClick={() => setMenuOpen(true)}
+                aria-label="Ouvrir le menu"
+                title="Menu"
+                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/85 text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45 active:scale-95"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+            </div>
+          )}
           {activeAdminNotices.length > 0 && (() => {
             const topNotice = activeAdminNotices[0];
             const isWarn = topNotice.category === 'warning';
@@ -3221,6 +3248,7 @@ export default function App() {
               dailyVerseOverride={dailyVerseOverride}
               currentLang={currentLang}
               onSelectLang={setCurrentLang}
+              onOpenMenu={() => setMenuOpen(true)}
             />
           )}
 
@@ -3454,6 +3482,8 @@ export default function App() {
                 }}
                 currentLang={currentLang}
                 onSelectLang={setCurrentLang}
+                onNavigate={handleNavigate}
+                initialSubView={spaceSubViewRequest}
               />
             )}
 
@@ -3577,6 +3607,57 @@ export default function App() {
         targetId={reportTarget.targetId}
         onClose={() => setReportTarget((p) => ({ ...p, open: false }))}
         onSubmit={handleSubmitReport}
+      />
+
+      {/* Slide-out Menu Drawer (3-bar button in top header / sidebar) */}
+      <AppMenuDrawer
+        isOpen={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        user={userProfile || DEMO_USER}
+        isAdmin={isAdmin}
+        currentLang={currentLang}
+        onSelectLang={(l) => {
+          setCurrentLang(l);
+        }}
+        onNavigate={(s) => {
+          setMenuOpen(false);
+          if (s === 'space') {
+            setSpaceSubViewRequest((p) => ({ view: 'menu', tick: p.tick + 1 }));
+          }
+          handleNavigate(s);
+        }}
+        hasActiveEncounter={activeEncounterCount > 0}
+        activeEncounterCount={activeEncounterCount}
+        openReportsCount={isAdmin ? openReportsCount : 0}
+        onSignOut={async () => {
+          setMenuOpen(false);
+          await handleSignOut();
+        }}
+        onShareApp={() => {
+          const text = 'Rejoins DESTINA · Laisse Dieu écrire la rencontre. Rencontres chrétiennes par bouteilles à la mer, mur communautaire et mur de prière.';
+          if (navigator.share) {
+            navigator.share({ title: 'DESTINA', text, url: window.location.href }).catch(() => {});
+          } else {
+            navigator.clipboard.writeText(window.location.href).then(() => {
+              showToast('Lien d’invitation DESTINA copié.');
+            }).catch(() => {});
+          }
+        }}
+        onOpenSettings={() => {
+          setSpaceSubViewRequest((p) => ({ view: 'profile', tick: p.tick + 1 }));
+          setScreen('space');
+        }}
+        onOpenInstall={() => {
+          setSpaceSubViewRequest((p) => ({ view: 'install', tick: p.tick + 1 }));
+          setScreen('space');
+        }}
+        onOpenHelp={() => {
+          setSpaceSubViewRequest((p) => ({ view: 'help', tick: p.tick + 1 }));
+          setScreen('space');
+        }}
+        onOpenAdmin={() => {
+          setScreen('admin');
+        }}
       />
 
       {/* Toast */}

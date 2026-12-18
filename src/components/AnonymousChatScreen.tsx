@@ -88,6 +88,10 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const isWaitingForResponse =
+    messages.length === 0 ||
+    messages[messages.length - 1]?.senderId === currentUid ||
+    partnerIsTyping;
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lastTypingSentAtRef = useRef<number>(0);
@@ -658,6 +662,44 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               }
               className="block w-full min-h-[46px] max-h-36 overflow-y-auto resize-none rounded-2xl border border-[#A9C5DC]/30 bg-[#12264A] px-4 py-3 text-sm leading-relaxed text-white placeholder-[#A9C5DC]/60 focus:border-[#D4AF37] focus:outline-none"
             />
+            {draft.trim() === '' &&
+              isWaitingForResponse &&
+              dictation.status !== 'listening' && (
+                <div className="pointer-events-none absolute inset-0 flex items-center px-3.5 sm:px-4 overflow-hidden rounded-2xl bg-[#12264A] select-none">
+                  {/* Subtle golden wave shine at bottom */}
+                  <div className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-transparent via-[#D4AF37]/60 to-transparent animate-destina-bar-glide" />
+
+                  {/* Cupid shooting heart arrows */}
+                  <div className="relative flex items-center w-full min-w-0 pr-1">
+                    {/* Cupid */}
+                    <div className="relative z-10 flex items-center shrink-0 animate-destina-cupid">
+                      <span className="text-xl filter drop-shadow-[0_0_8px_rgba(212,175,55,0.7)]" aria-label="Cupidon">
+                        👼
+                      </span>
+                      <span className="text-xs -ml-1 text-[#E5CA70]">🏹</span>
+                    </div>
+
+                    {/* Flying heart arrows */}
+                    <div className="absolute left-8 flex items-center pointer-events-none">
+                      <span className="text-sm filter drop-shadow-[0_0_8px_rgba(244,63,94,0.85)] animate-destina-arrow-1">
+                        💘
+                      </span>
+                    </div>
+                    <div className="absolute left-8 flex items-center pointer-events-none">
+                      <span className="text-xs filter drop-shadow-[0_0_6px_rgba(229,202,112,0.85)] animate-destina-arrow-2">
+                        💖
+                      </span>
+                    </div>
+
+                    {/* Subtle text label */}
+                    <div className="ml-10 min-w-0 flex-1 truncate">
+                      <span className="text-xs sm:text-sm font-display italic text-[#D4AF37] opacity-95 animate-pulse truncate block">
+                        En attente d’une réponse sur l’océan…
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
           </div>
           {dictation.isSupported && (
             <button

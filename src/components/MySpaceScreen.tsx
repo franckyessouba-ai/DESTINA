@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -15,11 +15,12 @@ import {
   PlusSquare,
   Scale,
   Share,
+  Share2,
   Shield,
   ShieldCheck,
+  Sliders,
   Smartphone,
   Trash2,
-  UserCog,
   UserX,
 } from 'lucide-react';
 import {
@@ -29,6 +30,7 @@ import {
   PREFERRED_CONFESSIONS,
   getAnonymousTag,
   validateWallPseudo,
+  type AppScreen,
   type Confession,
   type DestinaUser,
   type Gender,
@@ -79,6 +81,8 @@ interface MySpaceScreenProps {
   onSendFeedback?: (reason: string, details: string) => Promise<void>;
   currentLang?: LanguageCode;
   onSelectLang?: (lang: LanguageCode) => void;
+  onNavigate?: (screen: AppScreen) => void;
+  initialSubView?: { view: PlusSubView; tick: number };
 }
 
 interface MenuRowProps {
@@ -159,13 +163,20 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   onSendFeedback,
   currentLang = 'fr',
   onSelectLang,
+  initialSubView,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
   const { ui } = useUI();
   const { isInstallable, isInstalled, isIOS, iosBrowser, install } = usePWAInstall();
 
-  const [subView, setSubView] = useState<PlusSubView>('menu');
+  const [subView, setSubView] = useState<PlusSubView>(initialSubView?.view || 'menu');
   const [copiedUrl, setCopiedUrl] = useState(false);
+
+  useEffect(() => {
+    if (initialSubView && initialSubView.tick > 0) {
+      setSubView(initialSubView.view);
+    }
+  }, [initialSubView]);
 
   // Profile form state
   const [firstName, setFirstName] = useState(user.firstName);
@@ -833,98 +844,179 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         </section>
       )}
 
-      {/* Group 1: Preferences & App */}
-      <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
-        <MenuRow
-          icon={<Globe className="h-5 w-5" />}
-          title={ui.plusLanguageItem}
-          subtitle={`${activeLangInfo.flag} ${activeLangInfo.nativeName}`}
-          onClick={() => setSubView('language')}
-        />
-        <MenuRow
-          icon={<UserCog className="h-5 w-5" />}
-          title={ui.plusProfileItem}
-          subtitle={`${user.firstName} · ${user.wallPseudo || anonTag} · ${user.confession}`}
-          onClick={() => setSubView('profile')}
-        />
-        <MenuRow
-          icon={<Download className="h-5 w-5" />}
-          title={ui.plusInstallItem}
-          subtitle={
-            isInstalled
-              ? ui.plusInstallDone
-              : isIOS
-              ? 'Guide simple sur iPhone'
-              : isInstallable
-              ? 'Installation rapide disponible'
-              : 'Ajouter sur l’écran d’accueil'
-          }
-          onClick={() => setSubView('install')}
-        />
-        <MenuRow
-          icon={<UserX className="h-5 w-5" />}
-          title={ui.spaceBlockedTitle}
-          subtitle={`${blockedUserIds.length} bloqué(s) · ${bottleCount} bouteille(s)`}
-          onClick={() => setSubView('blocked')}
-        />
-        {isAdmin && (
-          <MenuRow
-            icon={<Shield className="h-5 w-5" />}
-            title={ui.spaceOpenAdmin}
-            subtitle={
-              openReportsCount > 0
-                ? `${openReportsCount} signalement${openReportsCount > 1 ? 's' : ''} en attente`
-                : 'Signalements, modération et ressources bibliques'
-            }
-            tone="gold"
-            badgeCount={openReportsCount}
-            onClick={onOpenAdmin}
-          />
-        )}
-      </section>
-
-      {/* Group 2: Info & Support (non-daily content neatly grouped) */}
-      <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
-        <MenuRow
-          icon={<Info className="h-5 w-5" />}
-          title={ui.spaceAboutTitle}
-          subtitle="Vision chrétienne · Marque déposée SEILAH"
-          onClick={() => setSubView('about')}
-        />
-        <MenuRow
-          icon={<HelpCircle className="h-5 w-5" />}
-          title={ui.plusHelpItem}
-          subtitle="Rencontre 7 jours, anonymat et sécurité"
-          onClick={() => setSubView('help')}
-        />
-        <MenuRow
-          icon={<ShieldCheck className="h-5 w-5" />}
-          title={ui.plusPrivacyItem}
-          subtitle="Protection des données et confidentialité"
-          onClick={() => setSubView('privacy')}
-        />
-        <MenuRow
-          icon={<Scale className="h-5 w-5" />}
-          title={ui.plusTermsItem}
-          subtitle="Charte de respect et d’utilisation"
-          onClick={() => setSubView('terms')}
-        />
-        <MenuRow
-          icon={<MessageSquarePlus className="h-5 w-5" />}
-          title={ui.plusFeedbackItem}
-          subtitle="Signaler un bug ou proposer une idée"
+      {/* Partager DESTINA */}
+      <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 overflow-hidden shadow-xl">
+        <button
+          type="button"
           onClick={() => {
-            setFeedbackSent(false);
-            setSubView('feedback');
+            if (typeof navigator !== 'undefined' && navigator.share) {
+              navigator
+                .share({
+                  title: 'DESTINA',
+                  text: 'Rejoins DESTINA · Laisse Dieu écrire la rencontre.',
+                  url: window.location.href,
+                })
+                .catch(() => {});
+            } else {
+              void handleCopyInstallUrl();
+            }
           }}
-        />
+          className="flex w-full min-h-[64px] items-center justify-between gap-3.5 px-4 py-3 text-left transition hover:bg-white/[0.035] active:bg-white/[0.06] group"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#D4AF37]/20 text-[#E5CA70] border border-[#D4AF37]/30 group-hover:scale-105 transition-transform">
+              <Share2 className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm sm:text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
+                Partager l’application
+              </p>
+              <p className="mt-0.5 text-xs text-[#A9C5DC]/80 truncate">
+                {copiedUrl ? 'Lien copié dans le presse-papier !' : 'Inviter des amis sur DESTINA'}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="h-4.5 w-4.5 text-[#A9C5DC]/45 group-hover:text-[#D4AF37] transition-colors shrink-0" />
+        </button>
       </section>
 
-      {/* Group 3: Session */}
+      {/* Section COMPTE */}
+      <section className="space-y-2">
+        <h2 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
+          Compte
+        </h2>
+        <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
+          <MenuRow
+            icon={<Sliders className="h-5 w-5" />}
+            title={ui.plusProfileItem}
+            subtitle={`${user.firstName} · ${user.wallPseudo || anonTag} · ${user.confession}`}
+            onClick={() => setSubView('profile')}
+          />
+          <MenuRow
+            icon={<Download className="h-5 w-5" />}
+            title={ui.plusInstallItem}
+            subtitle={
+              isInstalled
+                ? ui.plusInstallDone
+                : isIOS
+                ? 'Guide simple sur iPhone'
+                : isInstallable
+                ? 'Installation rapide disponible'
+                : 'Ajouter sur l’écran d’accueil'
+            }
+            onClick={() => setSubView('install')}
+          />
+          <MenuRow
+            icon={<UserX className="h-5 w-5" />}
+            title={ui.spaceBlockedTitle}
+            subtitle={`${blockedUserIds.length} bloqué(s) · ${bottleCount} bouteille(s)`}
+            onClick={() => setSubView('blocked')}
+          />
+          {isAdmin && (
+            <MenuRow
+              icon={<Shield className="h-5 w-5" />}
+              title={ui.spaceOpenAdmin}
+              subtitle={
+                openReportsCount > 0
+                  ? `${openReportsCount} signalement${openReportsCount > 1 ? 's' : ''} en attente`
+                  : 'Signalements, membres & modération'
+              }
+              tone="gold"
+              badgeCount={openReportsCount}
+              onClick={onOpenAdmin}
+            />
+          )}
+        </div>
+      </section>
+
+      {/* Section AIDE & INFORMATIONS */}
+      <section className="space-y-2">
+        <h2 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
+          Aide &amp; Informations
+        </h2>
+        <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
+          <MenuRow
+            icon={<HelpCircle className="h-5 w-5" />}
+            title={ui.plusHelpItem}
+            subtitle="Fonctionnement, anonymat & sécurité"
+            onClick={() => setSubView('help')}
+          />
+          <MenuRow
+            icon={<Info className="h-5 w-5" />}
+            title={ui.spaceAboutTitle}
+            subtitle="Vision chrétienne · Marque déposée SEILAH"
+            onClick={() => setSubView('about')}
+          />
+          <MenuRow
+            icon={<ShieldCheck className="h-5 w-5" />}
+            title={ui.plusPrivacyItem}
+            subtitle="Protection des données et confidentialité"
+            onClick={() => setSubView('privacy')}
+          />
+          <MenuRow
+            icon={<Scale className="h-5 w-5" />}
+            title={ui.plusTermsItem}
+            subtitle="Charte de respect et d’utilisation"
+            onClick={() => setSubView('terms')}
+          />
+          <MenuRow
+            icon={<MessageSquarePlus className="h-5 w-5" />}
+            title={ui.plusFeedbackItem}
+            subtitle="Signaler un bug ou proposer une idée"
+            onClick={() => {
+              setFeedbackSent(false);
+              setSubView('feedback');
+            }}
+          />
+        </div>
+      </section>
+
+      {/* Section LANGUE */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between px-3">
+          <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
+            Langue
+          </h2>
+          <button
+            type="button"
+            onClick={() => setSubView('language')}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#E5CA70] hover:underline"
+          >
+            <Globe className="h-3 w-3" />
+            <span>Autres langues ({SUPPORTED_LANGUAGES.length})</span>
+          </button>
+        </div>
+        <div className="grid grid-cols-4 gap-2.5">
+          {(['fr', 'en', 'es', 'pt'] as LanguageCode[]).map((code) => {
+            const info = SUPPORTED_LANGUAGES.find((l) => l.code === code);
+            const active = currentLang === code;
+            return (
+              <button
+                type="button"
+                key={code}
+                onClick={() => onSelectLang?.(code)}
+                className={`flex flex-col items-center justify-center py-3 px-2 rounded-2xl border transition active:scale-95 ${
+                  active
+                    ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0A1633] shadow-lg font-bold'
+                    : 'border-[#A9C5DC]/18 bg-[#102244]/82 text-white hover:bg-white/[0.08]'
+                }`}
+              >
+                <span className="text-2xl leading-none mb-1.5" aria-hidden="true">
+                  {info?.flag}
+                </span>
+                <span className="text-xs font-bold uppercase tracking-wider">{code}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Session */}
       <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
         <MenuRow
           icon={<LogOut className="h-5 w-5" />}
           title={isDemoMode ? 'Quitter le mode démonstration' : t.signOut || 'Déconnexion'}
+          subtitle={user.email || 'Fermer la session active'}
           onClick={() => void onSignOut()}
           hideChevron
         />

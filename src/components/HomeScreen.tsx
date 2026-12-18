@@ -9,6 +9,7 @@ import {
   Compass,
   HeartHandshake,
   MailOpen,
+  Menu,
   Send,
   Share2,
   Users,
@@ -56,6 +57,7 @@ interface HomeScreenProps {
   dailyVerseOverride?: BibleResourceDoc | null;
   currentLang?: LanguageCode;
   onSelectLang?: (lang: LanguageCode) => void;
+  onOpenMenu?: () => void;
 }
 
 const BOTTLE_IMG = '/src/assets/images/destina_bottle_floating_1797354529437.jpg';
@@ -84,6 +86,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNotify,
   dailyVerseOverride,
   currentLang = 'fr',
+  onOpenMenu,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
   const { ui } = useUI();
@@ -189,6 +192,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </span>
             )}
           </button>
+
+          {onOpenMenu && (
+            <button
+              type="button"
+              onClick={onOpenMenu}
+              aria-label="Ouvrir le menu"
+              title="Menu"
+              className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/80 text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45 shrink-0 active:scale-95"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+          )}
         </div>
       </header>
 

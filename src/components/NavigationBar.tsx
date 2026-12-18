@@ -6,6 +6,7 @@ import {
   Home,
   Menu,
   MessageCircle,
+  MoreHorizontal,
   Shield,
   Users,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ interface NavigationBarProps {
   currentLang: LanguageCode;
   onSelectLang?: (lang: LanguageCode) => void;
   onNavigate: (screen: AppScreen) => void;
+  onOpenMenu?: () => void;
 }
 
 export const NavigationBar: React.FC<NavigationBarProps> = ({
@@ -39,6 +41,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   isAdmin,
   currentLang,
   onNavigate,
+  onOpenMenu,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
   const { ui } = useUI();
@@ -48,7 +51,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     { id: 'bottle', label: t.bottles, icon: Compass },
     { id: 'community', label: t.community, icon: Users },
     { id: 'prayers', label: t.prayers, icon: HeartHandshake },
-    { id: 'space', label: t.space, icon: Menu },
+    { id: 'space', label: ui.spaceTitle || 'Plus', icon: MoreHorizontal },
   ];
 
   const isBottleContext =
@@ -67,13 +70,26 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:flex-col border-r border-[#A9C5DC]/14 bg-[#08132B]/94 backdrop-blur-md z-30 px-4 py-6">
         <div className="px-2">
-          <button
-            type="button"
-            onClick={() => onNavigate('home')}
-            className="text-left font-display text-3xl font-semibold tracking-[0.16em] text-[#D4AF37]"
-          >
-            {t.appName}
-          </button>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="text-left font-display text-3xl font-semibold tracking-[0.16em] text-[#D4AF37]"
+            >
+              {t.appName}
+            </button>
+            {onOpenMenu && (
+              <button
+                type="button"
+                onClick={onOpenMenu}
+                aria-label="Ouvrir le menu"
+                title="Menu"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#A9C5DC]/18 bg-[#102244]/85 text-[#A9C5DC] transition hover:border-[#D4AF37]/45 hover:text-white active:scale-95"
+              >
+                <Menu className="h-4.5 w-4.5" />
+              </button>
+            )}
+          </div>
           <p className="mt-1 text-xs text-[#A9C5DC]/75 leading-snug">
             {t.slogan}
           </p>
