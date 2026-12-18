@@ -792,11 +792,13 @@ service cloud.firestore {
                   !('readAt' in existing())
                   || (existing().readAt is timestamp && request.time.toMillis() - existing().readAt.toMillis() <= 120000)
                 )
+                && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'wasFiltered', 'isEdited', 'editedAt'])
               )
               ||
               (
                 existing().senderId != request.auth.uid
                 && isValidMessage(incoming(), encounterId)
+                && !('readAt' in existing())
                 && incoming().encounterId == existing().encounterId
                 && incoming().senderId == existing().senderId
                 && incoming().text == existing().text
@@ -804,6 +806,7 @@ service cloud.firestore {
                 && incoming().createdAt == existing().createdAt
                 && incoming().readByRecipient == true
                 && incoming().readAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly(['readByRecipient', 'readAt'])
               )
             )
             && (
@@ -815,7 +818,12 @@ service cloud.firestore {
           )
         );
         allow delete: if isValidId(encounterId) && isValidId(messageId) && (
-          isAdmin() || (isSignedIn() && existing().senderId == request.auth.uid && !('readAt' in existing()))
+          isAdmin() || (
+            isSignedIn()
+            && existing().senderId == request.auth.uid
+            && !('readAt' in existing())
+            && (!('readByRecipient' in existing()) || existing().readByRecipient == false)
+          )
         );
       }
 
@@ -904,9 +912,18 @@ service cloud.firestore {
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && (
-              (incoming().reactionCount >= existing().reactionCount - 1
-                && incoming().reactionCount <= existing().reactionCount + 1
-                && incoming().diff(existing()).affectedKeys().hasOnly(['reactionCount', 'reactionCounts', 'updatedAt'])) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['reactionCount', 'reactionCounts', 'updatedAt'])
+                && (
+                  (incoming().reactionCount == existing().reactionCount + 1
+                    && !exists(/databases/$(database)/documents/community_reactions/$(postId + '_' + request.auth.uid))
+                    && existsAfter(/databases/$(database)/documents/community_reactions/$(postId + '_' + request.auth.uid))) ||
+                  (incoming().reactionCount == existing().reactionCount - 1
+                    && exists(/databases/$(database)/documents/community_reactions/$(postId + '_' + request.auth.uid))
+                    && !existsAfter(/databases/$(database)/documents/community_reactions/$(postId + '_' + request.auth.uid))) ||
+                  (incoming().reactionCount == existing().reactionCount
+                    && exists(/databases/$(database)/documents/community_reactions/$(postId + '_' + request.auth.uid))
+                    && existsAfter(/databases/$(database)/documents/community_reactions/$(postId + '_' + request.auth.uid)))
+                )) ||
               (incoming().commentCount == existing().commentCount + 1
                 && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt'])) ||
               (existing().authorId != request.auth.uid
@@ -933,7 +950,7 @@ service cloud.firestore {
     }
 
     match /community_reactions/{reactionId} {
-      allow get: if isValidId(reactionId) && isSignedIn();
+      allow get: if isValidId(reactionId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && existing().userId == request.auth.uid;
       allow create: if isValidId(reactionId) && isSignedIn()
         && isValidCommunityReaction(incoming())
@@ -999,6 +1016,7 @@ service cloud.firestore {
             && (
               (incoming().prayerCount == existing().prayerCount + 1
                 && incoming().diff(existing()).affectedKeys().hasOnly(['prayerCount', 'updatedAt'])
+                && !exists(/databases/$(database)/documents/prayer_reactions/$(requestId + '_' + request.auth.uid))
                 && existsAfter(/databases/$(database)/documents/prayer_reactions/$(requestId + '_' + request.auth.uid))) ||
               (incoming().commentCount == existing().commentCount + 1
                 && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']))
@@ -1020,7 +1038,7 @@ service cloud.firestore {
     }
 
     match /prayer_reactions/{reactionId} {
-      allow get: if isValidId(reactionId) && isSignedIn();
+      allow get: if isValidId(reactionId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && existing().userId == request.auth.uid;
       allow create: if isValidId(reactionId) && isSignedIn()
         && isValidPrayerReaction(incoming())
