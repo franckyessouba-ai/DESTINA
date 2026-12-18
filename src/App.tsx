@@ -7,7 +7,8 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
-import { CheckCircle2, Info, X } from 'lucide-react';
+import { AlertTriangle, Award, CheckCircle2, Info, Megaphone, X } from 'lucide-react';
+import { DestinaWaitAnimation } from './components/DestinaWaitAnimation';
 import { HomeScreen } from './components/HomeScreen';
 import { NavigationBar } from './components/NavigationBar';
 import { OceanBackdrop } from './components/OceanBackdrop';
@@ -41,9 +42,8 @@ const RevelationScreen = lazy(() =>
 );
 
 const ScreenLoadingFallback: React.FC = () => (
-  <div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-3 px-6 text-center">
-    <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#D4AF37]/30 border-t-[#D4AF37]" />
-    <p className="text-xs text-[#A9C5DC]/80">Chargement…</p>
+  <div className="flex min-h-[60vh] w-full flex-col items-center justify-center px-6 text-center">
+    <DestinaWaitAnimation variant="working" label="Destina prépare votre espace…" />
   </div>
 );
 
@@ -131,7 +131,12 @@ import {
   createPrayerRequest,
   declineBottle,
   deleteAccountData,
+  deleteCommunityComment,
   deleteCommunityPost,
+  deletePrayerComment,
+  deletePrayerRequestAdmin,
+  deleteSentBottle,
+  dismissAdminNotice,
   fetchBlockedUsers,
   fetchCommunityComments,
   fetchCommunityPosts,
@@ -145,6 +150,8 @@ import {
   fetchPrayerComments,
   fetchPrayerRequests,
   findRandomEligibleBottle,
+  getLocallyDeclinedBottleIds,
+  getLocallyDismissedNoticeIds,
   getMyDecision,
   getOrRestoreEncounterForBottle,
   getRevealedEncounter,
@@ -152,6 +159,7 @@ import {
   launchBottle,
   leaveEncounterEarly,
   markNotificationRead,
+  parseAdminNoticeDoc,
   parseEncounterDoc,
   parseMessageDoc,
   parseNotificationDoc,
@@ -160,11 +168,13 @@ import {
   runServerContactFilter,
   saveRevealedProfileShare,
   sendEncounterMessage,
+  setEncounterTypingStatus,
   submitReport,
   submitRevelationDecision,
   togglePrayForRequest,
   unblockUser,
   updateCommunityPost,
+  updatePrayerRequest,
   updatePrayerStatus,
   updateUserProfile,
 } from './services/destinaService';
@@ -174,11 +184,12 @@ import {
   DEMO_INCOMING_BOTTLES,
   DEMO_PRAYER_COMMENTS,
   DEMO_PRAYER_REQUESTS,
-  HOURS_72_MS,
-  HOURS_96_MS,
+  HOURS_144_MS,
+  HOURS_168_MS,
   isBottleCompatibleWithGender,
   MAX_ACTIVE_ENCOUNTERS,
   oppositeGender,
+  type AdminNotice,
   type AppScreen,
   type BottleCategory,
   type BottleRecord,
@@ -322,6 +333,11 @@ export default function App() {
   const [encounters, setEncounters] = useState<EncounterRecord[]>([]);
   const [selectedEncounterId, setSelectedEncounterId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [partnerTypingState, setPartnerTypingState] = useState<{
+    encounterId: string;
+    isTyping: boolean;
+    updatedAtMs: number;
+  }>({ encounterId: '', isTyping: false, updatedAtMs: 0 });
 
   // Handle mobile swipe-to-go-back / browser back gestures to avoid exiting app from chat/subscreens
   useEffect(() => {
@@ -367,6 +383,10 @@ export default function App() {
   const [commentsByPrayer, setCommentsByPrayer] = useState<Record<string, PrayerComment[]>>({});
 
   const [notifications, setNotifications] = useState<DestinaNotification[]>([]);
+  const [broadcastNotices, setBroadcastNotices] = useState<AdminNotice[]>([]);
+  const [individualNotices, setIndividualNotices] = useState<AdminNotice[]>([]);
+  const [dismissedNoticeIds, setDismissedNoticeIds] = useState<Set<string>>(() => new Set());
+  const [openedAdminNotice, setOpenedAdminNotice] = useState<AdminNotice | null>(null);
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const [excludedUserIds, setExcludedUserIds] = useState<Set<string>>(new Set());
   const [notifPermission, setNotifPermission] = useState<BrowserNotifPermission>(() =>
@@ -375,6 +395,17 @@ export default function App() {
 
   const [lastSeenCommunityMs, setLastSeenCommunityMs] = useState<number>(0);
   const [lastSeenPrayerMs, setLastSeenPrayerMs] = useState<number>(0);
+
+  const activeAdminNotices = useMemo(() => {
+    const map = new Map<string, AdminNotice>();
+    broadcastNotices.forEach((n) => {
+      if (!dismissedNoticeIds.has(n.id)) map.set(n.id, n);
+    });
+    individualNotices.forEach((n) => {
+      if (!dismissedNoticeIds.has(n.id)) map.set(n.id, n);
+    });
+    return Array.from(map.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
+  }, [broadcastNotices, individualNotices, dismissedNoticeIds]);
 
   const screenRef = useRef<AppScreen>(screen);
   screenRef.current = screen;
@@ -659,6 +690,105 @@ export default function App() {
     return () => unsub();
   }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
 
+  // Real-time Ephemeral Admin Notices (Broadcast + Individual) & User Dismissals
+  useEffect(() => {
+    if (!authReady || isDemoMode || !userProfile?.uid) {
+      setBroadcastNotices([]);
+      setIndividualNotices([]);
+      setOpenedAdminNotice(null);
+      return;
+    }
+    const uid = userProfile.uid;
+    const notifEnabled = userProfile.notificationsEnabled;
+    const localDismissed = getLocallyDismissedNoticeIds(uid);
+    setDismissedNoticeIds(localDismissed);
+
+    let initBroadcast = false;
+    let initIndividual = false;
+    const knownBroadcast = new Set<string>();
+    const knownIndividual = new Set<string>();
+    const knownDismissed = new Set<string>(localDismissed);
+
+    const qDismissed = query(
+      collection(db, 'users', uid, 'dismissed_notices'),
+      limit(150)
+    );
+    const unsubDismissed = onSnapshot(
+      qDismissed,
+      (snap) => {
+        snap.docs.forEach((d) => knownDismissed.add(d.id));
+        setDismissedNoticeIds(new Set(knownDismissed));
+      },
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, `users/${uid}/dismissed_notices`)
+    );
+
+    const qBroadcast = query(
+      collection(db, 'admin_notices'),
+      where('scope', '==', 'broadcast'),
+      limit(25)
+    );
+    const unsubBroadcast = onSnapshot(
+      qBroadcast,
+      (snap) => {
+        const list = snap.docs.map((d) => parseAdminNoticeDoc(d.id, d.data()));
+        setBroadcastNotices(list);
+        if (!initBroadcast) {
+          list.forEach((n) => knownBroadcast.add(n.id));
+          initBroadcast = true;
+          return;
+        }
+        list.forEach((n) => {
+          if (!knownBroadcast.has(n.id)) {
+            knownBroadcast.add(n.id);
+            if (!knownDismissed.has(n.id)) {
+              showToast(`Message de l'administration : ${n.title}`, 'gold');
+              if (notifEnabled) {
+                void showDeviceNotification('DESTINA · Annonce', n.title, `notice-${n.id}`);
+              }
+            }
+          }
+        });
+      },
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'admin_notices')
+    );
+
+    const qIndividual = query(
+      collection(db, 'admin_notices'),
+      where('targetUid', '==', uid),
+      limit(25)
+    );
+    const unsubIndividual = onSnapshot(
+      qIndividual,
+      (snap) => {
+        const list = snap.docs.map((d) => parseAdminNoticeDoc(d.id, d.data()));
+        setIndividualNotices(list);
+        if (!initIndividual) {
+          list.forEach((n) => knownIndividual.add(n.id));
+          initIndividual = true;
+          return;
+        }
+        list.forEach((n) => {
+          if (!knownIndividual.has(n.id)) {
+            knownIndividual.add(n.id);
+            if (!knownDismissed.has(n.id)) {
+              showToast(`Message personnel de l'administration : ${n.title}`, 'gold');
+              if (notifEnabled) {
+                void showDeviceNotification('DESTINA · Message personnel', n.title, `notice-${n.id}`);
+              }
+            }
+          }
+        });
+      },
+      (err) => handleListenerErrorSafe(err, OperationType.LIST, 'admin_notices')
+    );
+
+    return () => {
+      unsubDismissed();
+      unsubBroadcast();
+      unsubIndividual();
+    };
+  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
+
   // Real-time Encounters listener (active + revealed conversations with multi-query & bottle reconciliation)
   useEffect(() => {
     if (!authReady || isDemoMode || !userProfile?.uid) return;
@@ -730,11 +860,11 @@ export default function App() {
         if (!knownIds.has(e.id)) {
           knownIds.add(e.id);
           if (e.status === 'active' && e.participantA === uid) {
-            showToast('Quelqu’un a ouvert votre bouteille ! Une rencontre de 96h commence.', 'gold');
+            showToast('Quelqu’un a ouvert votre bouteille ! Une rencontre de 7 jours commence.', 'gold');
             if (notifEnabled) {
               void showDeviceNotification(
                 'DESTINA · Bouteille acceptée',
-                'Votre bouteille a trouvé écho ! Une rencontre anonyme de 96h vient de s’ouvrir.',
+                'Votre bouteille a trouvé écho ! Une rencontre anonyme de 7 jours vient de s’ouvrir.',
                 `enc-${e.id}`
               );
             }
@@ -920,13 +1050,86 @@ export default function App() {
         handleListenerErrorSafe(err, OperationType.LIST, `encounters/${currentSelectedEncId}/messages`)
     );
 
-    void getMyDecision(currentSelectedEncId, userProfile.uid).then(setMyDecision);
+    void getMyDecision(
+      currentSelectedEncId,
+      userProfile.uid,
+      selectedEncounter?.round || 1
+    ).then(setMyDecision);
 
     return () => {
       encUnsub();
       msgUnsub();
     };
-  }, [isDemoMode, userProfile?.uid, currentSelectedEncId]);
+  }, [isDemoMode, userProfile?.uid, currentSelectedEncId, selectedEncounter?.round]);
+
+  // Real-time partner typing indicator listener for the open chat
+  const currentOtherUid =
+    selectedEncounter && userProfile?.uid
+      ? selectedEncounter.participantA === userProfile.uid
+        ? selectedEncounter.participantB
+        : selectedEncounter.participantA
+      : '';
+
+  useEffect(() => {
+    if (
+      isDemoMode ||
+      !userProfile?.uid ||
+      !currentSelectedEncId ||
+      !currentOtherUid ||
+      !(chatOpen || screen === 'chat') ||
+      selectedEncounter?.isDemo
+    ) {
+      setPartnerTypingState({ encounterId: '', isTyping: false, updatedAtMs: 0 });
+      return;
+    }
+
+    let expireTimer: number | null = null;
+    const typingRef = doc(db, 'encounters', currentSelectedEncId, 'typing', currentOtherUid);
+    const unsub = onSnapshot(
+      typingRef,
+      (snap) => {
+        if (expireTimer) {
+          window.clearTimeout(expireTimer);
+          expireTimer = null;
+        }
+        if (!snap.exists()) {
+          setPartnerTypingState({ encounterId: currentSelectedEncId, isTyping: false, updatedAtMs: 0 });
+          return;
+        }
+        const d = snap.data();
+        const updatedMs = toMillis(d.updatedAt);
+        const active = Boolean(d.isTyping) && (updatedMs === 0 || Date.now() - updatedMs < 9500);
+        setPartnerTypingState({
+          encounterId: currentSelectedEncId,
+          isTyping: active,
+          updatedAtMs: updatedMs || Date.now(),
+        });
+        if (active) {
+          expireTimer = window.setTimeout(() => {
+            setPartnerTypingState((prev) =>
+              prev.encounterId === currentSelectedEncId ? { ...prev, isTyping: false } : prev
+            );
+          }, 9500);
+        }
+      },
+      () => {
+        setPartnerTypingState({ encounterId: currentSelectedEncId, isTyping: false, updatedAtMs: 0 });
+      }
+    );
+
+    return () => {
+      if (expireTimer) window.clearTimeout(expireTimer);
+      unsub();
+    };
+  }, [
+    isDemoMode,
+    userProfile?.uid,
+    currentSelectedEncId,
+    currentOtherUid,
+    chatOpen,
+    screen,
+    selectedEncounter?.isDemo,
+  ]);
 
   // Mark active open chat as read whenever chatOpen is active
   useEffect(() => {
@@ -961,11 +1164,14 @@ export default function App() {
       bQuery,
       (snap) => {
         const blockedSet = new Set(blockedIds);
+        const localDeclined = getLocallyDeclinedBottleIds(uid);
         const candidates: IncomingBottle[] = [];
         snap.docs.forEach((docSnap) => {
           const d = docSnap.data();
           if (d.senderId === uid) return;
           if (blockedSet.has(d.senderId) || excludedUserIds.has(d.senderId)) return;
+          const declinedByList = Array.isArray(d.declinedBy) ? d.declinedBy : [];
+          if (localDeclined.has(d.bottleId) || declinedByList.includes(uid)) return;
           if (!isBottleCompatibleWithGender(d.senderGender, d.targetGender, userGender)) return;
           if (
             d.preferredConfession &&
@@ -1346,7 +1552,7 @@ export default function App() {
         userId: DEMO_USER.uid,
         type: 'bottle_received',
         title: 'Exemple · Une bouteille est arrivée',
-        body: 'Ouvrez l’onglet Bouteilles > Recevoir pour tester une rencontre anonyme de 96 heures.',
+        body: 'Ouvrez l’onglet Bouteilles > Recevoir pour tester une rencontre anonyme de 7 jours.',
         read: false,
         createdAtMs: Date.now() - 12 * 60 * 1000,
       },
@@ -1489,10 +1695,11 @@ export default function App() {
         status: 'active',
         decisionA: 'pending',
         decisionB: 'pending',
+        round: 1,
         closedBy: '',
         startedAtMs: now,
-        revealOpensAtMs: now + HOURS_72_MS,
-        endsAtMs: now + HOURS_96_MS,
+        revealOpensAtMs: now + HOURS_144_MS,
+        endsAtMs: now + HOURS_168_MS,
         isDemo: true,
       };
       const initMsg: ChatMessage = {
@@ -1527,7 +1734,7 @@ export default function App() {
       setBottleTab('hub');
       setScreen('bottle');
       setChatOpen(true);
-      showToast('Rencontre anonyme ouverte pour 96 heures.');
+      showToast('Rencontre anonyme ouverte pour 7 jours.');
       return;
     }
 
@@ -1552,7 +1759,7 @@ export default function App() {
       setBottleTab('hub');
       setScreen('bottle');
       setChatOpen(true);
-      showToast('Rencontre anonyme ouverte pour 96 heures.');
+      showToast('Rencontre anonyme ouverte pour 7 jours.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Impossible d’ouvrir la rencontre.', 'info');
     }
@@ -1568,13 +1775,37 @@ export default function App() {
       const nextIdx = pool.length > 0 ? (demoQueueIndex + 1) % pool.length : 0;
       setDemoQueueIndex(nextIdx);
       setIncomingBottle(pool.length > 0 ? pool[nextIdx] : null);
-      showToast('La bouteille est repartie à la mer.', 'info');
+      showToast('La bouteille est repartie en mer pour un autre cœur.', 'info');
       return;
     }
-    await declineBottle(userProfile, bottle);
-    setWaitingBottles((prev) => prev.filter((b) => b.id !== bottle.id));
-    setIncomingBottle((prev) => (prev?.id === bottle.id ? null : prev));
-    showToast('La bouteille est repartie à la mer.', 'info');
+    try {
+      await declineBottle(userProfile, bottle);
+    } catch {
+      // Local decline fallback already saved; keep UI smooth for the user
+    }
+    const remaining = waitingBottles.filter((b) => b.id !== bottle.id);
+    setWaitingBottles(remaining);
+    setIncomingBottle((prev) =>
+      prev?.id === bottle.id ? (remaining[0] || null) : prev
+    );
+    showToast('La bouteille est repartie en mer pour un autre cœur.', 'info');
+  };
+
+  const handleDeleteSentBottle = async (bottle: BottleRecord) => {
+    if (!userProfile) return;
+    if (!isDemoMode && !bottle.isDemo) {
+      await deleteSentBottle(bottle.id, userProfile.uid);
+    }
+    const nextBottles = myBottles.filter((b) => b.id !== bottle.id);
+    setMyBottles(nextBottles);
+    const hasWaiting = nextBottles.some((b) => b.status === 'waiting');
+    if (!hasWaiting && activeEncounterCount === 0 && userProfile.status === 'waiting_bottle') {
+      setUserProfile((p) => (p ? { ...p, status: 'available' } : p));
+      if (!isDemoMode) {
+        void updateUserProfile(userProfile.uid, { status: 'available' });
+      }
+    }
+    showToast('Votre bouteille a été retirée de la mer.', 'info');
   };
 
   // Actions: Chat & Revelation
@@ -1613,17 +1844,17 @@ export default function App() {
         enc.id === selectedEncounter.id
           ? {
               ...enc,
-              startedAtMs: serverNowMs - 73 * 60 * 60 * 1000,
-              revealOpensAtMs: serverNowMs - 1 * 60 * 60 * 1000,
-              endsAtMs: serverNowMs + 23 * 60 * 60 * 1000,
+              startedAtMs: serverNowMs - (HOURS_144_MS + 3600000),
+              revealOpensAtMs: serverNowMs - 3600000,
+              endsAtMs: serverNowMs + 23 * 3600000,
             }
           : enc
       )
     );
-    showToast('Jour 4 atteint (simulation) — la proposition de révélation est ouverte.', 'info');
+    showToast('Fin de semaine atteinte (simulation) — vous pouvez faire votre choix.', 'info');
   };
 
-  const handleSubmitDecision = async (decision: 'accept' | 'decline') => {
+  const handleSubmitDecision = async (decision: 'accept' | 'continue_anonymous' | 'decline') => {
     const targetEncounter = selectedEncounter;
     if (!targetEncounter || !userProfile) return;
     const remainingIds = encounters
@@ -1631,8 +1862,8 @@ export default function App() {
       .map((e) => e.id);
 
     if (isDemoMode || targetEncounter.isDemo) {
-      setMyDecision(decision);
       if (decision === 'decline') {
+        setMyDecision(decision);
         setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
         setSelectedEncounterId(remainingIds[0] || null);
         setChatOpen(false);
@@ -1650,7 +1881,27 @@ export default function App() {
         );
         setScreen('bottle');
         showToast('Rencontre clôturée sans révélation. Exclusion bilatérale enregistrée.', 'info');
+      } else if (decision === 'continue_anonymous') {
+        const nextRound = (targetEncounter.round || 1) + 1;
+        setEncounters((prev) =>
+          prev.map((e) =>
+            e.id === targetEncounter.id
+              ? {
+                  ...e,
+                  round: nextRound,
+                  decisionA: 'pending',
+                  decisionB: 'pending',
+                  startedAtMs: serverNowMs,
+                  revealOpensAtMs: serverNowMs + HOURS_144_MS,
+                  endsAtMs: serverNowMs + HOURS_168_MS,
+                }
+              : e
+          )
+        );
+        setMyDecision('pending');
+        showToast('Prolongation anonyme de 7 jours activée !');
       } else {
+        setMyDecision(decision);
         const rev: RevealedEncounter = {
           encounterId: targetEncounter.id,
           participantA: targetEncounter.participantA,
@@ -1691,9 +1942,11 @@ export default function App() {
       encounter: targetEncounter,
       uid: userProfile.uid,
       decision,
+      serverNowMs,
     });
-    setMyDecision(decision);
+
     if (outcome === 'revealed') {
+      setMyDecision(decision);
       const rev = await getRevealedEncounter(targetEncounter.id);
       if (rev) {
         setRevealedData(rev);
@@ -1712,7 +1965,27 @@ export default function App() {
       setChatOpen(false);
       setScreen('revelation');
       showToast('Accord mutuel validé !');
+    } else if (outcome === 'continued') {
+      const nextRound = (targetEncounter.round || 1) + 1;
+      const baseNow = Math.max(serverNowMs, Date.now());
+      setEncounters((prev) =>
+        prev.map((e) =>
+          e.id === targetEncounter.id
+            ? {
+                ...e,
+                round: nextRound,
+                decisionA: 'pending',
+                decisionB: 'pending',
+                revealOpensAtMs: baseNow + HOURS_144_MS,
+                endsAtMs: baseNow + HOURS_168_MS,
+              }
+            : e
+        )
+      );
+      setMyDecision('pending');
+      showToast('Prolongation anonyme de 7 jours activée !');
     } else if (outcome === 'closed') {
+      setMyDecision(decision);
       setEncounters((prev) => prev.filter((e) => e.id !== targetEncounter.id));
       setSelectedEncounterId(remainingIds[0] || null);
       setChatOpen(false);
@@ -1730,7 +2003,12 @@ export default function App() {
       setScreen('bottle');
       showToast('Rencontre clôturée sans révélation. Exclusion permanente enregistrée.', 'info');
     } else {
-      showToast('Votre décision confidentielle a bien été enregistrée.');
+      setMyDecision(decision);
+      showToast(
+        decision === 'continue_anonymous'
+          ? 'Votre choix de continuer en anonymat (+7 jours) est enregistré. En attente de l’autre participant.'
+          : 'Votre décision confidentielle a bien été enregistrée.'
+      );
     }
   };
 
@@ -1991,6 +2269,22 @@ export default function App() {
     showToast('Publication supprimée.', 'info');
   };
 
+  const handleDeletePostComment = async (post: CommunityPost, comment: CommunityComment) => {
+    setCommentsByPost((prev) => ({
+      ...prev,
+      [post.id]: (prev[post.id] || []).filter((c) => c.id !== comment.id),
+    }));
+    setCommunityPosts((prev) =>
+      prev.map((p) =>
+        p.id === post.id ? { ...p, commentCount: Math.max(0, p.commentCount - 1) } : p
+      )
+    );
+    if (!isDemoMode && !post.isDemo && !comment.isDemo) {
+      await deleteCommunityComment(comment.id);
+    }
+    showToast('Commentaire supprimé.', 'info');
+  };
+
   const handleLoadPostComments = async (postId: string) => {
     if (isDemoMode || postId.startsWith('demo-')) return;
     const list = await fetchCommunityComments(postId);
@@ -2000,7 +2294,8 @@ export default function App() {
   const handleAddPostComment = async (
     post: CommunityPost,
     content: string,
-    authorPseudo: string
+    authorPseudo: string,
+    replyTo?: { parentCommentId: string; replyToAuthor: string; replyToSnippet: string }
   ) => {
     if (!userProfile) return;
     if (isDemoMode || post.isDemo) {
@@ -2009,6 +2304,9 @@ export default function App() {
         postId: post.id,
         authorId: userProfile.uid,
         authorPseudo,
+        parentCommentId: replyTo?.parentCommentId,
+        replyToAuthor: replyTo?.replyToAuthor,
+        replyToSnippet: replyTo?.replyToSnippet,
         content,
         createdAtMs: Date.now(),
         isDemo: true,
@@ -2029,19 +2327,23 @@ export default function App() {
         post.id,
         userProfile.uid,
         content,
-        authorPseudo
+        authorPseudo,
+        replyTo
       );
-      const optimistic: CommunityComment = {
-        id: `c-${Date.now()}`,
+      const savedComment: CommunityComment = {
+        id: res.id,
         postId: post.id,
         authorId: userProfile.uid,
         authorPseudo,
+        parentCommentId: replyTo?.parentCommentId,
+        replyToAuthor: replyTo?.replyToAuthor,
+        replyToSnippet: replyTo?.replyToSnippet,
         content: res.sanitizedText,
         createdAtMs: Date.now(),
       };
       setCommentsByPost((prev) => ({
         ...prev,
-        [post.id]: [...(prev[post.id] || []), optimistic],
+        [post.id]: [...(prev[post.id] || []), savedComment],
       }));
       setCommunityPosts((prev) =>
         prev.map((p) =>
@@ -2118,18 +2420,70 @@ export default function App() {
     );
   };
 
+  const handleUpdatePrayer = async (
+    req: PrayerRequest,
+    payload: {
+      title: string;
+      content: string;
+      category: PrayerCategory;
+      isAnonymous: boolean;
+    }
+  ) => {
+    if (!userProfile) return;
+    const displayName = payload.isAnonymous ? 'Anonymat' : userProfile.firstName;
+    setPrayerRequests((prev) =>
+      prev.map((r) =>
+        r.id === req.id
+          ? {
+              ...r,
+              title: payload.title,
+              content: payload.content,
+              category: payload.category,
+              isAnonymous: payload.isAnonymous,
+              displayName,
+            }
+          : r
+      )
+    );
+    if (!isDemoMode && !req.isDemo) {
+      await updatePrayerRequest(req.id, {
+        firstName: userProfile.firstName,
+        ...payload,
+      });
+    }
+    showToast('Sujet de prière modifié.');
+  };
+
+  const handleDeletePrayer = async (req: PrayerRequest) => {
+    setPrayerRequests((prev) => prev.filter((r) => r.id !== req.id));
+    if (!isDemoMode && !req.isDemo) {
+      await deletePrayerRequestAdmin(req.id);
+    }
+    showToast('Sujet de prière supprimé.', 'info');
+  };
+
   const handleLoadPrayerComments = async (requestId: string) => {
     if (isDemoMode || requestId.startsWith('demo-')) return;
     const list = await fetchPrayerComments(requestId);
     setCommentsByPrayer((prev) => ({ ...prev, [requestId]: list }));
   };
 
-  const handleAddPrayerComment = async (req: PrayerRequest, content: string) => {
+  const handleAddPrayerComment = async (
+    req: PrayerRequest,
+    content: string,
+    replyTo?: { parentCommentId: string; replyToAuthor: string; replyToSnippet: string }
+  ) => {
     if (!userProfile) return;
+    const authorPseudo = userProfile.wallPseudo || '';
+    const tempId = `pc-${Date.now()}`;
     const optimistic: PrayerComment = {
-      id: `pc-${Date.now()}`,
+      id: tempId,
       requestId: req.id,
       authorId: userProfile.uid,
+      authorPseudo: authorPseudo || undefined,
+      parentCommentId: replyTo?.parentCommentId,
+      replyToAuthor: replyTo?.replyToAuthor,
+      replyToSnippet: replyTo?.replyToSnippet,
       content,
       createdAtMs: Date.now(),
       isDemo: req.isDemo || isDemoMode,
@@ -2139,8 +2493,28 @@ export default function App() {
       prev.map((r) => (r.id === req.id ? { ...r, commentCount: r.commentCount + 1 } : r))
     );
     if (!isDemoMode && !req.isDemo) {
-      await addPrayerComment(req.id, userProfile.uid, content);
+      const realId = await addPrayerComment(req.id, userProfile.uid, content, replyTo, authorPseudo);
+      setCommentsByPrayer((prev) => ({
+        ...prev,
+        [req.id]: (prev[req.id] || []).map((c) => (c.id === tempId ? { ...c, id: realId } : c)),
+      }));
     }
+  };
+
+  const handleDeletePrayerComment = async (req: PrayerRequest, comment: PrayerComment) => {
+    setCommentsByPrayer((prev) => ({
+      ...prev,
+      [req.id]: (prev[req.id] || []).filter((c) => c.id !== comment.id),
+    }));
+    setPrayerRequests((prev) =>
+      prev.map((r) =>
+        r.id === req.id ? { ...r, commentCount: Math.max(0, r.commentCount - 1) } : r
+      )
+    );
+    if (!isDemoMode && !req.isDemo && !comment.isDemo) {
+      await deletePrayerComment(comment.id);
+    }
+    showToast('Commentaire supprimé.', 'info');
   };
 
   // Actions: Space & Moderation
@@ -2466,6 +2840,9 @@ export default function App() {
           <p className="mt-3 font-display text-lg sm:text-xl italic text-[#A9C5DC]">
             Laisse Dieu écrire la rencontre.
           </p>
+          <div className="mt-6">
+            <DestinaWaitAnimation variant="inline" label="Préparation en cours" />
+          </div>
         </div>
 
         <div className="fixed z-10 bottom-10 inset-x-0 flex flex-col items-center gap-1.5 opacity-80">
@@ -2640,6 +3017,57 @@ export default function App() {
 
       <main className="relative lg:pl-64 min-h-screen">
         <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-8 pt-5 pb-24 lg:pb-10">
+          {activeAdminNotices.length > 0 && (() => {
+            const topNotice = activeAdminNotices[0];
+            const isWarn = topNotice.category === 'warning';
+            const isCongrats = topNotice.category === 'congratulation';
+            return (
+              <div
+                className={`mb-4 rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 shadow-lg backdrop-blur-md ${
+                  isWarn
+                    ? 'border-amber-400/45 bg-amber-500/12 text-amber-100'
+                    : isCongrats
+                    ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-100'
+                    : 'border-[#D4AF37]/45 bg-[#12264C]/95 text-white'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                      isWarn
+                        ? 'bg-amber-400/20 text-amber-300'
+                        : isCongrats
+                        ? 'bg-emerald-400/20 text-emerald-300'
+                        : 'bg-[#D4AF37]/20 text-[#D4AF37]'
+                    }`}
+                  >
+                    {isWarn ? (
+                      <AlertTriangle className="h-4.5 w-4.5" />
+                    ) : isCongrats ? (
+                      <Award className="h-4.5 w-4.5" />
+                    ) : (
+                      <Megaphone className="h-4.5 w-4.5" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-85">
+                      {topNotice.scope === 'individual' ? 'Message personnel · Administration' : 'Annonce DESTINA'}
+                      {activeAdminNotices.length > 1 ? ` · ${activeAdminNotices.length} non lus` : ''}
+                    </p>
+                    <p className="text-xs sm:text-sm font-semibold truncate">{topNotice.title}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpenedAdminNotice(topNotice)}
+                  className="shrink-0 min-h-[38px] rounded-xl bg-[#D4AF37] px-3.5 text-xs font-bold text-[#0A1633] hover:bg-[#E5CA70] transition"
+                >
+                  Ouvrir
+                </button>
+              </div>
+            );
+          })()}
+
           {screen === 'home' && (
             <HomeScreen
               user={userProfile}
@@ -2701,6 +3129,7 @@ export default function App() {
                 onDeclineBottle={handleDeclineBottle}
                 onOpenEncounter={handleOpenEncounter}
                 onOpenEncounterFromBottle={handleOpenEncounterFromBottle}
+                onDeleteBottle={handleDeleteSentBottle}
                 onCloseChat={() => {
                   setChatOpen(false);
                   if (screen === 'chat') setScreen('bottle');
@@ -2718,6 +3147,22 @@ export default function App() {
                   })
                 }
                 onSimulateDay4={isDemoMode ? handleSimulateDay4 : undefined}
+                partnerIsTyping={
+                  Boolean(selectedEncounter?.id) &&
+                  partnerTypingState.encounterId === selectedEncounter?.id &&
+                  partnerTypingState.isTyping
+                }
+                onTypingChange={(isTyping) => {
+                  if (
+                    isDemoMode ||
+                    !userProfile?.uid ||
+                    !selectedEncounter?.id ||
+                    selectedEncounter.isDemo
+                  ) {
+                    return;
+                  }
+                  void setEncounterTypingStatus(selectedEncounter.id, userProfile.uid, isTyping);
+                }}
               />
             )}
 
@@ -2738,6 +3183,7 @@ export default function App() {
             {screen === 'community' && (
               <CommunityWallScreen
                 currentUid={userProfile.uid}
+                isAdmin={isAdmin}
                 userFirstName={userProfile.firstName}
                 userWallPseudo={userProfile.wallPseudo || ''}
                 posts={communityPosts}
@@ -2749,6 +3195,7 @@ export default function App() {
                 onUpdatePost={handleUpdatePost}
                 onReactPost={handleReactPost}
                 onDeletePost={handleDeletePost}
+                onDeleteComment={handleDeletePostComment}
                 onLoadComments={handleLoadPostComments}
                 onAddComment={handleAddPostComment}
                 onViewPost={handleViewPost}
@@ -2766,14 +3213,18 @@ export default function App() {
             {screen === 'prayers' && (
               <PrayerWallScreen
                 currentUid={userProfile.uid}
+                isAdmin={isAdmin}
                 requests={prayerRequests}
                 prayedIds={prayedIds}
                 commentsByRequest={commentsByPrayer}
                 onCreateRequest={handleCreatePrayer}
+                onUpdateRequest={handleUpdatePrayer}
+                onDeleteRequest={handleDeletePrayer}
                 onPray={handlePray}
                 onUpdateStatus={handleUpdatePrayerStatus}
                 onLoadComments={handleLoadPrayerComments}
                 onAddComment={handleAddPrayerComment}
+                onDeleteComment={handleDeletePrayerComment}
                 onReportRequest={(req) =>
                   setReportTarget({
                     open: true,
@@ -2897,6 +3348,9 @@ export default function App() {
                 onPrayerDeletedAdmin={(reqId) =>
                   setPrayerRequests((prev) => prev.filter((r) => r.id !== reqId))
                 }
+                onEncounterClosedAdmin={(encId) =>
+                  setEncounters((prev) => prev.filter((e) => e.id !== encId))
+                }
                 onOpenReportsCountChange={setOpenReportsCount}
                 onNotify={showToast}
               />
@@ -2904,6 +3358,92 @@ export default function App() {
           </Suspense>
         </div>
       </main>
+
+      {/* Ephemeral Admin Notice Modal (disappears permanently once opened and closed) */}
+      {openedAdminNotice && userProfile && (() => {
+        const noticeToClose = openedAdminNotice;
+        const isWarn = noticeToClose.category === 'warning';
+        const isCongrats = noticeToClose.category === 'congratulation';
+        const handleCloseEphemeralNotice = () => {
+          setDismissedNoticeIds((prev) => {
+            const next = new Set(prev);
+            next.add(noticeToClose.id);
+            return next;
+          });
+          setOpenedAdminNotice(null);
+          void dismissAdminNotice(userProfile.uid, noticeToClose.id);
+        };
+        return (
+          <div
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#060D20]/85 p-4 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) handleCloseEphemeralNotice();
+            }}
+          >
+            <div className="w-full max-w-md rounded-3xl border border-[#D4AF37]/40 bg-[#142B50] p-6 shadow-2xl space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
+                      isWarn
+                        ? 'bg-amber-400/20 text-amber-300'
+                        : isCongrats
+                        ? 'bg-emerald-400/20 text-emerald-300'
+                        : 'bg-[#D4AF37]/20 text-[#D4AF37]'
+                    }`}
+                  >
+                    {isWarn ? (
+                      <AlertTriangle className="h-5 w-5" />
+                    ) : isCongrats ? (
+                      <Award className="h-5 w-5" />
+                    ) : (
+                      <Megaphone className="h-5 w-5" />
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#E5CA70]">
+                      {isCongrats
+                        ? 'Félicitations · Administration'
+                        : isWarn
+                        ? 'Avertissement · Administration'
+                        : noticeToClose.scope === 'individual'
+                        ? 'Message personnel'
+                        : 'Diffusion générale'}
+                    </p>
+                    <h2 className="font-display text-2xl text-white leading-tight">
+                      {noticeToClose.title}
+                    </h2>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCloseEphemeralNotice}
+                  aria-label="Fermer ce message éphémère"
+                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:bg-white/5 hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="rounded-2xl border border-[#A9C5DC]/16 bg-[#08132B]/75 p-4 text-sm text-white/95 leading-relaxed whitespace-pre-wrap break-words">
+                {noticeToClose.body}
+              </div>
+
+              <p className="text-[11px] text-[#A9C5DC]/80 leading-relaxed">
+                Message éphémère : une fois lu et fermé, il disparaîtra définitivement de votre espace.
+              </p>
+
+              <button
+                type="button"
+                onClick={handleCloseEphemeralNotice}
+                className="w-full min-h-[46px] rounded-xl bg-[#D4AF37] px-5 text-sm font-bold text-[#0A1633] transition hover:bg-[#E5CA70]"
+              >
+                Compris, fermer le message
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Report Modal */}
       <ReportModal

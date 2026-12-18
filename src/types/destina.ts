@@ -121,7 +121,7 @@ export type BottleStatus = 'waiting' | 'assigned' | 'accepted' | 'declined' | 'e
 
 export type EncounterStatus = 'active' | 'revealed' | 'closed' | 'expired';
 
-export type RevelationDecision = 'pending' | 'accept' | 'decline';
+export type RevelationDecision = 'pending' | 'accept' | 'continue_anonymous' | 'decline';
 
 export type AppScreen =
   | 'home'
@@ -208,6 +208,7 @@ export interface EncounterRecord {
   status: EncounterStatus;
   decisionA: RevelationDecision;
   decisionB: RevelationDecision;
+  round?: number;
   closedBy: string;
   startedAtMs: number;
   revealOpensAtMs: number;
@@ -244,6 +245,7 @@ export interface AdminBottleOverview {
   targetGender: TargetGender;
   targetReason?: string;
   recipientId?: string;
+  content?: string;
   category: BottleCategory;
   confession?: string;
   shareConfession?: boolean;
@@ -262,7 +264,22 @@ export interface AdminBottleOverview {
     revealOpensAtMs: number;
     decisionA: string;
     decisionB: string;
+    round?: number;
   };
+}
+
+export type AdminNoticeScope = 'broadcast' | 'individual';
+export type AdminNoticeCategory = 'congratulation' | 'warning' | 'announcement';
+
+export interface AdminNotice {
+  id: string;
+  scope: AdminNoticeScope;
+  targetUid: string;
+  category: AdminNoticeCategory;
+  title: string;
+  body: string;
+  createdBy: string;
+  createdAtMs: number;
 }
 
 export const COMMUNITY_REACTION_TYPES = [
@@ -308,6 +325,9 @@ export interface CommunityComment {
   postId: string;
   authorId: string;
   authorPseudo?: string;
+  parentCommentId?: string;
+  replyToAuthor?: string;
+  replyToSnippet?: string;
   content: string;
   createdAtMs: number;
   isDemo?: boolean;
@@ -332,6 +352,10 @@ export interface PrayerComment {
   id: string;
   requestId: string;
   authorId: string;
+  authorPseudo?: string;
+  parentCommentId?: string;
+  replyToAuthor?: string;
+  replyToSnippet?: string;
   content: string;
   createdAtMs: number;
   isDemo?: boolean;
@@ -407,6 +431,8 @@ export const PRAYER_STATUS_LABELS: Record<PrayerStatus, string> = {
 
 export const HOURS_72_MS = 72 * 60 * 60 * 1000;
 export const HOURS_96_MS = 96 * 60 * 60 * 1000;
+export const HOURS_144_MS = 144 * 60 * 60 * 1000;
+export const HOURS_168_MS = 168 * 60 * 60 * 1000;
 
 export function formatRelativeDate(timestampMs: number): string {
   const diffMs = Math.max(0, Date.now() - timestampMs);
@@ -425,33 +451,55 @@ export function formatTime(timestampMs: number): string {
   return new Date(timestampMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }
 
-export function getCountdownState(startedAtMs: number, endsAtMs: number, nowMs: number) {
+export function formatCountdownDuration(ms: number): string {
+  if (ms <= 0) return 'Échéance atteinte';
+  const totalMinutes = Math.floor(ms / (60 * 1000));
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days}j ${hours}h ${String(minutes).padStart(2, '0')}m`;
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+  return `${Math.max(1, minutes)} min`;
+}
+
+export function getCountdownState(
+  startedAtMs: number,
+  endsAtMs: number,
+  nowMs: number,
+  revealOpensAtMs?: number
+) {
+  const totalDurationMs = Math.max(24 * 60 * 60 * 1000, endsAtMs - startedAtMs);
+  const totalDays = Math.max(1, Math.round(totalDurationMs / (24 * 60 * 60 * 1000)));
+  const effectiveRevealAtMs =
+    revealOpensAtMs && revealOpensAtMs > startedAtMs
+      ? revealOpensAtMs
+      : Math.max(startedAtMs, endsAtMs - 24 * 60 * 60 * 1000);
+
   const elapsedMs = Math.max(0, nowMs - startedAtMs);
   const remainingMs = Math.max(0, endsAtMs - nowMs);
-  const totalHours = 96;
-  const elapsedHours = Math.min(totalHours, elapsedMs / (60 * 60 * 1000));
+  const msUntilReveal = Math.max(0, effectiveRevealAtMs - nowMs);
+  const elapsedHours = Math.min(totalDays * 24, elapsedMs / (60 * 60 * 1000));
   const remainingHours = Math.ceil(remainingMs / (60 * 60 * 1000));
   const remainingDays = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
   const remHoursMod = Math.floor((remainingMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
   const remMinutesMod = Math.floor((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
 
-  let dayNumber = 1;
-  if (elapsedHours >= 72) dayNumber = 4;
-  else if (elapsedHours >= 48) dayNumber = 3;
-  else if (elapsedHours >= 24) dayNumber = 2;
-
-  const isRevealWindow = elapsedHours >= 72 && remainingMs > 0;
+  const dayNumber = Math.min(totalDays, Math.floor(elapsedMs / (24 * 60 * 60 * 1000)) + 1);
+  const isRevealWindow = nowMs >= effectiveRevealAtMs && remainingMs > 0;
   const isExpired = remainingMs <= 0;
 
-  let summary = 'Jour 1 · 3 jours restants';
-  if (isExpired) summary = 'Temps écoulé · 96 h atteintes';
-  else if (isRevealWindow) summary = 'Jour 4 · Révélation possible';
-  else if (dayNumber === 3) summary = 'Jour 3 · 1 jour restant';
-  else if (dayNumber === 2) summary = 'Jour 2 · 2 jours restants';
+  let summary = `Jour ${dayNumber}/${totalDays} · ${formatCountdownDuration(remainingMs)}`;
+  if (isExpired) {
+    summary = `Temps écoulé · ${totalDays} jours atteints`;
+  } else if (isRevealWindow) {
+    summary = `Jour ${totalDays} · Décision ouverte (${formatCountdownDuration(remainingMs)})`;
+  }
 
   return {
+    totalDays,
     elapsedHours,
     remainingMs,
+    msUntilReveal,
     remainingHours,
     remainingDays,
     remHoursMod,
@@ -460,7 +508,7 @@ export function getCountdownState(startedAtMs: number, endsAtMs: number, nowMs: 
     isRevealWindow,
     isExpired,
     summary,
-    progressPct: Math.min(100, Math.max(0, (elapsedMs / HOURS_96_MS) * 100)),
+    progressPct: Math.min(100, Math.max(0, (elapsedMs / totalDurationMs) * 100)),
   };
 }
 

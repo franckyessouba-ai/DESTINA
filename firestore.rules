@@ -87,7 +87,7 @@ service cloud.firestore {
     }
 
     function isValidDecision(val) {
-      return val in ['pending', 'accept', 'decline'];
+      return val in ['pending', 'accept', 'continue_anonymous', 'decline'];
     }
 
     function isValidNotificationType(val) {
@@ -145,7 +145,7 @@ service cloud.firestore {
 
     function isValidBottleQueue(data) {
       return data.keys().hasAll(['bottleId', 'senderId', 'senderGender', 'targetGender', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['bottleId', 'senderId', 'senderGender', 'targetGender', 'targetReason', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bottleId', 'senderId', 'senderGender', 'targetGender', 'targetReason', 'content', 'category', 'sharedConfession', 'preferredConfession', 'status', 'declinedBy', 'createdAt', 'updatedAt'])
         && isValidId(data.bottleId)
         && isValidId(data.senderId)
         && isValidGender(data.senderGender)
@@ -157,13 +157,18 @@ service cloud.firestore {
         && data.sharedConfession is string && data.sharedConfession.size() <= 40
         && data.preferredConfession is string && data.preferredConfession.size() <= 40
         && data.status in ['waiting', 'taken', 'closed']
+        && (!('declinedBy' in data) || (
+          data.declinedBy is list
+          && data.declinedBy.size() <= 100
+          && (data.declinedBy.size() == 0 || data.declinedBy[0] is string)
+        ))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidEncounter(data) {
       return data.keys().hasAll(['bottleId', 'participantA', 'participantB', 'participants', 'category', 'openingMessage', 'sharedConfessionA', 'status', 'decisionA', 'decisionB', 'closedBy', 'startedAt', 'revealOpensAt', 'endsAt', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['bottleId', 'participantA', 'participantB', 'participants', 'senderGender', 'recipientGender', 'category', 'openingMessage', 'sharedConfessionA', 'status', 'decisionA', 'decisionB', 'closedBy', 'startedAt', 'revealOpensAt', 'endsAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bottleId', 'participantA', 'participantB', 'participants', 'senderGender', 'recipientGender', 'category', 'openingMessage', 'sharedConfessionA', 'status', 'decisionA', 'decisionB', 'round', 'closedBy', 'startedAt', 'revealOpensAt', 'endsAt', 'createdAt', 'updatedAt'])
         && isValidId(data.bottleId)
         && isValidId(data.participantA)
         && isValidId(data.participantB)
@@ -182,6 +187,7 @@ service cloud.firestore {
         && isValidEncounterStatus(data.status)
         && isValidDecision(data.decisionA)
         && isValidDecision(data.decisionB)
+        && (!('round' in data) || (data.round is int && data.round >= 1 && data.round <= 50))
         && data.closedBy is string && data.closedBy.size() <= 128
         && data.startedAt is timestamp
         && data.revealOpensAt is timestamp
@@ -192,10 +198,11 @@ service cloud.firestore {
 
     function isValidEncounterDecision(data, encounterId, userId) {
       return data.keys().hasAll(['encounterId', 'userId', 'decision', 'updatedAt'])
-        && data.keys().hasOnly(['encounterId', 'userId', 'decision', 'updatedAt'])
+        && data.keys().hasOnly(['encounterId', 'userId', 'decision', 'round', 'updatedAt'])
         && data.encounterId == encounterId
         && data.userId == userId
-        && data.decision in ['accept', 'decline']
+        && data.decision in ['accept', 'continue_anonymous', 'decline']
+        && (!('round' in data) || (data.round is int && data.round >= 1 && data.round <= 50))
         && data.updatedAt is timestamp;
     }
 
@@ -207,6 +214,15 @@ service cloud.firestore {
         && isValidString(data.text, 1, 1200)
         && data.wasFiltered is bool
         && data.createdAt is timestamp;
+    }
+
+    function isValidEncounterTyping(data, encounterId, userId) {
+      return data.keys().hasAll(['encounterId', 'userId', 'isTyping', 'updatedAt'])
+        && data.keys().hasOnly(['encounterId', 'userId', 'isTyping', 'updatedAt'])
+        && data.encounterId == encounterId
+        && data.userId == userId
+        && data.isTyping is bool
+        && data.updatedAt is timestamp;
     }
 
     function isValidRevealedEncounter(data, encounterId) {
@@ -272,10 +288,13 @@ service cloud.firestore {
 
     function isValidCommunityComment(data) {
       return data.keys().hasAll(['postId', 'authorId', 'content', 'createdAt'])
-        && data.keys().hasOnly(['postId', 'authorId', 'authorPseudo', 'content', 'createdAt'])
+        && data.keys().hasOnly(['postId', 'authorId', 'authorPseudo', 'parentCommentId', 'replyToAuthor', 'replyToSnippet', 'content', 'createdAt'])
         && isValidId(data.postId)
         && isValidId(data.authorId)
         && (!('authorPseudo' in data) || (data.authorPseudo is string && data.authorPseudo.size() <= 32))
+        && (!('parentCommentId' in data) || (data.parentCommentId is string && data.parentCommentId.size() <= 128))
+        && (!('replyToAuthor' in data) || (data.replyToAuthor is string && data.replyToAuthor.size() <= 60))
+        && (!('replyToSnippet' in data) || (data.replyToSnippet is string && data.replyToSnippet.size() <= 120))
         && isValidString(data.content, 1, 500)
         && data.createdAt is timestamp;
     }
@@ -298,9 +317,13 @@ service cloud.firestore {
 
     function isValidPrayerComment(data) {
       return data.keys().hasAll(['requestId', 'authorId', 'content', 'createdAt'])
-        && data.keys().hasOnly(['requestId', 'authorId', 'content', 'createdAt'])
+        && data.keys().hasOnly(['requestId', 'authorId', 'authorPseudo', 'parentCommentId', 'replyToAuthor', 'replyToSnippet', 'content', 'createdAt'])
         && isValidId(data.requestId)
         && isValidId(data.authorId)
+        && (!('authorPseudo' in data) || (data.authorPseudo is string && data.authorPseudo.size() <= 60))
+        && (!('parentCommentId' in data) || (data.parentCommentId is string && data.parentCommentId.size() <= 128))
+        && (!('replyToAuthor' in data) || (data.replyToAuthor is string && data.replyToAuthor.size() <= 60))
+        && (!('replyToSnippet' in data) || (data.replyToSnippet is string && data.replyToSnippet.size() <= 120))
         && isValidString(data.content, 1, 500)
         && data.createdAt is timestamp;
     }
@@ -411,6 +434,19 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAdminNotice(data) {
+      return data.keys().hasAll(['scope', 'targetUid', 'category', 'title', 'body', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['scope', 'targetUid', 'category', 'title', 'body', 'createdBy', 'createdAt'])
+        && data.scope in ['broadcast', 'individual']
+        && data.targetUid is string && data.targetUid.size() <= 128
+        && (data.scope == 'broadcast' || isValidId(data.targetUid))
+        && data.category in ['congratulation', 'warning', 'announcement']
+        && isValidString(data.title, 2, 120)
+        && isValidString(data.body, 5, 1000)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     match /admins/{adminId} {
@@ -480,6 +516,20 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
       }
+
+      match /dismissed_notices/{noticeId} {
+        allow get: if isValidId(userId) && isValidId(noticeId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidId(userId)
+          && isValidId(noticeId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['noticeId', 'userId', 'dismissedAt'])
+          && incoming().keys().hasOnly(['noticeId', 'userId', 'dismissedAt'])
+          && incoming().noticeId == noticeId
+          && incoming().userId == userId
+          && incoming().dismissedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(noticeId) && (isOwner(userId) || isAdmin());
+      }
     }
 
     match /bottles/{bottleId} {
@@ -528,7 +578,10 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['recipientId', 'status', 'encounterId', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(bottleId) && isAdmin();
+      allow delete: if isValidId(bottleId) && isSignedIn() && (
+        isAdmin() ||
+        (existing().senderId == request.auth.uid && existing().status in ['waiting', 'declined', 'expired'])
+      );
     }
 
     match /bottle_queue/{queueId} {
@@ -552,8 +605,17 @@ service cloud.firestore {
             existing().status == 'waiting'
             && incoming().senderGender == existing().senderGender
             && incoming().targetGender == existing().targetGender
+            && incoming().bottleId == existing().bottleId
+            && incoming().senderId == existing().senderId
+            && incoming().content == existing().content
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
             && (
-              (existing().senderId == request.auth.uid && incoming().status == 'closed') ||
+              (
+                existing().senderId == request.auth.uid
+                && incoming().status == 'closed'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
               (
                 existing().senderId != request.auth.uid
                 && isEligibleBottleTarget(
@@ -561,18 +623,24 @@ service cloud.firestore {
                   existing().senderGender,
                   get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
                 )
+                && (
+                  (
+                    incoming().status in ['taken', 'closed']
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                  ) ||
+                  (
+                    incoming().status == 'waiting'
+                    && incoming().declinedBy is list
+                    && request.auth.uid in incoming().declinedBy
+                    && (!('declinedBy' in existing()) || incoming().declinedBy.size() >= existing().declinedBy.size())
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['declinedBy', 'updatedAt'])
+                  )
+                )
               )
             )
-            && incoming().status in ['taken', 'closed']
-            && incoming().bottleId == existing().bottleId
-            && incoming().senderId == existing().senderId
-            && incoming().content == existing().content
-            && incoming().createdAt == existing().createdAt
-            && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(queueId) && isAdmin();
+      allow delete: if isValidId(queueId) && isSignedIn() && (isAdmin() || existing().senderId == request.auth.uid);
     }
 
     match /encounters/{encounterId} {
@@ -623,20 +691,35 @@ service cloud.firestore {
             && incoming().participantA == existing().participantA
             && incoming().participantB == existing().participantB
             && incoming().startedAt == existing().startedAt
-            && incoming().revealOpensAt == existing().revealOpensAt
-            && incoming().endsAt == existing().endsAt
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && (
               // Action: reveal only when BOTH confidential decision docs say 'accept'
               (incoming().status == 'revealed'
+                && incoming().revealOpensAt == existing().revealOpensAt
+                && incoming().endsAt == existing().endsAt
                 && incoming().decisionA == 'accept'
                 && incoming().decisionB == 'accept'
                 && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantA)).data.decision == 'accept'
                 && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantB)).data.decision == 'accept'
                 && incoming().diff(existing()).affectedKeys().hasOnly(['decisionA', 'decisionB', 'status', 'updatedAt'])) ||
+              // Action: continue anonymously for another 7-day cycle when neither declines and at least one chooses continue_anonymous
+              (incoming().status == 'active'
+                && incoming().decisionA == 'pending'
+                && incoming().decisionB == 'pending'
+                && incoming().revealOpensAt > existing().revealOpensAt
+                && incoming().endsAt > existing().endsAt
+                && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantA)).data.decision in ['accept', 'continue_anonymous']
+                && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantB)).data.decision in ['accept', 'continue_anonymous']
+                && (
+                  getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantA)).data.decision == 'continue_anonymous' ||
+                  getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantB)).data.decision == 'continue_anonymous'
+                )
+                && incoming().diff(existing()).affectedKeys().hasOnly(['decisionA', 'decisionB', 'revealOpensAt', 'endsAt', 'round', 'updatedAt'])) ||
               // Action: early leave or decline closure
               (incoming().status in ['closed', 'expired']
+                && incoming().revealOpensAt == existing().revealOpensAt
+                && incoming().endsAt == existing().endsAt
                 && incoming().closedBy == request.auth.uid
                 && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'closedBy', 'updatedAt']))
             )
@@ -688,6 +771,28 @@ service cloud.firestore {
           )
           && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status in ['active', 'revealed'];
         allow update, delete: if isValidId(encounterId) && isValidId(messageId) && isAdmin();
+      }
+
+      match /typing/{userId} {
+        allow get: if isValidId(encounterId) && isValidId(userId) && isSignedIn()
+          && (
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantB == request.auth.uid ||
+            ('participants' in get(/databases/$(database)/documents/encounters/$(encounterId)).data && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants) ||
+            isAdmin()
+          );
+        allow create, update: if isValidId(encounterId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidEncounterTyping(incoming(), encounterId, userId)
+          && incoming().updatedAt == request.time
+          && (
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantB == request.auth.uid ||
+            ('participants' in get(/databases/$(database)/documents/encounters/$(encounterId)).data && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants)
+          )
+          && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status in ['active', 'revealed'];
+        allow delete: if isValidId(encounterId) && isValidId(userId) && (isOwner(userId) || isAdmin());
       }
     }
 
@@ -833,9 +938,11 @@ service cloud.firestore {
           (
             existing().authorId == request.auth.uid
             && incoming().authorId == existing().authorId
+            && incoming().prayerCount == existing().prayerCount
+            && incoming().commentCount == existing().commentCount
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'isAnonymous', 'displayName', 'status', 'updatedAt'])
           ) ||
           (
             incoming().authorId == existing().authorId
@@ -943,6 +1050,22 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time;
       allow delete: if isValidId(resourceId) && isAdmin();
+    }
+
+    match /admin_notices/{noticeId} {
+      allow get: if isValidId(noticeId) && isSignedIn() && (isAdmin() || existing().scope == 'broadcast' || existing().targetUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().scope == 'broadcast' || existing().targetUid == request.auth.uid);
+      allow create: if isValidId(noticeId)
+        && isAdmin()
+        && isValidAdminNotice(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(noticeId)
+        && isAdmin()
+        && isValidAdminNotice(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(noticeId) && isAdmin();
     }
   }
 }

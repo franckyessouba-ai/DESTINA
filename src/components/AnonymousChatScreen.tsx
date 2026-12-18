@@ -11,7 +11,9 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useUI } from '../context/LanguageContext';
+import { DestinaWaitAnimation } from './DestinaWaitAnimation';
 import {
+  HOURS_168_MS,
   formatTime,
   getAnonymousTag,
   getCountdownState,
@@ -30,11 +32,13 @@ interface AnonymousChatScreenProps {
   serverNowMs: number;
   isDemoMode: boolean;
   partnerDisplayName?: string;
+  partnerIsTyping?: boolean;
+  onTypingChange?: (isTyping: boolean) => void;
   onViewRevelation?: () => void;
   variant?: 'fullscreen' | 'modal';
   onBack: () => void;
   onSendMessage: (text: string) => Promise<{ wasFiltered: boolean; warningMessage: string | null }>;
-  onSubmitDecision: (decision: 'accept' | 'decline') => Promise<void>;
+  onSubmitDecision: (decision: 'accept' | 'continue_anonymous' | 'decline') => Promise<void>;
   onLeaveEarly: () => Promise<void>;
   onReportEncounter: () => void;
   onSimulateDay4?: () => void;
@@ -48,6 +52,8 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   serverNowMs,
   isDemoMode,
   partnerDisplayName,
+  partnerIsTyping = false,
+  onTypingChange,
   onViewRevelation,
   variant = 'fullscreen',
   onBack,
@@ -65,8 +71,21 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const [deciding, setDeciding] = useState(false);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const lastTypingSentAtRef = useRef<number>(0);
+  const typingClearTimerRef = useRef<number | null>(null);
+  const onTypingChangeRef = useRef(onTypingChange);
+  onTypingChangeRef.current = onTypingChange;
 
-  const countdown = getCountdownState(encounter.startedAtMs, encounter.endsAtMs, serverNowMs);
+  const cycleStartMs =
+    (encounter.round || 1) > 1
+      ? Math.max(encounter.startedAtMs, encounter.endsAtMs - HOURS_168_MS)
+      : encounter.startedAtMs;
+  const countdown = getCountdownState(
+    cycleStartMs,
+    encounter.endsAtMs,
+    serverNowMs,
+    encounter.revealOpensAtMs
+  );
   const otherUid =
     encounter.participantA === currentUid ? encounter.participantB : encounter.participantA;
   const partnerGender = getPartnerGenderForEncounter(encounter, currentUid);
@@ -85,20 +104,63 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+  }, [messages.length, partnerIsTyping]);
 
-  // Auto-resize multiline composer cleanly as user types
+  // Clear typing status cleanly on unmount or encounter switch
+  useEffect(() => {
+    return () => {
+      if (typingClearTimerRef.current) {
+        window.clearTimeout(typingClearTimerRef.current);
+        typingClearTimerRef.current = null;
+      }
+      if (lastTypingSentAtRef.current > 0) {
+        lastTypingSentAtRef.current = 0;
+        onTypingChangeRef.current?.(false);
+      }
+    };
+  }, [encounter.id]);
+
+  // Auto-resize multiline composer cleanly as user types & emit throttled typing indicator
   useEffect(() => {
     const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    const nextHeight = Math.min(Math.max(el.scrollHeight, 44), 144);
-    el.style.height = `${nextHeight}px`;
+    if (el) {
+      el.style.height = 'auto';
+      const nextHeight = Math.min(Math.max(el.scrollHeight, 44), 144);
+      el.style.height = `${nextHeight}px`;
+    }
+
+    if (typingClearTimerRef.current) {
+      window.clearTimeout(typingClearTimerRef.current);
+      typingClearTimerRef.current = null;
+    }
+
+    if (draft.trim().length > 0) {
+      const now = Date.now();
+      if (now - lastTypingSentAtRef.current > 3500) {
+        lastTypingSentAtRef.current = now;
+        onTypingChangeRef.current?.(true);
+      }
+      typingClearTimerRef.current = window.setTimeout(() => {
+        lastTypingSentAtRef.current = 0;
+        onTypingChangeRef.current?.(false);
+      }, 4500);
+    } else if (lastTypingSentAtRef.current > 0) {
+      lastTypingSentAtRef.current = 0;
+      onTypingChangeRef.current?.(false);
+    }
   }, [draft]);
 
   const submitMessage = async () => {
     const text = draft.trim();
     if (!text || sending) return;
+    if (typingClearTimerRef.current) {
+      window.clearTimeout(typingClearTimerRef.current);
+      typingClearTimerRef.current = null;
+    }
+    if (lastTypingSentAtRef.current > 0) {
+      lastTypingSentAtRef.current = 0;
+      onTypingChangeRef.current?.(false);
+    }
     setSending(true);
     setWarning(null);
     try {
@@ -129,7 +191,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
     }
   };
 
-  const handleDecision = async (choice: 'accept' | 'decline') => {
+  const handleDecision = async (choice: 'accept' | 'continue_anonymous' | 'decline') => {
     setDeciding(true);
     try {
       await onSubmitDecision(choice);
@@ -172,7 +234,9 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               {otherTag}
             </h1>
             <p className="text-[11px] sm:text-xs text-[#A9C5DC]/85 truncate tabular-nums">
-              {isRevealed ? `${encounter.category} · Révélée` : `${encounter.category} · ${remainingFormatted}`}
+              {isRevealed
+                ? `${encounter.category} · Révélée`
+                : `${encounter.category} · ${(encounter.round || 1) > 1 ? `Cycle #${encounter.round} · ` : ''}Jour ${countdown.dayNumber}/${countdown.totalDays} · ${remainingFormatted}`}
             </p>
           </div>
         </div>
@@ -195,7 +259,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/10 px-3 text-[11px] font-medium text-[#E5CA70] hover:bg-[#D4AF37]/20"
             >
               <Clock className="h-3.5 w-3.5" />
-              <span>Tester Jour 4</span>
+              <span>Tester Jour {countdown.totalDays}</span>
             </button>
           )}
           <button
@@ -219,7 +283,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
         </div>
       </header>
 
-      {/* 96-hour subtle progress strip */}
+      {/* 7-day subtle progress strip */}
       {!isRevealed && (
         <div className="shrink-0 h-0.5 w-full bg-[#0A1633]">
           <div
@@ -229,47 +293,65 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
         </div>
       )}
 
-      {/* Day 4 Mutual Revelation Prompt (72h+, active only) */}
-      {!isRevealed && (countdown.isRevealWindow || (encounter.status === 'active' && countdown.dayNumber >= 4)) && (
-        <div className="shrink-0 border-b border-[#D4AF37]/25 bg-[#10264C] px-4 py-3.5 sm:px-5">
-          <div className="flex items-start gap-3">
-            <Sparkles className="h-5 w-5 text-[#D4AF37] shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <p className="text-xs sm:text-sm font-medium text-white leading-relaxed">
-                Quatre jours de mots et de partage. Souhaitez-vous découvrir qui se cache derrière
-                cette rencontre ?
-              </p>
-              <p className="mt-1 text-[11px] text-[#A9C5DC]">
-                Votre réponse reste confidentielle jusqu’à l’accord mutuel ou la 96e heure.
-              </p>
-              {myDecision === 'pending' ? (
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={deciding}
-                    onClick={() => void handleDecision('accept')}
-                    className="min-h-[40px] rounded-xl bg-[#D4AF37] px-4 text-xs font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
-                  >
-                    Accepter de se dévoiler
-                  </button>
-                  <button
-                    type="button"
-                    disabled={deciding}
-                    onClick={() => void handleDecision('decline')}
-                    className="min-h-[40px] rounded-xl border border-[#A9C5DC]/25 px-4 text-xs font-medium text-[#A9C5DC] transition hover:text-white"
-                  >
-                    Refuser
-                  </button>
-                </div>
-              ) : (
-                <p className="mt-2 text-xs text-[#E5CA70]">
-                  Décision enregistrée ({myDecision === 'accept' ? 'Accord pour se dévoiler' : 'Refus'}). En attente de l’échéance.
+      {/* Revelation / Continuation / Stop Prompt (active encounter once reveal window opens) */}
+      {!isRevealed &&
+        (countdown.isRevealWindow ||
+          countdown.isExpired ||
+          (encounter.status === 'active' && countdown.dayNumber >= countdown.totalDays)) && (
+          <div className="shrink-0 border-b border-[#D4AF37]/25 bg-[#10264C] px-4 py-3.5 sm:px-5">
+            <div className="flex items-start gap-3">
+              <Sparkles className="h-5 w-5 text-[#D4AF37] shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs sm:text-sm font-medium text-white leading-relaxed">
+                  {countdown.totalDays >= 7
+                    ? 'Une semaine d’échange et de partage. Souhaitez-vous vous dévoiler, prolonger anonymement 7 jours ou arrêter là ?'
+                    : 'Quatre jours de mots et de partage. Souhaitez-vous vous dévoiler, continuer anonymement 7 jours ou arrêter là ?'}
                 </p>
-              )}
+                <p className="mt-1 text-[11px] text-[#A9C5DC]">
+                  Votre choix reste confidentiel jusqu’à la réponse mutuelle (délai restant : {remainingFormatted}).
+                </p>
+                {myDecision === 'pending' ? (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={deciding}
+                      onClick={() => void handleDecision('accept')}
+                      className="min-h-[40px] rounded-xl bg-[#D4AF37] px-3.5 text-xs font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] disabled:opacity-50"
+                    >
+                      Accepter de se dévoiler
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deciding}
+                      onClick={() => void handleDecision('continue_anonymous')}
+                      className="min-h-[40px] rounded-xl border border-[#D4AF37]/45 bg-[#08132B]/70 px-3.5 text-xs font-semibold text-[#E5CA70] transition hover:bg-[#D4AF37]/15 disabled:opacity-50"
+                    >
+                      Continuer en anonymat (+7j)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deciding}
+                      onClick={() => void handleDecision('decline')}
+                      className="min-h-[40px] rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+                    >
+                      Arrêter là
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-[#E5CA70]">
+                    Décision enregistrée (
+                    {myDecision === 'accept'
+                      ? 'Accord pour se dévoiler'
+                      : myDecision === 'continue_anonymous'
+                      ? 'Continuer en anonymat (+7 jours)'
+                      : 'Arrêt demandé'}
+                    ). En attente de l’autre participant.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* Messages area */}
       <div className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 space-y-3.5">
@@ -320,6 +402,16 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
             </div>
           );
         })}
+        {partnerIsTyping && (
+          <div className="flex flex-col items-start">
+            <span className="mb-1 px-1 text-[10px] text-[#A9C5DC]/75">
+              {otherTag}
+            </span>
+            <div className="rounded-2xl rounded-bl-sm border border-[#D4AF37]/25 bg-[#142B50] px-4 py-2.5 shadow-sm">
+              <DestinaWaitAnimation variant="typing" label="est en train d’écrire…" />
+            </div>
+          </div>
+        )}
         <div ref={scrollEndRef} />
       </div>
 
@@ -341,8 +433,19 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
       {/* Multi-line auto-expanding composer */}
       <form
         onSubmit={handleSend}
-        className="shrink-0 border-t border-[#D4AF37]/25 bg-[#08132B] px-3 pt-2.5 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3"
+        className="relative shrink-0 border-t border-[#D4AF37]/25 bg-[#08132B] px-3 pt-2.5 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3"
       >
+        {sending && (
+          <div className="absolute top-0 inset-x-0 h-0.5 overflow-hidden bg-[#D4AF37]/15">
+            <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent animate-destina-bar-glide" />
+          </div>
+        )}
+        {sending && (
+          <div className="mb-2 flex items-center gap-2 px-1 text-[11px] text-[#E5CA70]">
+            <DestinaWaitAnimation variant="inline" label="Envoi en cours" />
+            <span>Envoi du message en cours…</span>
+          </div>
+        )}
         <div className="flex items-end gap-2">
           <div className="flex-1 relative">
             <textarea
@@ -359,10 +462,14 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
           <button
             type="submit"
             disabled={!draft.trim() || sending}
-            aria-label={ui.chatSend}
+            aria-label={sending ? 'Envoi en cours' : ui.chatSend}
             className="h-[46px] w-[46px] shrink-0 flex items-center justify-center rounded-2xl bg-[#D4AF37] text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] active:scale-95 disabled:opacity-40"
           >
-            <Send className="h-4.5 w-4.5" />
+            {sending ? (
+              <DestinaWaitAnimation variant="inline" tone="dark" label="Envoi en cours" />
+            ) : (
+              <Send className="h-4.5 w-4.5" />
+            )}
           </button>
         </div>
         {draft.length > 900 && (

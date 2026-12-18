@@ -19,6 +19,7 @@ import { TRANSLATIONS, type LanguageCode } from '../data/translations';
 import { useUI } from '../context/LanguageContext';
 import type { BibleResourceDoc, BibleSubSection } from '../types/bible';
 import {
+  HOURS_168_MS,
   formatRelativeDate,
   getCountdownState,
   USER_STATUS_LABELS,
@@ -120,7 +121,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const countdown = activeEncounter
-    ? getCountdownState(activeEncounter.startedAtMs, activeEncounter.endsAtMs, serverNowMs)
+    ? getCountdownState(
+        (activeEncounter.round || 1) > 1
+          ? Math.max(activeEncounter.startedAtMs, activeEncounter.endsAtMs - HOURS_168_MS)
+          : activeEncounter.startedAtMs,
+        activeEncounter.endsAtMs,
+        serverNowMs,
+        activeEncounter.revealOpensAtMs
+      )
     : null;
 
   const statusText = activeEncounter

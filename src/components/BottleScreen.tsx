@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Send,
   Sparkles,
+  Trash2,
   Waves,
   X,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
 } from '../lib/bottleAudience';
 import {
   BOTTLE_CATEGORIES,
+  HOURS_168_MS,
   formatRelativeDate,
   GENDER_LABELS,
   getAnonymousTag,
@@ -43,6 +45,7 @@ import {
   type TargetGender,
 } from '../types/destina';
 import { AnonymousChatScreen } from './AnonymousChatScreen';
+import { DestinaWaitAnimation } from './DestinaWaitAnimation';
 
 interface BottleScreenProps {
   user: DestinaUser;
@@ -74,13 +77,16 @@ interface BottleScreenProps {
   onDeclineBottle: (bottle: IncomingBottle) => Promise<void>;
   onOpenEncounter: (encounter: EncounterRecord) => void;
   onOpenEncounterFromBottle?: (bottle: BottleRecord) => void;
+  onDeleteBottle?: (bottle: BottleRecord) => Promise<void>;
   onCloseChat: () => void;
   onOpenRevelation: (encounter: EncounterRecord) => void;
   onSendMessage: (text: string) => Promise<{ wasFiltered: boolean; warningMessage: string | null }>;
-  onSubmitDecision: (decision: 'accept' | 'decline') => Promise<void>;
+  onSubmitDecision: (decision: 'accept' | 'continue_anonymous' | 'decline') => Promise<void>;
   onLeaveEarly: () => Promise<void>;
   onReportEncounter: (encounter: EncounterRecord) => void;
   onSimulateDay4?: () => void;
+  partnerIsTyping?: boolean;
+  onTypingChange?: (isTyping: boolean) => void;
 }
 
 const SHORE_IMG = '/src/assets/images/destina_shore_arrival_1797354529896.jpg';
@@ -114,6 +120,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   onDeclineBottle,
   onOpenEncounter,
   onOpenEncounterFromBottle,
+  onDeleteBottle,
   onCloseChat,
   onOpenRevelation,
   onSendMessage,
@@ -121,6 +128,8 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   onLeaveEarly,
   onReportEncounter,
   onSimulateDay4,
+  partnerIsTyping = false,
+  onTypingChange,
 }) => {
   const { ui } = useUI();
   const [writeModalOpen, setWriteModalOpen] = useState(initialTab === 'write');
@@ -143,6 +152,8 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   const touchStartXRef = useRef<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [logFilter, setLogFilter] = useState<'all' | 'waiting' | 'accepted' | 'declined'>('all');
+  const [confirmDeleteBottleId, setConfirmDeleteBottleId] = useState<string | null>(null);
+  const [deletingBottleId, setDeletingBottleId] = useState<string | null>(null);
 
   const liveRoutingPreview = useMemo(
     () =>
@@ -362,7 +373,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
         </button>
       </div>
 
-      {/* Aligned Conversations List (up to 5 active 96h + all revealed ongoing conversations) */}
+      {/* Aligned Conversations List (up to 5 active 7-day + all revealed ongoing conversations) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D4AF37]">
@@ -381,13 +392,22 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
             <h3 className="font-display text-2xl text-white">Aucune conversation en cours</h3>
             <p className="mx-auto max-w-md text-xs sm:text-sm text-[#A9C5DC]/90 leading-relaxed">
               Lancez une bouteille à la mer ou découvrez-en une arrivée sur le rivage pour ouvrir
-              votre première rencontre de 96 heures.
+              votre première rencontre de 7 jours.
             </p>
           </div>
         ) : (
           <div className="rounded-3xl border border-[#A9C5DC]/16 bg-[#102244]/88 divide-y divide-[#A9C5DC]/12 overflow-hidden shadow-xl">
             {encounters.map((enc) => {
-              const countdown = getCountdownState(enc.startedAtMs, enc.endsAtMs, serverNowMs);
+              const cycleStartMs =
+                (enc.round || 1) > 1
+                  ? Math.max(enc.startedAtMs, enc.endsAtMs - HOURS_168_MS)
+                  : enc.startedAtMs;
+              const countdown = getCountdownState(
+                cycleStartMs,
+                enc.endsAtMs,
+                serverNowMs,
+                enc.revealOpensAtMs
+              );
               const isRevealed = enc.status === 'revealed';
               const partnerName = getPartnerNameForEncounter(enc);
               const lastMsg = lastMessagesByEncounter[enc.id];
@@ -442,7 +462,9 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                                 : 'bg-[#08132B] text-[#A9C5DC]'
                             }`}
                           >
-                            {isRevealed ? 'Révélée' : `Jour ${countdown.dayNumber} · ${remainingFormatted}`}
+                            {isRevealed
+                              ? 'Révélée'
+                              : `Jour ${countdown.dayNumber}/${countdown.totalDays} · ${remainingFormatted}`}
                           </span>
                         </div>
                         <span className="text-[11px] text-[#A9C5DC]/70 shrink-0 tabular-nums">
@@ -501,6 +523,8 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
             encounter={selectedEncounter}
             currentUid={user.uid}
             partnerDisplayName={getPartnerNameForEncounter(selectedEncounter)}
+            partnerIsTyping={partnerIsTyping}
+            onTypingChange={onTypingChange}
             messages={chatMessages}
             myDecision={myDecision}
             serverNowMs={serverNowMs}
@@ -553,7 +577,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
 
             <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               {launchingPhase === 'animating' && (
-                <div className="flex flex-col items-center justify-center py-10 text-center">
+                <div className="flex flex-col items-center justify-center py-10 text-center space-y-4">
                   <div className="animate-destina-launch rounded-2xl overflow-hidden border border-[#D4AF37]/50 shadow-xl w-44 h-32">
                     <img
                       src={BOTTLE_IMG}
@@ -562,12 +586,13 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                       className="h-full w-full object-cover"
                     />
                   </div>
-                  <p className="mt-4 font-display text-2xl text-[#D4AF37]">
+                  <p className="font-display text-2xl text-[#D4AF37]">
                     Analyse du thème et du message…
                   </p>
-                  <p className="mt-1 text-xs text-[#A9C5DC]">
-                    Les vagues orientent et emportent votre bouteille.
-                  </p>
+                  <DestinaWaitAnimation
+                    variant="working"
+                    label="Les vagues orientent et emportent votre bouteille."
+                  />
                 </div>
               )}
 
@@ -591,7 +616,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                   )}
                   <p className="mt-3 text-sm text-[#A9C5DC] leading-relaxed">
                     Dès qu’un membre éligible l’ouvrira et répondra, tu recevras une alerte et ta
-                    rencontre de 96 heures apparaîtra dans tes conversations.
+                    rencontre de 7 jours apparaîtra dans tes conversations.
                   </p>
                   <div className="mt-6 flex flex-col sm:flex-row gap-3 w-full">
                     <button
@@ -841,11 +866,12 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                   </button>
                 </div>
               ) : loadingIncoming && shoreBottles.length === 0 ? (
-                <div className="py-14 text-center">
+                <div className="py-12 px-4 text-center space-y-4">
                   <Waves className="mx-auto h-10 w-10 text-[#D4AF37] animate-destina-float" />
-                  <p className="mt-3 text-sm text-[#A9C5DC]">
-                    La mer cherche les bouteilles qui vous sont destinées…
-                  </p>
+                  <DestinaWaitAnimation
+                    variant="working"
+                    label="La mer cherche les bouteilles qui vous sont destinées…"
+                  />
                 </div>
               ) : !activeShoreBottle ? (
                 <div className="p-6 text-center max-w-md mx-auto">
@@ -962,7 +988,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                         </p>
 
                         <p className="text-xs text-[#A9C5DC] leading-relaxed">
-                          Si vous répondez, une rencontre de 96h s’ouvrira ({activeEncounterCount}/
+                          Si vous répondez, une rencontre de 7 jours s’ouvrira ({activeEncounterCount}/
                           {maxActiveEncounters} places utilisées).
                         </p>
 
@@ -1077,11 +1103,64 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                           {b.targetReason}
                         </p>
                       )}
+                      {isMine && b.status !== 'accepted' && onDeleteBottle && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#A9C5DC]/12 pt-3">
+                          <span className="text-[11px] text-[#A9C5DC]/75">
+                            {b.status === 'waiting'
+                              ? 'Toujours en voyage sur la mer'
+                              : 'Bouteille clôturée'}
+                          </span>
+                          {confirmDeleteBottleId === b.id ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={deletingBottleId === b.id}
+                                onClick={async () => {
+                                  setDeletingBottleId(b.id);
+                                  try {
+                                    await onDeleteBottle(b);
+                                    setConfirmDeleteBottleId(null);
+                                  } finally {
+                                    setDeletingBottleId(null);
+                                  }
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-rose-500 px-3 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>
+                                  {deletingBottleId === b.id ? 'Retrait…' : 'Confirmer le retrait'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingBottleId === b.id}
+                                onClick={() => setConfirmDeleteBottleId(null)}
+                                className="inline-flex min-h-[34px] items-center rounded-xl border border-[#A9C5DC]/25 px-3 text-xs text-[#A9C5DC] hover:text-white"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteBottleId(b.id)}
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>
+                                {b.status === 'waiting'
+                                  ? 'Retirer de la mer'
+                                  : 'Supprimer cette bouteille'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                       {b.status === 'accepted' && (
                         <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#A9C5DC]/12 pt-3">
                           <span className="text-[11px] font-medium text-[#E5CA70] flex items-center gap-1.5">
                             <span className="inline-block h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                            Rencontre de 96h ouverte
+                            Rencontre de 7 jours ouverte
                           </span>
                           <button
                             type="button"

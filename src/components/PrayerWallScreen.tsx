@@ -1,15 +1,19 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   CheckCircle2,
   Flag,
   MessageSquare,
+  Pencil,
   Plus,
+  Reply,
   Send,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useUI } from '../context/LanguageContext';
 import {
   formatRelativeDate,
+  getAnonymousTag,
   PRAYER_CATEGORIES,
   PRAYER_STATUS_LABELS,
   type PrayerCategory,
@@ -20,6 +24,7 @@ import {
 
 interface PrayerWallScreenProps {
   currentUid: string;
+  isAdmin?: boolean;
   requests: PrayerRequest[];
   prayedIds: Set<string>;
   commentsByRequest: Record<string, PrayerComment[]>;
@@ -29,50 +34,104 @@ interface PrayerWallScreenProps {
     category: PrayerCategory;
     isAnonymous: boolean;
   }) => Promise<void>;
+  onUpdateRequest?: (
+    req: PrayerRequest,
+    payload: {
+      title: string;
+      content: string;
+      category: PrayerCategory;
+      isAnonymous: boolean;
+    }
+  ) => Promise<void>;
+  onDeleteRequest?: (req: PrayerRequest) => Promise<void>;
   onPray: (req: PrayerRequest) => Promise<void>;
   onUpdateStatus: (req: PrayerRequest, status: PrayerStatus) => Promise<void>;
   onLoadComments: (requestId: string) => Promise<void>;
-  onAddComment: (req: PrayerRequest, content: string) => Promise<void>;
+  onAddComment: (
+    req: PrayerRequest,
+    content: string,
+    replyTo?: { parentCommentId: string; replyToAuthor: string; replyToSnippet: string }
+  ) => Promise<void>;
+  onDeleteComment?: (req: PrayerRequest, comment: PrayerComment) => Promise<void>;
   onReportRequest: (req: PrayerRequest) => void;
 }
 
 export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
   currentUid,
+  isAdmin = false,
   requests,
   prayedIds,
   commentsByRequest,
   onCreateRequest,
+  onUpdateRequest,
+  onDeleteRequest,
   onPray,
   onUpdateStatus,
   onLoadComments,
   onAddComment,
+  onDeleteComment,
   onReportRequest,
 }) => {
   const { ui } = useUI();
   const [filter, setFilter] = useState<'Toutes' | PrayerCategory>('Toutes');
   const [composerOpen, setComposerOpen] = useState(false);
+  const [editingRequest, setEditingRequest] = useState<PrayerRequest | null>(null);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<PrayerCategory>('Vie spirituelle');
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [rippleId, setRippleId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
+  const [replyTarget, setReplyTarget] = useState<{
+    parentCommentId: string;
+    replyToAuthor: string;
+    replyToSnippet: string;
+  } | null>(null);
+  const commentInputRef = useRef<HTMLInputElement>(null);
 
   const filtered =
     filter === 'Toutes' ? requests : requests.filter((r) => r.category === filter);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openNewComposer = () => {
+    setEditingRequest(null);
+    setTitle('');
+    setContent('');
+    setCategory('Vie spirituelle');
+    setIsAnonymous(true);
+    setComposerOpen(true);
+  };
+
+  const openEditComposer = (req: PrayerRequest) => {
+    setEditingRequest(req);
+    setTitle(req.title || '');
+    setContent(req.content);
+    setCategory(req.category);
+    setIsAnonymous(req.isAnonymous);
+    setComposerOpen(true);
+  };
+
+  const closeComposer = () => {
+    setComposerOpen(false);
+    setEditingRequest(null);
+  };
+
+  const handleCreateOrUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (content.trim().length < 5) return;
+    if (content.trim().length < 5 || submitting) return;
     setSubmitting(true);
     try {
-      await onCreateRequest({ title, content, category, isAnonymous });
+      if (editingRequest && onUpdateRequest) {
+        await onUpdateRequest(editingRequest, { title, content, category, isAnonymous });
+      } else {
+        await onCreateRequest({ title, content, category, isAnonymous });
+      }
       setTitle('');
       setContent('');
-      setComposerOpen(false);
+      closeComposer();
     } finally {
       setSubmitting(false);
     }
@@ -88,17 +147,22 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
   const toggleComments = async (id: string) => {
     if (expandedId === id) {
       setExpandedId(null);
+      setReplyTarget(null);
+      setCommentDraft('');
       return;
     }
     setExpandedId(id);
+    setReplyTarget(null);
+    setCommentDraft('');
     await onLoadComments(id);
   };
 
   const handleSendComment = async (req: PrayerRequest, e: React.FormEvent) => {
     e.preventDefault();
     if (!commentDraft.trim()) return;
-    await onAddComment(req, commentDraft.trim());
+    await onAddComment(req, commentDraft.trim(), replyTarget || undefined);
     setCommentDraft('');
+    setReplyTarget(null);
   };
 
   return (
@@ -115,7 +179,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
 
         <button
           type="button"
-          onClick={() => setComposerOpen(true)}
+          onClick={openNewComposer}
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] whitespace-nowrap shrink-0"
         >
           <Plus className="h-4 w-4" />
@@ -179,13 +243,60 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                       </>
                     )}
                   </div>
-                  <button
-                    onClick={() => onReportRequest(req)}
-                    aria-label="Signaler cette demande"
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-[#A9C5DC]/70 hover:text-[#D4AF37] shrink-0"
-                  >
-                    <Flag className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {isMine && onUpdateRequest && (
+                      <button
+                        type="button"
+                        onClick={() => openEditComposer(req)}
+                        aria-label="Modifier ce sujet de prière"
+                        title="Modifier ce sujet de prière"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-[#A9C5DC]/75 hover:bg-white/5 hover:text-[#E5CA70]"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    )}
+                    {(isMine || isAdmin) && onDeleteRequest && (
+                      confirmDeleteId === req.id ? (
+                        <div className="flex items-center gap-1 mr-1">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onDeleteRequest(req);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="rounded-lg bg-rose-500 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-400"
+                          >
+                            Confirmer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="rounded-lg border border-[#A9C5DC]/25 px-2 py-1 text-[11px] text-[#A9C5DC]"
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(req.id)}
+                          aria-label={isMine ? 'Supprimer ce sujet' : 'Supprimer (Admin)'}
+                          title={isMine ? 'Supprimer ce sujet' : 'Supprimer (Admin)'}
+                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-[#A9C5DC]/75 hover:bg-rose-500/15 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onReportRequest(req)}
+                      aria-label="Signaler cette demande"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-[#A9C5DC]/70 hover:text-[#D4AF37]"
+                    >
+                      <Flag className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
                 {req.title && (
@@ -261,37 +372,152 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                         Laissez un mot d’encouragement anonyme pour soutenir cette prière.
                       </p>
                     ) : (
-                      comments.map((c) => (
-                        <div key={c.id} className="rounded-xl bg-[#0A1633]/65 px-3.5 py-2.5">
-                          <div className="flex items-center gap-2 text-[11px] text-[#A9C5DC]">
-                            <span className="font-medium text-white">Anonymat</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{formatRelativeDate(c.createdAtMs)}</span>
-                          </div>
-                          <p className="mt-1 text-xs text-white/90 leading-relaxed">{c.content}</p>
-                        </div>
-                      ))
+                      (() => {
+                        const commentIds = new Set(comments.map((item) => item.id));
+                        const repliesByParent = new Map<string, PrayerComment[]>();
+                        const topLevel: PrayerComment[] = [];
+
+                        comments.forEach((item) => {
+                          if (item.parentCommentId && commentIds.has(item.parentCommentId)) {
+                            const arr = repliesByParent.get(item.parentCommentId) || [];
+                            arr.push(item);
+                            repliesByParent.set(item.parentCommentId, arr);
+                          } else {
+                            topLevel.push(item);
+                          }
+                        });
+
+                        const renderComment = (c: PrayerComment, isReply = false, rootParentId?: string) => {
+                          const isMyComment = c.authorId === currentUid;
+                          const authorLabel = c.authorPseudo || getAnonymousTag(c.authorId);
+                          const targetThreadId = rootParentId || c.id;
+                          const nestedReplies = isReply ? [] : repliesByParent.get(c.id) || [];
+
+                          return (
+                            <div
+                              key={c.id}
+                              className={isReply ? 'ml-5 sm:ml-7 border-l-2 border-[#D4AF37]/25 pl-3 pt-1' : ''}
+                            >
+                              <div className="rounded-xl bg-[#0A1633]/65 px-3.5 py-2.5">
+                                <div className="flex items-center justify-between gap-2 text-[11px] text-[#A9C5DC]">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-medium text-white">{authorLabel}</span>
+                                    {isMyComment && (
+                                      <span className="rounded-full bg-[#D4AF37]/20 px-1.5 py-0.5 text-[9px] font-semibold text-[#E5CA70]">
+                                        Moi
+                                      </span>
+                                    )}
+                                    <span aria-hidden="true">·</span>
+                                    <span>{formatRelativeDate(c.createdAtMs)}</span>
+                                  </div>
+                                  {(isMyComment || isAdmin) && onDeleteComment && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void onDeleteComment(req, c)}
+                                      aria-label="Supprimer ce commentaire"
+                                      className="p-1 text-[#A9C5DC]/50 hover:text-rose-300"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+
+                                {c.replyToAuthor && (
+                                  <div className="mt-1 mb-1 rounded-lg bg-[#142B50]/65 px-2.5 py-1 text-[11px] text-[#A9C5DC]/85 border-l-2 border-[#D4AF37]/60">
+                                    <span className="font-semibold text-[#E5CA70]">
+                                      ↳ En réponse à {c.replyToAuthor}
+                                    </span>
+                                    {c.replyToSnippet && (
+                                      <span className="block truncate text-[#A9C5DC]/70">
+                                        « {c.replyToSnippet} »
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+
+                                <p className="mt-1 text-xs text-white/90 leading-relaxed whitespace-pre-wrap break-words">
+                                  {c.content}
+                                </p>
+
+                                <div className="mt-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReplyTarget({
+                                        parentCommentId: targetThreadId,
+                                        replyToAuthor: authorLabel,
+                                        replyToSnippet:
+                                          c.content.length > 70 ? `${c.content.slice(0, 67)}…` : c.content,
+                                      });
+                                      window.setTimeout(() => commentInputRef.current?.focus(), 40);
+                                    }}
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A9C5DC]/85 hover:text-[#E5CA70] transition"
+                                  >
+                                    <Reply className="h-3 w-3" />
+                                    <span>Répondre</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {nestedReplies.length > 0 && (
+                                <div className="mt-2 space-y-2">
+                                  {nestedReplies.map((r) => renderComment(r, true, c.id))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        };
+
+                        return topLevel.map((c) => renderComment(c, false));
+                      })()
                     )}
                     <form
                       onSubmit={(e) => void handleSendComment(req, e)}
-                      className="flex items-center gap-2 pt-1"
+                      className="space-y-2 pt-1"
                     >
-                      <input
-                        type="text"
-                        value={commentDraft}
-                        onChange={(e) => setCommentDraft(e.target.value)}
-                        maxLength={500}
-                        placeholder="Écrire un mot d’encouragement…"
-                        className="flex-1 min-h-[42px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-xs text-white placeholder-[#A9C5DC]/45 focus:border-[#D4AF37] focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!commentDraft.trim()}
-                        aria-label="Envoyer l'encouragement"
-                        className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#D4AF37] text-[#0A1633] disabled:opacity-40"
-                      >
-                        <Send className="h-4 w-4" />
-                      </button>
+                      {replyTarget && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/30 bg-[#0A1633]/90 px-3 py-1.5 text-xs">
+                          <div className="min-w-0">
+                            <span className="font-semibold text-[#E5CA70]">
+                              En réponse à {replyTarget.replyToAuthor}
+                            </span>
+                            <p className="truncate text-[11px] text-[#A9C5DC]/80">
+                              « {replyTarget.replyToSnippet} »
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setReplyTarget(null)}
+                            aria-label="Annuler la réponse"
+                            className="p-1 text-[#A9C5DC] hover:text-white shrink-0"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <input
+                          ref={commentInputRef}
+                          type="text"
+                          value={commentDraft}
+                          onChange={(e) => setCommentDraft(e.target.value)}
+                          maxLength={500}
+                          placeholder={
+                            replyTarget
+                              ? `Répondre à ${replyTarget.replyToAuthor}…`
+                              : 'Écrire un mot d’encouragement…'
+                          }
+                          className="flex-1 min-h-[42px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-xs text-white placeholder-[#A9C5DC]/45 focus:border-[#D4AF37] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!commentDraft.trim()}
+                          aria-label="Envoyer l'encouragement"
+                          className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#D4AF37] text-[#0A1633] disabled:opacity-40"
+                        >
+                          <Send className="h-4 w-4" />
+                        </button>
+                      </div>
                     </form>
                   </div>
                 )}
@@ -301,26 +527,28 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
         )}
       </div>
 
-      {/* Modal: submit prayer request */}
+      {/* Modal: submit or edit prayer request */}
       {composerOpen && (
         <div
           onClick={(e) => {
-            if (e.target === e.currentTarget) setComposerOpen(false);
+            if (e.target === e.currentTarget) closeComposer();
           }}
           className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#060D20]/82 p-0 sm:p-4 backdrop-blur-sm"
         >
           <form
-            onSubmit={handleCreate}
+            onSubmit={handleCreateOrUpdate}
             className="w-full max-w-lg max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#A9C5DC]/25 bg-[#142B50] overflow-hidden shadow-2xl"
           >
             <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
               <span className="h-1 w-10 rounded-full bg-[#A9C5DC]/25" />
             </div>
             <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/12 px-5 py-3.5 sm:py-4">
-              <h2 className="font-display text-xl sm:text-2xl text-white">Déposer un sujet de prière</h2>
+              <h2 className="font-display text-xl sm:text-2xl text-white">
+                {editingRequest ? 'Modifier le sujet de prière' : 'Déposer un sujet de prière'}
+              </h2>
               <button
                 type="button"
-                onClick={() => setComposerOpen(false)}
+                onClick={closeComposer}
                 aria-label="Fermer"
                 className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[#A9C5DC] hover:bg-white/10 hover:text-white"
               >
@@ -384,7 +612,13 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                 className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-5 text-sm font-bold text-[#0A1633] shadow-lg transition hover:bg-[#E5CA70] disabled:opacity-50"
               >
                 <Send className="h-4 w-4" />
-                <span>{submitting ? 'Publication…' : ui.prayerSubmitBtn}</span>
+                <span>
+                  {submitting
+                    ? 'Enregistrement…'
+                    : editingRequest
+                    ? ui.save
+                    : ui.prayerSubmitBtn}
+                </span>
               </button>
 
               <label className="flex items-center gap-2.5 rounded-xl border border-[#A9C5DC]/14 bg-[#0A1633]/55 px-3.5 py-2.5 text-xs text-[#A9C5DC] cursor-pointer">

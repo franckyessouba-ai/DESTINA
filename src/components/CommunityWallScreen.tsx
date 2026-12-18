@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Palette,
   Pencil,
+  Reply,
   Send,
   SmilePlus,
   Trash2,
@@ -27,9 +28,11 @@ import {
 } from '../types/destina';
 import { useUI } from '../context/LanguageContext';
 import { WALLPAPER_COLLECTIONS, getWallpaperById } from '../data/wallpapers';
+import { DestinaWaitAnimation } from './DestinaWaitAnimation';
 
 interface CommunityWallScreenProps {
   currentUid: string;
+  isAdmin?: boolean;
   userFirstName: string;
   userWallPseudo: string;
   posts: CommunityPost[];
@@ -52,8 +55,14 @@ interface CommunityWallScreenProps {
   ) => Promise<void>;
   onReactPost: (post: CommunityPost, type: CommunityReactionType) => Promise<void>;
   onDeletePost: (post: CommunityPost) => Promise<void>;
+  onDeleteComment?: (post: CommunityPost, comment: CommunityComment) => Promise<void>;
   onLoadComments: (postId: string) => Promise<void>;
-  onAddComment: (post: CommunityPost, content: string, authorPseudo: string) => Promise<void>;
+  onAddComment: (
+    post: CommunityPost,
+    content: string,
+    authorPseudo: string,
+    replyTo?: { parentCommentId: string; replyToAuthor: string; replyToSnippet: string }
+  ) => Promise<void>;
   onViewPost: (post: CommunityPost) => void;
   onReportPost: (post: CommunityPost) => void;
 }
@@ -78,6 +87,7 @@ function getTopReactionEmojis(
 
 export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
   currentUid,
+  isAdmin = false,
   userFirstName,
   userWallPseudo,
   posts,
@@ -89,6 +99,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
   onUpdatePost,
   onReactPost,
   onDeletePost,
+  onDeleteComment,
   onLoadComments,
   onAddComment,
   onViewPost,
@@ -124,6 +135,12 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
+  const [replyTarget, setReplyTarget] = useState<{
+    parentCommentId: string;
+    replyToAuthor: string;
+    replyToSnippet: string;
+  } | null>(null);
+  const commentInputRef = useRef<HTMLInputElement>(null);
 
   const fallbackTag = getAnonymousTag(currentUid);
   const activeWallDisplayName = userWallPseudo.trim() || fallbackTag;
@@ -259,6 +276,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
     setOpenReactionPostId(null);
     setActiveCommentPostId(postId);
     setCommentDraft('');
+    setReplyTarget(null);
     setLoadingComments(true);
     try {
       await onLoadComments(postId);
@@ -272,8 +290,14 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
     if (!activeCommentPost || !commentDraft.trim() || sendingComment) return;
     setSendingComment(true);
     try {
-      await onAddComment(activeCommentPost, commentDraft.trim(), activeWallDisplayName);
+      await onAddComment(
+        activeCommentPost,
+        commentDraft.trim(),
+        activeWallDisplayName,
+        replyTarget || undefined
+      );
       setCommentDraft('');
+      setReplyTarget(null);
     } finally {
       setSendingComment(false);
     }
@@ -413,24 +437,25 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
 
                   <div className="flex items-center gap-0.5 shrink-0">
                     {isMine && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => openEditComposer(post)}
-                          aria-label="Modifier ma publication"
-                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-[#A9C5DC] hover:bg-white/5 hover:text-[#E5CA70]"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onDeletePost(post)}
-                          aria-label="Supprimer ma publication"
-                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-[#A9C5DC] hover:bg-rose-500/15 hover:text-rose-300"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        onClick={() => openEditComposer(post)}
+                        aria-label="Modifier ma publication"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-[#A9C5DC] hover:bg-white/5 hover:text-[#E5CA70]"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    )}
+                    {(isMine || isAdmin) && (
+                      <button
+                        type="button"
+                        onClick={() => void onDeletePost(post)}
+                        aria-label={isMine ? 'Supprimer ma publication' : 'Supprimer (Admin)'}
+                        title={isMine ? 'Supprimer ma publication' : 'Supprimer (Admin)'}
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-[#A9C5DC] hover:bg-rose-500/15 hover:text-rose-300"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     )}
                     <button
                       type="button"
@@ -827,8 +852,8 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
             {/* Scrollable comments list */}
             <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
               {loadingComments ? (
-                <div className="flex h-full items-center justify-center text-[#A9C5DC]">
-                  <Loader2 className="h-6 w-6 animate-spin" />
+                <div className="flex h-full items-center justify-center py-8">
+                  <DestinaWaitAnimation variant="working" label="Chargement des commentaires…" />
                 </div>
               ) : (commentsByPost[activeCommentPost.id] || []).length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center px-6 py-10">
@@ -843,48 +868,153 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                   </p>
                 </div>
               ) : (
-                (commentsByPost[activeCommentPost.id] || []).map((c) => {
-                  const isMyComment = c.authorId === currentUid;
-                  return (
-                    <div key={c.id} className="flex items-start gap-2.5">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#A9C5DC]/25 bg-[#0A1633] text-[#A9C5DC] mt-0.5">
-                        <UserRound className="h-4 w-4" />
-                      </div>
-                      <div className="flex-1 rounded-2xl rounded-tl-sm border border-[#A9C5DC]/12 bg-[#142B50] px-3.5 py-2.5">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#A9C5DC]/80">
-                          <span className="font-semibold text-white">
-                            {c.authorPseudo || getAnonymousTag(c.authorId)}
-                          </span>
-                          {isMyComment && (
-                            <span className="rounded-full bg-[#D4AF37]/20 px-1.5 py-0.5 text-[9px] font-semibold text-[#E5CA70]">
-                              Moi
-                            </span>
-                          )}
-                          <span aria-hidden="true">·</span>
-                          <span>{formatRelativeDate(c.createdAtMs)}</span>
+                (() => {
+                  const allComments = commentsByPost[activeCommentPost.id] || [];
+                  const commentIds = new Set(allComments.map((item) => item.id));
+                  const repliesByParent = new Map<string, CommunityComment[]>();
+                  const topLevel: CommunityComment[] = [];
+
+                  allComments.forEach((item) => {
+                    if (item.parentCommentId && commentIds.has(item.parentCommentId)) {
+                      const arr = repliesByParent.get(item.parentCommentId) || [];
+                      arr.push(item);
+                      repliesByParent.set(item.parentCommentId, arr);
+                    } else {
+                      topLevel.push(item);
+                    }
+                  });
+
+                  const renderCommentCard = (c: CommunityComment, isReply = false, rootParentId?: string) => {
+                    const isMyComment = c.authorId === currentUid;
+                    const authorLabel = c.authorPseudo || getAnonymousTag(c.authorId);
+                    const targetThreadId = rootParentId || c.id;
+                    const nestedReplies = isReply ? [] : repliesByParent.get(c.id) || [];
+
+                    return (
+                      <div key={c.id} className={isReply ? 'ml-7 sm:ml-9 border-l-2 border-[#D4AF37]/25 pl-3 pt-1' : ''}>
+                        <div className="flex items-start gap-2.5">
+                          <div
+                            className={`flex shrink-0 items-center justify-center rounded-full border border-[#A9C5DC]/25 bg-[#0A1633] text-[#A9C5DC] mt-0.5 ${
+                              isReply ? 'h-6 w-6' : 'h-8 w-8'
+                            }`}
+                          >
+                            <UserRound className={isReply ? 'h-3 w-3' : 'h-4 w-4'} />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="rounded-2xl rounded-tl-sm border border-[#A9C5DC]/12 bg-[#142B50] px-3.5 py-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#A9C5DC]/80">
+                                  <span className="font-semibold text-white">{authorLabel}</span>
+                                  {isMyComment && (
+                                    <span className="rounded-full bg-[#D4AF37]/20 px-1.5 py-0.5 text-[9px] font-semibold text-[#E5CA70]">
+                                      Moi
+                                    </span>
+                                  )}
+                                  <span aria-hidden="true">·</span>
+                                  <span>{formatRelativeDate(c.createdAtMs)}</span>
+                                </div>
+                                {(isMyComment || isAdmin) && onDeleteComment && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void onDeleteComment(activeCommentPost, c)}
+                                    aria-label="Supprimer ce commentaire"
+                                    className="p-1 text-[#A9C5DC]/50 hover:text-rose-300"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+
+                              {c.replyToAuthor && (
+                                <div className="mt-1 mb-1 rounded-lg bg-[#0A1633]/65 px-2.5 py-1 text-[11px] text-[#A9C5DC]/85 border-l-2 border-[#D4AF37]/60">
+                                  <span className="font-semibold text-[#E5CA70]">
+                                    ↳ En réponse à {c.replyToAuthor}
+                                  </span>
+                                  {c.replyToSnippet && (
+                                    <span className="block truncate text-[#A9C5DC]/70">
+                                      « {c.replyToSnippet} »
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              <p className="mt-1 text-sm leading-relaxed text-white/95 whitespace-pre-wrap break-words">
+                                {c.content}
+                              </p>
+                            </div>
+
+                            <div className="mt-1 px-1 flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyTarget({
+                                    parentCommentId: targetThreadId,
+                                    replyToAuthor: authorLabel,
+                                    replyToSnippet:
+                                      c.content.length > 70 ? `${c.content.slice(0, 67)}…` : c.content,
+                                  });
+                                  window.setTimeout(() => commentInputRef.current?.focus(), 40);
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A9C5DC]/85 hover:text-[#E5CA70] transition"
+                              >
+                                <Reply className="h-3 w-3" />
+                                <span>Répondre</span>
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                        <p className="mt-1 text-sm leading-relaxed text-white/95 whitespace-pre-wrap break-words">
-                          {c.content}
-                        </p>
+
+                        {nestedReplies.length > 0 && (
+                          <div className="mt-2 space-y-2">
+                            {nestedReplies.map((reply) => renderCommentCard(reply, true, c.id))}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  };
+
+                  return topLevel.map((c) => renderCommentCard(c, false));
+                })()
               )}
             </div>
 
             {/* Fixed bottom comment composer (never hidden by nav bar) */}
             <form
               onSubmit={(e) => void handleSendComment(e)}
-              className="shrink-0 border-t border-[#A9C5DC]/15 bg-[#0A1633] px-3.5 py-3 pb-safe"
+              className="shrink-0 border-t border-[#A9C5DC]/15 bg-[#0A1633] px-3.5 py-3 pb-safe space-y-2"
             >
+              {replyTarget && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/30 bg-[#142B50]/90 px-3 py-1.5 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-[#E5CA70]">
+                      En réponse à {replyTarget.replyToAuthor}
+                    </span>
+                    <p className="truncate text-[11px] text-[#A9C5DC]/80">
+                      « {replyTarget.replyToSnippet} »
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTarget(null)}
+                    aria-label="Annuler la réponse"
+                    className="p-1 text-[#A9C5DC] hover:text-white shrink-0"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <input
+                  ref={commentInputRef}
                   type="text"
                   value={commentDraft}
                   onChange={(e) => setCommentDraft(e.target.value)}
                   maxLength={500}
-                  placeholder={ui.wallCommentPlaceholder}
+                  placeholder={
+                    replyTarget
+                      ? `Répondre à ${replyTarget.replyToAuthor}…`
+                      : ui.wallCommentPlaceholder
+                  }
                   className="flex-1 min-h-[44px] rounded-full border border-[#A9C5DC]/25 bg-[#142B50] px-4 text-sm text-white placeholder-[#A9C5DC]/60 focus:border-[#D4AF37] focus:outline-none"
                 />
                 <button

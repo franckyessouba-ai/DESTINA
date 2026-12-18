@@ -628,15 +628,15 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
             </p>
           </div>
           <div className="border-t border-[#A9C5DC]/12 pt-4">
-            <h2 className="font-display text-xl text-white">2. Rencontre anonyme de 96 heures</h2>
+            <h2 className="font-display text-xl text-white">2. Rencontre anonyme de 7 jours</h2>
             <p className="mt-1 text-xs sm:text-sm">
-              Une seule discussion privée est ouverte à la fois. Les numéros de téléphone et adresses e-mail sont automatiquement masqués pour protéger chacun.
+              Une discussion privée s’ouvre pour une semaine. Les numéros de téléphone et adresses e-mail sont automatiquement masqués pour protéger chacun.
             </p>
           </div>
           <div className="border-t border-[#A9C5DC]/12 pt-4">
-            <h2 className="font-display text-xl text-white">3. Révélation mutuelle au Jour 4</h2>
+            <h2 className="font-display text-xl text-white">3. Décision au bout de 7 jours</h2>
             <p className="mt-1 text-xs sm:text-sm">
-              À partir de 72 heures d’échange, chacun choisit librement s’il accepte de dévoiler son prénom et ce qu’il souhaite partager.
+              Après 6 jours d’échange (et au 7e jour), chacun choisit librement : accepter de se dévoiler, continuer en anonymat pour 7 jours supplémentaires, ou arrêter là.
             </p>
           </div>
         </div>
@@ -894,7 +894,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         <MenuRow
           icon={<HelpCircle className="h-5 w-5" />}
           title={ui.plusHelpItem}
-          subtitle="Rencontre 96 h, anonymat et sécurité"
+          subtitle="Rencontre 7 jours, anonymat et sécurité"
           onClick={() => setSubView('help')}
         />
         <MenuRow

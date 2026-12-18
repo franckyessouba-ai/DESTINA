@@ -118,6 +118,26 @@ body {
   }
 }
 
+@keyframes destina-wave-dot {
+  0%, 80%, 100% {
+    opacity: 0.35;
+    transform: translate3d(0, 0, 0) scale(0.82);
+  }
+  40% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.12);
+  }
+}
+
+@keyframes destina-bar-glide {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+  }
+}
+
 .animate-destina-float {
   animation: destina-float 5.4s ease-in-out infinite;
 }
@@ -146,6 +166,14 @@ body {
   animation: destina-prayer-ripple 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.animate-destina-dot {
+  animation: destina-wave-dot 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.animate-destina-bar-glide {
+  animation: destina-bar-glide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-destina-float,
   .animate-destina-wave,
@@ -153,7 +181,9 @@ body {
   .animate-destina-twinkle,
   .animate-destina-launch,
   .animate-destina-arrive,
-  .animate-destina-ripple {
+  .animate-destina-ripple,
+  .animate-destina-dot,
+  .animate-destina-bar-glide {
     animation: none !important;
   }
 }

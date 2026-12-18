@@ -90,6 +90,7 @@
         "sharedConfession": { "type": "string", "maxLength": 40 },
         "preferredConfession": { "type": "string", "maxLength": 40 },
         "status": { "type": "string", "enum": ["waiting", "taken", "closed"] },
+        "declinedBy": { "type": "array", "description": "Liste bornée des UIDs ayant laissé passer cette bouteille pour qu'elle retourne en mer." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -97,7 +98,7 @@
     },
     "Encounter": {
       "title": "Encounter",
-      "description": "Rencontre anonyme unique limitée à 96 heures avec révélation exclusivement mutuelle.",
+      "description": "Rencontre anonyme de 7 jours avec choix mutuel de dévoilement, prolongation anonyme ou clôture.",
       "type": "object",
       "properties": {
         "bottleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -108,8 +109,9 @@
         "openingMessage": { "type": "string", "maxLength": 600 },
         "sharedConfessionA": { "type": "string", "maxLength": 40 },
         "status": { "type": "string", "enum": ["active", "revealed", "closed", "expired"] },
-        "decisionA": { "type": "string", "enum": ["pending", "accept", "decline"] },
-        "decisionB": { "type": "string", "enum": ["pending", "accept", "decline"] },
+        "decisionA": { "type": "string", "enum": ["pending", "accept", "continue_anonymous", "decline"] },
+        "decisionB": { "type": "string", "enum": ["pending", "accept", "continue_anonymous", "decline"] },
+        "round": { "type": "integer" },
         "closedBy": { "type": "string", "maxLength": 128 },
         "startedAt": { "type": "string", "format": "date-time" },
         "revealOpensAt": { "type": "string", "format": "date-time" },
@@ -131,6 +133,18 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["encounterId", "senderId", "text", "wasFiltered", "createdAt"]
+    },
+    "EncounterTyping": {
+      "title": "EncounterTyping",
+      "description": "Indicateur éphémère de saisie en temps réel dans une rencontre anonyme.",
+      "type": "object",
+      "properties": {
+        "encounterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isTyping": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["encounterId", "userId", "isTyping", "updatedAt"]
     },
     "RevealedEncounter": {
       "title": "RevealedEncounter",
@@ -198,12 +212,15 @@
     },
     "CommunityComment": {
       "title": "CommunityComment",
-      "description": "Commentaire anonyme sur le mur communautaire.",
+      "description": "Commentaire anonyme sur le mur communautaire (avec support des réponses).",
       "type": "object",
       "properties": {
         "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorPseudo": { "type": "string", "maxLength": 32 },
+        "parentCommentId": { "type": "string", "maxLength": 128 },
+        "replyToAuthor": { "type": "string", "maxLength": 60 },
+        "replyToSnippet": { "type": "string", "maxLength": 120 },
         "content": { "type": "string", "minLength": 1, "maxLength": 500 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -233,11 +250,15 @@
     },
     "PrayerComment": {
       "title": "PrayerComment",
-      "description": "Commentaire anonyme d'encouragement sous une demande de prière.",
+      "description": "Commentaire anonyme d'encouragement sous une demande de prière (avec support des réponses).",
       "type": "object",
       "properties": {
         "requestId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorPseudo": { "type": "string", "maxLength": 60 },
+        "parentCommentId": { "type": "string", "maxLength": 128 },
+        "replyToAuthor": { "type": "string", "maxLength": 60 },
+        "replyToSnippet": { "type": "string", "maxLength": 120 },
         "content": { "type": "string", "minLength": 1, "maxLength": 500 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -267,6 +288,32 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "type", "title", "body", "read", "createdAt"]
+    },
+    "AdminNotice": {
+      "title": "AdminNotice",
+      "description": "Message éphémère de l'administrateur (diffusion globale ou message individuel).",
+      "type": "object",
+      "properties": {
+        "scope": { "type": "string", "enum": ["broadcast", "individual"] },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["congratulation", "warning", "announcement"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["scope", "targetUid", "category", "title", "body", "createdBy", "createdAt"]
+    },
+    "DismissedAdminNotice": {
+      "title": "DismissedAdminNotice",
+      "description": "Marqueur de fermeture d'un message éphémère admin pour un utilisateur.",
+      "type": "object",
+      "properties": {
+        "noticeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dismissedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noticeId", "userId", "dismissedAt"]
     },
     "Report": {
       "title": "Report",
@@ -388,6 +435,10 @@
       "schema": { "$ref": "#/entities/Message" },
       "description": "Messages temps réel d'une rencontre anonyme."
     },
+    "/encounters/{encounterId}/typing/{userId}": {
+      "schema": { "$ref": "#/entities/EncounterTyping" },
+      "description": "Statut de saisie temps réel des participants d'une rencontre."
+    },
     "/revealed_encounters/{encounterId}": {
       "schema": { "$ref": "#/entities/RevealedEncounter" },
       "description": "Rencontres dont la révélation a été mutuellement acceptée."
@@ -447,6 +498,14 @@
     "/bible_resources/{resourceId}": {
       "schema": { "$ref": "#/entities/BibleResource" },
       "description": "Contenus bibliques, études, méditations et leçons ajoutés par l'administrateur."
+    },
+    "/admin_notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/AdminNotice" },
+      "description": "Messages éphémères de diffusion globale ou individuels envoyés par l'administrateur."
+    },
+    "/users/{userId}/dismissed_notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/DismissedAdminNotice" },
+      "description": "Messages éphémères déjà ouverts et fermés par l'utilisateur."
     }
   }
 }

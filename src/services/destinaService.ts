@@ -23,12 +23,15 @@ import { filterContactInfo, type ContactFilterResult } from '../lib/contactFilte
 import { moderateText } from '../lib/moderationFilter';
 import {
   getAnonymousTag,
-  HOURS_72_MS,
-  HOURS_96_MS,
+  HOURS_144_MS,
+  HOURS_168_MS,
   isBottleCompatibleWithGender,
   makeExclusionId,
   oppositeGender,
   type AdminBottleOverview,
+  type AdminNotice,
+  type AdminNoticeCategory,
+  type AdminNoticeScope,
   type BottleCategory,
   type BottleRecord,
   type ChatMessage,
@@ -49,6 +52,7 @@ import {
   type PreferredConfession,
   type ReportRecord,
   type RevealedEncounter,
+  type RevelationDecision,
   type TargetGender,
 } from '../types/destina';
 
@@ -316,6 +320,33 @@ export async function fetchMyBottles(uid: string): Promise<BottleRecord[]> {
   }
 }
 
+export async function deleteSentBottle(bottleId: string, uid: string): Promise<void> {
+  const bottleRef = doc(db, 'bottles', bottleId);
+  const queueRef = doc(db, 'bottle_queue', bottleId);
+  try {
+    const [bSnap, qSnap] = await Promise.all([getDoc(bottleRef), getDoc(queueRef)]);
+    if (bSnap.exists()) {
+      const data = bSnap.data();
+      if (data.senderId !== uid) {
+        throw new Error('Vous ne pouvez retirer que vos propres bouteilles.');
+      }
+      if (data.status === 'accepted') {
+        throw new Error('Cette bouteille a déjà ouvert une rencontre et ne peut plus être retirée.');
+      }
+    }
+    const batch = writeBatch(db);
+    if (qSnap.exists()) {
+      batch.delete(queueRef);
+    }
+    if (bSnap.exists()) {
+      batch.delete(bottleRef);
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `bottles/${bottleId}`);
+  }
+}
+
 export async function findRandomEligibleBottle(user: DestinaUser): Promise<IncomingBottle | null> {
   const userGender = user.gender;
   if (userGender !== 'homme' && userGender !== 'femme') {
@@ -353,11 +384,18 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
     blockSnap.forEach((docSnap) => excludedUsers.add(docSnap.data().blockedId));
     blockedBySnap.forEach((docSnap) => excludedUsers.add(docSnap.data().blockerId));
 
+    const localDeclined = getLocallyDeclinedBottleIds(user.uid);
     const candidates: IncomingBottle[] = [];
     queueSnap.forEach((docSnap) => {
       const d = docSnap.data();
       if (d.senderId === user.uid) return;
       if (excludedUsers.has(d.senderId)) return;
+      if (
+        localDeclined.has(d.bottleId) ||
+        (Array.isArray(d.declinedBy) && d.declinedBy.includes(user.uid))
+      ) {
+        return;
+      }
       if (!isBottleCompatibleWithGender(d.senderGender, d.targetGender, userGender)) return;
       if (
         d.preferredConfession &&
@@ -435,8 +473,8 @@ export async function acceptBottleAndCreateEncounter(
   const queueRef = doc(db, 'bottle_queue', bottle.id);
   const userRef = doc(db, 'users', user.uid);
 
-  const revealOpensAt = Timestamp.fromMillis(serverNowMs + HOURS_72_MS);
-  const endsAt = Timestamp.fromMillis(serverNowMs + HOURS_96_MS);
+  const revealOpensAt = Timestamp.fromMillis(serverNowMs + HOURS_144_MS);
+  const endsAt = Timestamp.fromMillis(serverNowMs + HOURS_168_MS);
 
   try {
     await runTransaction(db, async (tx) => {
@@ -479,6 +517,7 @@ export async function acceptBottleAndCreateEncounter(
         status: 'active',
         decisionA: 'pending',
         decisionB: 'pending',
+        round: 1,
         closedBy: '',
         startedAt: serverTimestamp(),
         revealOpensAt,
@@ -511,7 +550,7 @@ export async function acceptBottleAndCreateEncounter(
         userId: bottle.senderId,
         type: 'bottle_accepted',
         title: 'Votre bouteille a trouvé un écho',
-        body: "Une rencontre anonyme de 96 heures vient de s'ouvrir.",
+        body: "Une rencontre anonyme de 7 jours vient de s'ouvrir.",
         read: false,
         createdAt: serverTimestamp(),
       });
@@ -523,22 +562,56 @@ export async function acceptBottleAndCreateEncounter(
   }
 }
 
-export async function declineBottle(user: DestinaUser, bottle: IncomingBottle): Promise<void> {
+export function getLocallyDeclinedBottleIds(uid: string): Set<string> {
+  if (!uid || typeof window === 'undefined') return new Set();
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'bottles', bottle.bottleId), {
-      recipientId: user.uid,
-      status: 'declined',
-      encounterId: '',
-      updatedAt: serverTimestamp(),
+    const raw = window.localStorage.getItem(`destina_declined_bottles_${uid}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((id): id is string => typeof id === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function addLocallyDeclinedBottleId(uid: string, bottleId: string): void {
+  if (!uid || !bottleId || typeof window === 'undefined') return;
+  try {
+    const set = getLocallyDeclinedBottleIds(uid);
+    set.add(bottleId);
+    window.localStorage.setItem(
+      `destina_declined_bottles_${uid}`,
+      JSON.stringify(Array.from(set).slice(-150))
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function declineBottle(user: DestinaUser, bottle: IncomingBottle): Promise<void> {
+  addLocallyDeclinedBottleId(user.uid, bottle.bottleId);
+  const queueRef = doc(db, 'bottle_queue', bottle.id);
+  try {
+    await runTransaction(db, async (tx) => {
+      const qSnap = await tx.get(queueRef);
+      if (!qSnap.exists()) return;
+      const qData = qSnap.data();
+      if (qData.status !== 'waiting') return;
+      const prevDeclined = Array.isArray(qData.declinedBy)
+        ? qData.declinedBy.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        : [];
+      if (prevDeclined.includes(user.uid) || prevDeclined.length >= 100) {
+        return;
+      }
+      tx.update(queueRef, {
+        declinedBy: [...prevDeclined, user.uid],
+        updatedAt: serverTimestamp(),
+      });
     });
-    batch.update(doc(db, 'bottle_queue', bottle.id), {
-      status: 'closed',
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `bottles/${bottle.bottleId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `bottle_queue/${bottle.id}`);
   }
 }
 
@@ -558,6 +631,7 @@ export function parseEncounterDoc(id: string, d: Record<string, any>): Encounter
     status: d.status,
     decisionA: d.decisionA || 'pending',
     decisionB: d.decisionB || 'pending',
+    round: typeof d.round === 'number' ? d.round : 1,
     closedBy: d.closedBy || '',
     startedAtMs: toMs(d.startedAt),
     revealOpensAtMs: toMs(d.revealOpensAt),
@@ -635,14 +709,36 @@ export async function sendEncounterMessage(
   }
 }
 
+export async function setEncounterTypingStatus(
+  encounterId: string,
+  uid: string,
+  isTyping: boolean
+): Promise<void> {
+  if (!encounterId || !uid || encounterId.startsWith('demo_')) return;
+  try {
+    await setDoc(doc(db, 'encounters', encounterId, 'typing', uid), {
+      encounterId,
+      userId: uid,
+      isTyping,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking ephemeral typing indicator
+  }
+}
+
 export async function getMyDecision(
   encounterId: string,
-  uid: string
-): Promise<'pending' | 'accept' | 'decline'> {
+  uid: string,
+  currentRound = 1
+): Promise<RevelationDecision> {
   try {
     const snap = await getDoc(doc(db, 'encounters', encounterId, 'decisions', uid));
     if (!snap.exists()) return 'pending';
-    return snap.data().decision;
+    const d = snap.data();
+    const docRound = typeof d.round === 'number' ? d.round : 1;
+    if (docRound !== currentRound) return 'pending';
+    return (d.decision as RevelationDecision) || 'pending';
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `encounters/${encounterId}/decisions/${uid}`);
   }
@@ -651,9 +747,11 @@ export async function getMyDecision(
 export async function submitRevelationDecision(params: {
   encounter: EncounterRecord;
   uid: string;
-  decision: 'accept' | 'decline';
-}): Promise<'pending' | 'revealed' | 'closed'> {
-  const { encounter, uid, decision } = params;
+  decision: 'accept' | 'continue_anonymous' | 'decline';
+  serverNowMs?: number;
+}): Promise<'pending' | 'revealed' | 'continued' | 'closed'> {
+  const { encounter, uid, decision, serverNowMs } = params;
+  const currentRound = encounter.round || 1;
   const encRef = doc(db, 'encounters', encounter.id);
   const myDecRef = doc(db, 'encounters', encounter.id, 'decisions', uid);
   const otherUid = encounter.participantA === uid ? encounter.participantB : encounter.participantA;
@@ -661,10 +759,16 @@ export async function submitRevelationDecision(params: {
   const userRef = doc(db, 'users', uid);
 
   try {
-    let outcome: 'pending' | 'revealed' | 'closed' = 'pending';
+    let outcome: 'pending' | 'revealed' | 'continued' | 'closed' = 'pending';
     await runTransaction(db, async (tx) => {
       const [otherSnap, userSnap] = await Promise.all([tx.get(otherDecRef), tx.get(userRef)]);
-      const otherDecision = otherSnap.exists() ? otherSnap.data().decision : 'pending';
+      const otherData = otherSnap.exists() ? otherSnap.data() : null;
+      const otherRound = otherData && typeof otherData.round === 'number' ? otherData.round : 1;
+      const otherDecision: RevelationDecision =
+        otherData && otherRound === currentRound
+          ? ((otherData.decision as RevelationDecision) || 'pending')
+          : 'pending';
+
       const userData = userSnap.exists() ? userSnap.data() : {};
       const prevIds: string[] = Array.isArray(userData.activeEncounterIds)
         ? userData.activeEncounterIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
@@ -677,6 +781,7 @@ export async function submitRevelationDecision(params: {
         encounterId: encounter.id,
         userId: uid,
         decision,
+        round: currentRound,
         updatedAt: serverTimestamp(),
       });
 
@@ -701,7 +806,7 @@ export async function submitRevelationDecision(params: {
           reason: 'no_mutual_revelation',
           createdAt: serverTimestamp(),
         });
-      } else if (otherDecision === 'accept') {
+      } else if (decision === 'accept' && otherDecision === 'accept') {
         outcome = 'revealed';
         tx.update(encRef, {
           decisionA: 'accept',
@@ -725,6 +830,23 @@ export async function submitRevelationDecision(params: {
           sharedInfoA: '',
           sharedInfoB: '',
           createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else if (
+        (decision === 'continue_anonymous' &&
+          (otherDecision === 'continue_anonymous' || otherDecision === 'accept')) ||
+        (decision === 'accept' && otherDecision === 'continue_anonymous')
+      ) {
+        outcome = 'continued';
+        const baseNow = Math.max(serverNowMs || Date.now(), Date.now());
+        const nextRevealMs = Math.max(baseNow + HOURS_144_MS, (encounter.revealOpensAtMs || 0) + 60_000);
+        const nextEndsMs = Math.max(baseNow + HOURS_168_MS, (encounter.endsAtMs || 0) + 60_000);
+        tx.update(encRef, {
+          decisionA: 'pending',
+          decisionB: 'pending',
+          round: currentRound + 1,
+          revealOpensAt: Timestamp.fromMillis(nextRevealMs),
+          endsAt: Timestamp.fromMillis(nextEndsMs),
           updatedAt: serverTimestamp(),
         });
       }
@@ -769,7 +891,7 @@ export async function leaveEncounterEarly(
         userA,
         userB,
         participants: [userA, userB],
-        reason: isExpired ? 'expired_96h' : 'early_leave',
+        reason: isExpired ? 'expired_7d' : 'early_leave',
         createdAt: serverTimestamp(),
       });
     });
@@ -818,8 +940,8 @@ export async function getOrRestoreEncounterForBottle(
 
       const startedMs = bottle.createdAtMs || Date.now();
       const startedAt = Timestamp.fromMillis(startedMs);
-      const revealOpensAt = Timestamp.fromMillis(startedMs + HOURS_72_MS);
-      const endsAt = Timestamp.fromMillis(startedMs + HOURS_96_MS);
+      const revealOpensAt = Timestamp.fromMillis(startedMs + HOURS_144_MS);
+      const endsAt = Timestamp.fromMillis(startedMs + HOURS_168_MS);
 
       const restoredPayload = {
         bottleId: bottle.id,
@@ -833,6 +955,7 @@ export async function getOrRestoreEncounterForBottle(
         status: 'active',
         decisionA: 'pending',
         decisionB: 'pending',
+        round: 1,
         closedBy: '',
         startedAt,
         revealOpensAt,
@@ -1190,6 +1313,14 @@ export async function deleteCommunityPost(postId: string): Promise<void> {
   }
 }
 
+export async function deleteCommunityComment(commentId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'community_comments', commentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `community_comments/${commentId}`);
+  }
+}
+
 export async function fetchCommunityComments(postId: string): Promise<CommunityComment[]> {
   try {
     const q = query(
@@ -1206,6 +1337,9 @@ export async function fetchCommunityComments(postId: string): Promise<CommunityC
           postId: d.postId,
           authorId: d.authorId,
           authorPseudo: typeof d.authorPseudo === 'string' && d.authorPseudo ? d.authorPseudo : undefined,
+          parentCommentId: typeof d.parentCommentId === 'string' && d.parentCommentId ? d.parentCommentId : undefined,
+          replyToAuthor: typeof d.replyToAuthor === 'string' && d.replyToAuthor ? d.replyToAuthor : undefined,
+          replyToSnippet: typeof d.replyToSnippet === 'string' && d.replyToSnippet ? d.replyToSnippet : undefined,
           content: d.content,
           createdAtMs: toMs(d.createdAt),
         } as CommunityComment;
@@ -1220,8 +1354,9 @@ export async function addCommunityComment(
   postId: string,
   authorId: string,
   content: string,
-  authorPseudo = ''
-): Promise<{ sanitizedText: string; wasFiltered: boolean; warningMessage: string | null }> {
+  authorPseudo = '',
+  replyTo?: { parentCommentId: string; replyToAuthor: string; replyToSnippet: string }
+): Promise<{ id: string; sanitizedText: string; wasFiltered: boolean; warningMessage: string | null }> {
   const mod = moderateText(content.trim().slice(0, 500));
   if (mod.containsSevereThreat) {
     throw new Error(
@@ -1232,19 +1367,26 @@ export async function addCommunityComment(
   try {
     const batch = writeBatch(db);
     const cRef = doc(collection(db, 'community_comments'));
-    batch.set(cRef, {
+    const payload: Record<string, any> = {
       postId,
       authorId,
       authorPseudo: cleanPseudo,
       content: mod.sanitizedText,
       createdAt: serverTimestamp(),
-    });
+    };
+    if (replyTo?.parentCommentId) {
+      payload.parentCommentId = replyTo.parentCommentId.slice(0, 128);
+      payload.replyToAuthor = replyTo.replyToAuthor.slice(0, 60);
+      payload.replyToSnippet = replyTo.replyToSnippet.slice(0, 120);
+    }
+    batch.set(cRef, payload);
     batch.update(doc(db, 'community_posts', postId), {
       commentCount: increment(1),
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
     return {
+      id: cRef.id,
       sanitizedText: mod.sanitizedText,
       wasFiltered: mod.wasFiltered,
       warningMessage: mod.warningMessage,
@@ -1378,6 +1520,38 @@ export async function updatePrayerStatus(requestId: string, status: PrayerStatus
   }
 }
 
+export async function updatePrayerRequest(
+  requestId: string,
+  params: {
+    firstName: string;
+    title: string;
+    content: string;
+    category: PrayerCategory;
+    isAnonymous: boolean;
+  }
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'prayer_requests', requestId), {
+      title: params.title.trim().slice(0, 120),
+      content: params.content.trim().slice(0, 1000),
+      category: params.category,
+      isAnonymous: params.isAnonymous,
+      displayName: params.isAnonymous ? 'Anonymat' : params.firstName.trim().slice(0, 60),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `prayer_requests/${requestId}`);
+  }
+}
+
+export async function deletePrayerComment(commentId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'prayer_comments', commentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `prayer_comments/${commentId}`);
+  }
+}
+
 export async function fetchPrayerComments(requestId: string): Promise<PrayerComment[]> {
   try {
     const q = query(
@@ -1393,6 +1567,10 @@ export async function fetchPrayerComments(requestId: string): Promise<PrayerComm
           id: s.id,
           requestId: d.requestId,
           authorId: d.authorId,
+          authorPseudo: typeof d.authorPseudo === 'string' && d.authorPseudo ? d.authorPseudo : undefined,
+          parentCommentId: typeof d.parentCommentId === 'string' && d.parentCommentId ? d.parentCommentId : undefined,
+          replyToAuthor: typeof d.replyToAuthor === 'string' && d.replyToAuthor ? d.replyToAuthor : undefined,
+          replyToSnippet: typeof d.replyToSnippet === 'string' && d.replyToSnippet ? d.replyToSnippet : undefined,
           content: d.content,
           createdAtMs: toMs(d.createdAt),
         } as PrayerComment;
@@ -1406,22 +1584,34 @@ export async function fetchPrayerComments(requestId: string): Promise<PrayerComm
 export async function addPrayerComment(
   requestId: string,
   authorId: string,
-  content: string
-): Promise<void> {
+  content: string,
+  replyTo?: { parentCommentId: string; replyToAuthor: string; replyToSnippet: string },
+  authorPseudo = ''
+): Promise<string> {
   try {
     const batch = writeBatch(db);
     const cRef = doc(collection(db, 'prayer_comments'));
-    batch.set(cRef, {
+    const payload: Record<string, any> = {
       requestId,
       authorId,
       content: content.trim().slice(0, 500),
       createdAt: serverTimestamp(),
-    });
+    };
+    if (authorPseudo.trim()) {
+      payload.authorPseudo = authorPseudo.trim().slice(0, 60);
+    }
+    if (replyTo?.parentCommentId) {
+      payload.parentCommentId = replyTo.parentCommentId.slice(0, 128);
+      payload.replyToAuthor = replyTo.replyToAuthor.slice(0, 60);
+      payload.replyToSnippet = replyTo.replyToSnippet.slice(0, 120);
+    }
+    batch.set(cRef, payload);
     batch.update(doc(db, 'prayer_requests', requestId), {
       commentCount: increment(1),
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
+    return cRef.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'prayer_comments');
   }
@@ -1608,15 +1798,153 @@ export async function deletePrayerRequestAdmin(requestId: string): Promise<void>
   }
 }
 
-export async function closeEncounterAdmin(encounterId: string): Promise<void> {
+export async function deleteBottleAdmin(bottleId: string, encounterId?: string): Promise<void> {
   try {
-    await updateDoc(doc(db, 'encounters', encounterId), {
-      status: 'closed',
-      closedBy: auth.currentUser?.uid || 'admin',
+    if (encounterId) {
+      await closeEncounterAdmin(encounterId).catch(() => {});
+    }
+    const queueRef = doc(db, 'bottle_queue', bottleId);
+    const qSnap = await getDoc(queueRef);
+    const batch = writeBatch(db);
+    if (qSnap.exists()) {
+      batch.delete(queueRef);
+    }
+    batch.delete(doc(db, 'bottles', bottleId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `bottles/${bottleId}`);
+  }
+}
+
+export async function requeueDeclinedBottleAdmin(bottleId: string): Promise<void> {
+  const bottleRef = doc(db, 'bottles', bottleId);
+  const queueRef = doc(db, 'bottle_queue', bottleId);
+  try {
+    const [bSnap, qSnap] = await Promise.all([getDoc(bottleRef), getDoc(queueRef)]);
+    if (!bSnap.exists()) {
+      throw new Error('Bouteille introuvable.');
+    }
+    const bData = bSnap.data();
+    if (bData.status === 'accepted' || bData.encounterId) {
+      throw new Error('Cette bouteille est déjà associée à une rencontre.');
+    }
+    const prevRecipient =
+      typeof bData.recipientId === 'string' && bData.recipientId ? bData.recipientId : '';
+
+    const batch = writeBatch(db);
+    batch.update(bottleRef, {
+      recipientId: '',
+      status: 'waiting',
+      encounterId: '',
       updatedAt: serverTimestamp(),
     });
+
+    if (qSnap.exists()) {
+      const qData = qSnap.data();
+      const prevDeclined: string[] = Array.isArray(qData.declinedBy)
+        ? qData.declinedBy.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        : [];
+      const nextDeclined =
+        prevRecipient && !prevDeclined.includes(prevRecipient)
+          ? [...prevDeclined, prevRecipient].slice(-100)
+          : prevDeclined;
+      batch.update(queueRef, {
+        status: 'waiting',
+        declinedBy: nextDeclined,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const sGender: Gender = bData.senderGender === 'homme' ? 'homme' : 'femme';
+      const tGender: TargetGender =
+        bData.targetGender === 'homme' || bData.targetGender === 'femme' || bData.targetGender === 'tous'
+          ? bData.targetGender
+          : oppositeGender(sGender);
+      batch.set(queueRef, {
+        bottleId,
+        senderId: bData.senderId,
+        senderGender: sGender,
+        targetGender: tGender,
+        targetReason: typeof bData.targetReason === 'string' ? bData.targetReason : '',
+        content: bData.content,
+        category: bData.category,
+        sharedConfession: bData.shareConfession ? bData.confession || '' : '',
+        preferredConfession: bData.preferredConfession || 'Toutes',
+        status: 'waiting',
+        declinedBy: prevRecipient ? [prevRecipient] : [],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `bottles/${bottleId}`);
+  }
+}
+
+export async function closeEncounterAdmin(encounterId: string): Promise<void> {
+  const adminUid = auth.currentUser?.uid || 'admin';
+  const encRef = doc(db, 'encounters', encounterId);
+  try {
+    const encSnap = await getDoc(encRef);
+    if (!encSnap.exists()) return;
+    const d = encSnap.data();
+    const pA = typeof d.participantA === 'string' ? d.participantA : '';
+    const pB = typeof d.participantB === 'string' ? d.participantB : '';
+    const updatePayload: Record<string, any> = {
+      status: 'closed',
+      closedBy: adminUid,
+      updatedAt: serverTimestamp(),
+    };
+    if (!Array.isArray(d.participants) || d.participants.length < 2) {
+      if (pA && pB) updatePayload.participants = [pA, pB];
+    }
+    await updateDoc(encRef, updatePayload);
+
+    // Best-effort cleanup of both participants' activeEncounterIds slots
+    const uidsToClean = Array.from(new Set([pA, pB].filter((id) => Boolean(id))));
+    await Promise.all(
+      uidsToClean.map(async (uid) => {
+        try {
+          const uRef = doc(db, 'users', uid);
+          const uSnap = await getDoc(uRef);
+          if (!uSnap.exists()) return;
+          const ud = uSnap.data();
+          const prevIds: string[] = Array.isArray(ud.activeEncounterIds)
+            ? ud.activeEncounterIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+            : ud.activeEncounterId
+            ? [ud.activeEncounterId]
+            : [];
+          const remaining = prevIds.filter((id) => id !== encounterId);
+          await updateDoc(uRef, {
+            activeEncounterId: remaining[0] || '',
+            activeEncounterIds: remaining,
+            status: remaining.length > 0 ? 'active_encounter' : 'ended_encounter',
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // Non-blocking cleanup
+        }
+      })
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `encounters/${encounterId}`);
+  }
+}
+
+export async function fetchAdminActiveEncounters(): Promise<EncounterRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'encounters'),
+      where('status', '==', 'active'),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((s) => parseEncounterDoc(s.id, s.data()))
+      .sort((a, b) => b.startedAtMs - a.startedAtMs);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'encounters');
   }
 }
 
@@ -1645,6 +1973,7 @@ export async function fetchAdminBottlesOverview(): Promise<AdminBottleOverview[]
       revealOpensAtMs: number;
       decisionA: string;
       decisionB: string;
+      round: number;
     }>();
 
     encSnap.docs.forEach((s) => {
@@ -1660,6 +1989,7 @@ export async function fetchAdminBottlesOverview(): Promise<AdminBottleOverview[]
         revealOpensAtMs: toMs(d.revealOpensAt),
         decisionA: d.decisionA || 'pending',
         decisionB: d.decisionB || 'pending',
+        round: typeof d.round === 'number' ? d.round : 1,
       });
     });
 
@@ -1680,6 +2010,7 @@ export async function fetchAdminBottlesOverview(): Promise<AdminBottleOverview[]
           targetGender: tGender,
           targetReason: typeof d.targetReason === 'string' ? d.targetReason : '',
           recipientId: d.recipientId || '',
+          content: typeof d.content === 'string' ? d.content : '',
           category: d.category,
           confession: d.confession || '',
           shareConfession: Boolean(d.shareConfession),
@@ -1837,5 +2168,119 @@ export async function fetchAdminReportTarget(
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `${targetType}/${targetId}`);
+  }
+}
+
+// --- Admin Ephemeral Notices (Broadcast & Individual) ---
+export function parseAdminNoticeDoc(id: string, d: Record<string, any>): AdminNotice {
+  return {
+    id,
+    scope: d.scope === 'individual' ? 'individual' : 'broadcast',
+    targetUid: typeof d.targetUid === 'string' ? d.targetUid : '',
+    category:
+      d.category === 'congratulation' || d.category === 'warning'
+        ? d.category
+        : 'announcement',
+    title: typeof d.title === 'string' ? d.title : '',
+    body: typeof d.body === 'string' ? d.body : '',
+    createdBy: typeof d.createdBy === 'string' ? d.createdBy : '',
+    createdAtMs: toMs(d.createdAt),
+  };
+}
+
+export async function createAdminNoticeAdmin(
+  adminUid: string,
+  params: {
+    scope: AdminNoticeScope;
+    targetUid?: string;
+    category: AdminNoticeCategory;
+    title: string;
+    body: string;
+  }
+): Promise<string> {
+  const cleanTitle = params.title.trim().slice(0, 120);
+  const cleanBody = params.body.trim().slice(0, 1000);
+  const targetUid = params.scope === 'individual' ? (params.targetUid || '').trim().slice(0, 128) : '';
+  if (params.scope === 'individual' && !targetUid) {
+    throw new Error('Veuillez sélectionner un destinataire pour un message individuel.');
+  }
+  if (cleanTitle.length < 2 || cleanBody.length < 5) {
+    throw new Error('Saisissez un titre (2+ car.) et un message (5+ car.).');
+  }
+  try {
+    const ref = await addDoc(collection(db, 'admin_notices'), {
+      scope: params.scope,
+      targetUid,
+      category: params.category,
+      title: cleanTitle,
+      body: cleanBody,
+      createdBy: adminUid,
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'admin_notices');
+  }
+}
+
+export async function fetchAdminNoticesAdmin(): Promise<AdminNotice[]> {
+  try {
+    const q = query(collection(db, 'admin_notices'), limit(60));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((s) => parseAdminNoticeDoc(s.id, s.data()))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'admin_notices');
+  }
+}
+
+export async function deleteAdminNoticeAdmin(noticeId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'admin_notices', noticeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `admin_notices/${noticeId}`);
+  }
+}
+
+export function getLocallyDismissedNoticeIds(uid: string): Set<string> {
+  if (!uid || typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(`destina_dismissed_notices_${uid}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((id): id is string => typeof id === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function addLocallyDismissedNoticeId(uid: string, noticeId: string): void {
+  if (!uid || !noticeId || typeof window === 'undefined') return;
+  try {
+    const set = getLocallyDismissedNoticeIds(uid);
+    set.add(noticeId);
+    window.localStorage.setItem(
+      `destina_dismissed_notices_${uid}`,
+      JSON.stringify(Array.from(set).slice(-150))
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function dismissAdminNotice(uid: string, noticeId: string): Promise<void> {
+  if (!uid || !noticeId) return;
+  addLocallyDismissedNoticeId(uid, noticeId);
+  try {
+    await setDoc(doc(db, 'users', uid, 'dismissed_notices', noticeId), {
+      noticeId,
+      userId: uid,
+      dismissedAt: serverTimestamp(),
+    });
+  } catch {
+    // Local storage dismissal still ensures the ephemeral notice never reappears on this device
   }
 }
