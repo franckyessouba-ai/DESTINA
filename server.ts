@@ -15,8 +15,72 @@ const geminiClient = process.env.GEMINI_API_KEY
     })
   : null;
 
+const audioAi = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    })
+  : null;
+
 async function startServer() {
   const app = express();
+
+  // Speech-to-text transcription fallback for browsers without native SpeechRecognition
+  app.post('/api/transcribe-audio', express.json({ limit: '4mb' }), async (req, res) => {
+    const rawBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.trim() : '';
+    const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'audio/webm';
+    const langHint = typeof req.body?.lang === 'string' ? req.body.lang.trim() : 'fr';
+
+    if (!rawBase64 || rawBase64.length < 32 || rawBase64.length > 3_500_000) {
+      res.status(400).json({ error: 'Enregistrement audio vide ou trop long.' });
+      return;
+    }
+
+    if (!process.env.GEMINI_API_KEY || !audioAi) {
+      res.status(503).json({ error: 'Service de transcription vocale indisponible.' });
+      return;
+    }
+
+    const cleanMime = (rawMime.split(';')[0] || 'audio/webm').toLowerCase();
+    const allowedMimes = new Set([
+      'audio/webm',
+      'audio/mp4',
+      'audio/mpeg',
+      'audio/mp3',
+      'audio/wav',
+      'audio/ogg',
+      'audio/aac',
+      'audio/flac',
+    ]);
+    const mimeType = allowedMimes.has(cleanMime) ? cleanMime : 'audio/webm';
+
+    try {
+      const interaction = await audioAi.interactions.create({
+        model: 'gemini-3.5-transcribe',
+        input: [
+          {
+            type: 'audio',
+            data: rawBase64,
+            mime_type: mimeType,
+          },
+          {
+            type: 'text',
+            text: `Transcris fidèlement cet enregistrement vocal en texte brut (langue principale : ${langHint}). Retourne uniquement les mots prononcés, sans guillemets ni commentaire.`,
+          },
+        ],
+        store: false,
+      });
+
+      const text = (interaction.output_text || '').trim();
+      res.json({ text });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur de transcription vocale.';
+      console.error('Gemini transcribe-audio error:', message);
+      res.status(502).json({ error: 'Impossible de transcrire ce message vocal pour le moment.' });
+    }
+  });
+
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {

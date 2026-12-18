@@ -6,11 +6,14 @@ import {
   Flag,
   LogOut,
   MessageCircle,
+  Mic,
   Send,
   ShieldCheck,
   Sparkles,
+  Square,
 } from 'lucide-react';
 import { useUI } from '../context/LanguageContext';
+import { useVoiceDictation } from '../hooks/useVoiceDictation';
 import { DestinaWaitAnimation } from './DestinaWaitAnimation';
 import {
   HOURS_168_MS,
@@ -63,8 +66,10 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   onReportEncounter,
   onSimulateDay4,
 }) => {
-  const { ui } = useUI();
+  const { ui, lang } = useUI();
   const [draft, setDraft] = useState('');
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [sending, setSending] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -75,6 +80,13 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const typingClearTimerRef = useRef<number | null>(null);
   const onTypingChangeRef = useRef(onTypingChange);
   onTypingChangeRef.current = onTypingChange;
+
+  const dictation = useVoiceDictation({
+    lang,
+    maxLength: 1200,
+    getCurrentText: () => draftRef.current,
+    onTextChange: setDraft,
+  });
 
   const cycleStartMs =
     (encounter.round || 1) > 1
@@ -151,8 +163,11 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   }, [draft]);
 
   const submitMessage = async () => {
+    if (dictation.status === 'listening') {
+      dictation.stopListening();
+    }
     const text = draft.trim();
-    if (!text || sending) return;
+    if (!text || sending || dictation.status === 'transcribing') return;
     if (typingClearTimerRef.current) {
       window.clearTimeout(typingClearTimerRef.current);
       typingClearTimerRef.current = null;
@@ -446,6 +461,35 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
             <span>Envoi du message en cours…</span>
           </div>
         )}
+        {dictation.status === 'listening' && (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-rose-400/35 bg-rose-500/12 px-3 py-1.5 text-[11px] text-rose-100">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="h-2 w-2 rounded-full bg-rose-400 animate-ping shrink-0" />
+              <span className="truncate">Parlez maintenant… le texte s’écrit automatiquement</span>
+            </div>
+            <span className="shrink-0 font-semibold tabular-nums">
+              0:{String(dictation.secondsElapsed).padStart(2, '0')}
+            </span>
+          </div>
+        )}
+        {dictation.status === 'transcribing' && (
+          <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#D4AF37]/30 bg-[#12264A] px-3 py-1.5 text-[11px] text-[#E5CA70]">
+            <DestinaWaitAnimation variant="inline" label="Transcription en texte" />
+            <span>Transcription de votre voix en texte…</span>
+          </div>
+        )}
+        {dictation.error && (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/12 px-3 py-1.5 text-[11px] text-amber-100">
+            <span>{dictation.error}</span>
+            <button
+              type="button"
+              onClick={dictation.clearError}
+              className="shrink-0 underline font-medium"
+            >
+              OK
+            </button>
+          </div>
+        )}
         <div className="flex items-end gap-2">
           <div className="flex-1 relative">
             <textarea
@@ -455,13 +499,45 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleComposerKeyDown}
               maxLength={1200}
-              placeholder={ui.chatPlaceholder || 'Écrire votre réponse…'}
+              placeholder={
+                dictation.status === 'listening'
+                  ? 'Écoute en cours… parlez librement'
+                  : ui.chatPlaceholder || 'Écrire votre réponse…'
+              }
               className="block w-full min-h-[46px] max-h-36 overflow-y-auto resize-none rounded-2xl border border-[#A9C5DC]/30 bg-[#12264A] px-4 py-3 text-sm leading-relaxed text-white placeholder-[#A9C5DC]/60 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
+          {dictation.isSupported && (
+            <button
+              type="button"
+              disabled={sending || dictation.status === 'transcribing'}
+              onClick={dictation.toggleListening}
+              aria-label={
+                dictation.status === 'listening'
+                  ? 'Arrêter la dictée vocale'
+                  : 'Dicter un message avec le micro'
+              }
+              title={
+                dictation.status === 'listening'
+                  ? 'Terminer la dictée'
+                  : 'Parler pour écrire en texte'
+              }
+              className={`h-[46px] w-[46px] shrink-0 flex items-center justify-center rounded-2xl transition active:scale-95 disabled:opacity-40 ${
+                dictation.status === 'listening'
+                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 animate-pulse'
+                  : 'border border-[#A9C5DC]/30 bg-[#12264A] text-[#E5CA70] hover:border-[#D4AF37] hover:bg-[#16305D]'
+              }`}
+            >
+              {dictation.status === 'listening' ? (
+                <Square className="h-4 w-4 fill-current" />
+              ) : (
+                <Mic className="h-4.5 w-4.5" />
+              )}
+            </button>
+          )}
           <button
             type="submit"
-            disabled={!draft.trim() || sending}
+            disabled={!draft.trim() || sending || dictation.status === 'transcribing'}
             aria-label={sending ? 'Envoi en cours' : ui.chatSend}
             className="h-[46px] w-[46px] shrink-0 flex items-center justify-center rounded-2xl bg-[#D4AF37] text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] active:scale-95 disabled:opacity-40"
           >

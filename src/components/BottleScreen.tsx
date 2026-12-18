@@ -8,15 +8,18 @@ import {
   Clock,
   MailOpen,
   MessageCircle,
+  Mic,
   PenLine,
   RefreshCw,
   Send,
   Sparkles,
+  Square,
   Trash2,
   Waves,
   X,
 } from 'lucide-react';
 import { useUI } from '../context/LanguageContext';
+import { useVoiceDictation } from '../hooks/useVoiceDictation';
 import {
   analyzeBottleAudienceLocal,
   formatTargetAudienceLabel,
@@ -131,12 +134,20 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   partnerIsTyping = false,
   onTypingChange,
 }) => {
-  const { ui } = useUI();
+  const { ui, lang } = useUI();
   const [writeModalOpen, setWriteModalOpen] = useState(initialTab === 'write');
   const [receiveModalOpen, setReceiveModalOpen] = useState(initialTab === 'receive');
   const [logModalOpen, setLogModalOpen] = useState(initialTab === 'log');
 
   const [content, setContent] = useState('');
+  const contentRef = useRef(content);
+  contentRef.current = content;
+  const dictation = useVoiceDictation({
+    lang,
+    maxLength: MAX_LEN,
+    getCurrentText: () => contentRef.current,
+    onTextChange: setContent,
+  });
   const [category, setCategory] = useState<BottleCategory>('Amitié');
   const [preferredConfession, setPreferredConfession] = useState<PreferredConfession>(
     user.preferredConfession || 'Toutes'
@@ -180,6 +191,12 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
     shoreBottles.length > 0 ? Math.min(Math.max(carouselIndex, 0), shoreBottles.length - 1) : 0;
   const activeShoreBottle = shoreBottles[safeIndex] || null;
   const waitingBottlesCount = shoreBottles.length;
+
+  useEffect(() => {
+    if (!writeModalOpen && dictation.status === 'listening') {
+      dictation.stopListening();
+    }
+  }, [writeModalOpen, dictation.status, dictation.stopListening]);
 
   useEffect(() => {
     if (carouselIndex >= shoreBottles.length && shoreBottles.length > 0) {
@@ -239,6 +256,9 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
 
   const handleLaunch = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (dictation.status === 'listening') {
+      dictation.stopListening();
+    }
     setFormError(null);
     const trimmed = content.trim();
     if (trimmed.length < MIN_LEN) {
@@ -643,17 +663,52 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
               {launchingPhase === 'idle' && (
                 <form onSubmit={handleLaunch} className="space-y-4">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
                       <label className="text-xs text-[#A9C5DC]">Votre lettre ouverte</label>
-                      <span className="text-xs text-[#A9C5DC]/75 tabular-nums">
-                        {content.length} / {MAX_LEN}
-                      </span>
+                      <div className="flex items-center gap-2.5">
+                        {dictation.isSupported && (
+                          <button
+                            type="button"
+                            disabled={dictation.status === 'transcribing'}
+                            onClick={dictation.toggleListening}
+                            className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium transition border ${
+                              dictation.status === 'listening'
+                                ? 'border-rose-400 bg-rose-500 text-white animate-pulse'
+                                : 'border-[#D4AF37]/35 bg-[#08132B]/80 text-[#E5CA70] hover:border-[#D4AF37]'
+                            }`}
+                          >
+                            {dictation.status === 'listening' ? (
+                              <>
+                                <Square className="h-3 w-3 fill-current" />
+                                <span>Terminer (0:{String(dictation.secondsElapsed).padStart(2, '0')})</span>
+                              </>
+                            ) : dictation.status === 'transcribing' ? (
+                              <span>Transcription…</span>
+                            ) : (
+                              <>
+                                <Mic className="h-3.5 w-3.5" />
+                                <span>Dicter en texte</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                        <span className="text-xs text-[#A9C5DC]/75 tabular-nums">
+                          {content.length} / {MAX_LEN}
+                        </span>
+                      </div>
                     </div>
+                    {dictation.error && (
+                      <p className="mb-1.5 text-[11px] text-amber-200">{dictation.error}</p>
+                    )}
                     <textarea
                       value={content}
                       onChange={(e) => setContent(e.target.value.slice(0, MAX_LEN))}
                       rows={5}
-                      placeholder="Écrivez une pensée, une prière, une demande de conseil, un témoignage… Aucune donnée personnelle (téléphone, e-mail)."
+                      placeholder={
+                        dictation.status === 'listening'
+                          ? 'Parlez maintenant… vos mots apparaissent ici en texte.'
+                          : 'Écrivez une pensée, une prière, une demande de conseil, un témoignage… Aucune donnée personnelle (téléphone, e-mail).'
+                      }
                       className="w-full rounded-2xl border border-[#A9C5DC]/20 bg-[#08132B]/90 p-4 text-sm text-white placeholder-[#A9C5DC]/45 leading-relaxed focus:border-[#D4AF37] focus:outline-none"
                     />
                   </div>
