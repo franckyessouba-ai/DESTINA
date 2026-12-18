@@ -174,9 +174,14 @@ import {
   togglePrayForRequest,
   unblockUser,
   updateCommunityPost,
+  updateEncounterMessage,
   updatePrayerRequest,
   updatePrayerStatus,
   updateUserProfile,
+  deleteEncounterMessage,
+  markMessageAsRead,
+  getHiddenMessageIds,
+  hideMessageLocally,
 } from './services/destinaService';
 import {
   DEMO_COMMUNITY_COMMENTS,
@@ -1044,7 +1049,18 @@ export default function App() {
     const msgUnsub = onSnapshot(
       msgQuery,
       (snap) => {
-        setMessages(snap.docs.map((d) => parseMessageDoc(d.id, d.data())));
+        const hiddenIds = getHiddenMessageIds(userProfile.uid, currentSelectedEncId);
+        const list = snap.docs
+          .map((d) => parseMessageDoc(d.id, d.data()))
+          .filter((m) => !hiddenIds.has(m.id));
+
+        setMessages(list);
+
+        list.forEach((m) => {
+          if (m.senderId !== userProfile.uid && !m.readByRecipient && !m.isDemo) {
+            void markMessageAsRead(currentSelectedEncId, m.id);
+          }
+        });
       },
       (err) =>
         handleListenerErrorSafe(err, OperationType.LIST, `encounters/${currentSelectedEncId}/messages`)
@@ -1603,9 +1619,13 @@ export default function App() {
     }
     if (isDemoMode) {
       const senderGender: Gender = userProfile.gender || 'femme';
+      const filteredBottle = await runServerContactFilter(payload.content, {
+        blockedNames: userProfile.firstName ? [userProfile.firstName] : [],
+        maskNames: true,
+      });
       const analysis = await analyzeBottleAudience({
         category: payload.category,
-        content: payload.content,
+        content: filteredBottle.sanitizedText,
         senderGender,
       });
       const demoBottle: BottleRecord = {
@@ -1615,7 +1635,7 @@ export default function App() {
         targetGender: analysis.targetGender,
         targetReason: analysis.reason,
         recipientId: '',
-        content: payload.content,
+        content: filteredBottle.sanitizedText,
         category: payload.category,
         confession: userProfile.confession,
         shareConfession: payload.shareConfession,
@@ -1814,8 +1834,12 @@ export default function App() {
     if (!targetEncounter || !userProfile) {
       return { wasFiltered: false, warningMessage: null };
     }
+    const filterOptions = {
+      blockedNames: userProfile.firstName ? [userProfile.firstName] : [],
+      maskNames: targetEncounter.status !== 'revealed',
+    };
     if (isDemoMode || targetEncounter.isDemo) {
-      const filterRes = await runServerContactFilter(text);
+      const filterRes = await runServerContactFilter(text, filterOptions);
       const newMsg: ChatMessage = {
         id: `demo-m-${Date.now()}`,
         encounterId: targetEncounter.id,
@@ -1833,8 +1857,106 @@ export default function App() {
       targetEncounter.participantA === userProfile.uid
         ? targetEncounter.participantB
         : targetEncounter.participantA;
-    const res = await sendEncounterMessage(targetEncounter.id, userProfile.uid, text, otherUid);
+    const res = await sendEncounterMessage(
+      targetEncounter.id,
+      userProfile.uid,
+      text,
+      otherUid,
+      filterOptions
+    );
     return { wasFiltered: res.wasFiltered, warningMessage: res.warningMessage };
+  };
+
+  const handleEditMessage = async (message: ChatMessage, newText: string) => {
+    const targetEncounter = selectedEncounter;
+    if (!targetEncounter || !userProfile || message.senderId !== userProfile.uid) {
+      return { wasFiltered: false, warningMessage: null };
+    }
+    if (message.readAtMs && Date.now() - message.readAtMs > 120000) {
+      showToast('Ce message a été lu il y a plus de 2 minutes et ne peut plus être modifié.', 'info');
+      return { wasFiltered: false, warningMessage: null };
+    }
+    const filterOptions = {
+      blockedNames: userProfile.firstName ? [userProfile.firstName] : [],
+      maskNames: targetEncounter.status !== 'revealed',
+    };
+    if (isDemoMode || targetEncounter.isDemo || message.isDemo) {
+      if (message.readAtMs && Date.now() - message.readAtMs > 120000) {
+        showToast('Ce message a été lu il y a plus de 2 minutes et ne peut plus être modifié.', 'info');
+        return { wasFiltered: false, warningMessage: null };
+      }
+      const filterRes = await runServerContactFilter(newText, filterOptions);
+      const cleanText = filterRes.sanitizedText.trim().slice(0, 1200);
+      if (!cleanText) return { wasFiltered: false, warningMessage: null };
+      const updatedMsg: ChatMessage = {
+        ...message,
+        text: cleanText,
+        wasFiltered: filterRes.wasFiltered,
+        isEdited: true,
+        editedAtMs: Date.now(),
+      };
+      setMessages((prev) => prev.map((m) => (m.id === message.id ? updatedMsg : m)));
+      setLastMessagesByEncounter((prev) =>
+        prev[targetEncounter.id]?.id === message.id
+          ? { ...prev, [targetEncounter.id]: updatedMsg }
+          : prev
+      );
+      showToast('Message modifié.');
+      return { wasFiltered: filterRes.wasFiltered, warningMessage: filterRes.warningMessage };
+    }
+
+    try {
+      const res = await updateEncounterMessage(
+        targetEncounter.id,
+        message.id,
+        newText,
+        filterOptions
+      );
+      showToast('Message modifié.');
+      return { wasFiltered: res.wasFiltered, warningMessage: res.warningMessage };
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Impossible de modifier ce message.', 'info');
+      return { wasFiltered: false, warningMessage: null };
+    }
+  };
+
+  const handleDeleteMessage = async (message: ChatMessage, deleteForEveryone: boolean) => {
+    const targetEncounter = selectedEncounter;
+    if (!targetEncounter || !userProfile || message.senderId !== userProfile.uid) return;
+
+    if (deleteForEveryone && message.readAtMs) {
+      showToast('Ce message a déjà été lu, il ne peut pas être supprimé pour tout le monde.', 'info');
+      return;
+    }
+
+    if (isDemoMode || targetEncounter.isDemo || message.isDemo) {
+      if (deleteForEveryone && message.readAtMs) {
+        showToast('Ce message a déjà été lu, il ne peut pas être supprimé pour tout le monde.', 'info');
+        return;
+      }
+      const remaining = messages.filter((m) => m.id !== message.id);
+      setMessages(remaining);
+      setLastMessagesByEncounter((prev) => ({
+        ...prev,
+        [targetEncounter.id]: remaining[remaining.length - 1],
+      }));
+      showToast(deleteForEveryone ? 'Message supprimé pour tout le monde.' : 'Message supprimé pour vous.', 'info');
+      return;
+    }
+
+    if (!deleteForEveryone) {
+      hideMessageLocally(userProfile.uid, targetEncounter.id, message.id);
+      setMessages((prev) => prev.filter((m) => m.id !== message.id));
+      showToast('Message supprimé pour vous.', 'info');
+      return;
+    }
+
+    try {
+      await deleteEncounterMessage(targetEncounter.id, message.id, true);
+      showToast('Message supprimé pour tout le monde.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Impossible de supprimer ce message.', 'info');
+    }
   };
 
   const handleSimulateDay4 = () => {
@@ -3136,6 +3258,8 @@ export default function App() {
                 }}
                 onOpenRevelation={(enc) => void handleOpenRevelationFromEncounter(enc)}
                 onSendMessage={handleSendMessage}
+                onEditMessage={handleEditMessage}
+                onDeleteMessage={handleDeleteMessage}
                 onSubmitDecision={handleSubmitDecision}
                 onLeaveEarly={handleLeaveEarly}
                 onReportEncounter={(enc) =>

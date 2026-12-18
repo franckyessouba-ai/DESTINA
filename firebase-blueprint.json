@@ -130,6 +130,10 @@
         "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "text": { "type": "string", "minLength": 1, "maxLength": 1200 },
         "wasFiltered": { "type": "boolean" },
+        "isEdited": { "type": "boolean" },
+        "editedAt": { "type": "string", "format": "date-time" },
+        "readByRecipient": { "type": "boolean" },
+        "readAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["encounterId", "senderId", "text", "wasFiltered", "createdAt"]

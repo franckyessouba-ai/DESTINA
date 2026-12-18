@@ -19,7 +19,11 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { analyzeBottleAudience } from '../lib/bottleAudience';
-import { filterContactInfo, type ContactFilterResult } from '../lib/contactFilter';
+import {
+  filterContactInfo,
+  type ContactFilterOptions,
+  type ContactFilterResult,
+} from '../lib/contactFilter';
 import { moderateText } from '../lib/moderationFilter';
 import {
   getAnonymousTag,
@@ -62,12 +66,19 @@ function toMs(val: unknown): number {
   return Date.now();
 }
 
-export async function runServerContactFilter(text: string): Promise<ContactFilterResult> {
+export async function runServerContactFilter(
+  text: string,
+  options?: ContactFilterOptions
+): Promise<ContactFilterResult> {
   try {
     const res = await fetch('/api/filter-contact', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({
+        text,
+        blockedNames: options?.blockedNames,
+        maskNames: options?.maskNames,
+      }),
     });
     if (res.ok) {
       return (await res.json()) as ContactFilterResult;
@@ -75,7 +86,7 @@ export async function runServerContactFilter(text: string): Promise<ContactFilte
   } catch {
     // Fallback to identical client-side filter when offline
   }
-  return filterContactInfo(text);
+  return filterContactInfo(text, options);
 }
 
 // --- Users ---
@@ -192,7 +203,12 @@ export async function launchBottle(params: {
   if (senderGender !== 'homme' && senderGender !== 'femme') {
     throw new Error('Veuillez renseigner votre sexe dans votre profil avant d’envoyer une bouteille.');
   }
-  const trimmed = params.content.trim().slice(0, 600);
+  const rawTrimmed = params.content.trim().slice(0, 600);
+  const contactFiltered = await runServerContactFilter(rawTrimmed, {
+    blockedNames: params.user.firstName ? [params.user.firstName] : [],
+    maskNames: true,
+  });
+  const trimmed = contactFiltered.sanitizedText.trim().slice(0, 600);
   const analysis = await analyzeBottleAudience({
     category: params.category,
     content: trimmed,
@@ -646,8 +662,49 @@ export function parseMessageDoc(id: string, d: Record<string, any>): ChatMessage
     senderId: d.senderId,
     text: d.text,
     wasFiltered: Boolean(d.wasFiltered),
+    isEdited: Boolean(d.isEdited),
+    editedAtMs: d.editedAt ? toMs(d.editedAt) : undefined,
+    readByRecipient: Boolean(d.readByRecipient),
+    readAtMs: d.readAt ? toMs(d.readAt) : undefined,
     createdAtMs: toMs(d.createdAt),
   };
+}
+
+export async function markMessageAsRead(encounterId: string, messageId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'encounters', encounterId, 'messages', messageId), {
+      readByRecipient: true,
+      readAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking read receipt update
+  }
+}
+
+export function getHiddenMessageIds(uid: string, encounterId: string): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(`destina_hidden_msgs_${uid}_${encounterId}`);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function hideMessageLocally(uid: string, encounterId: string, messageId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const set = getHiddenMessageIds(uid, encounterId);
+    set.add(messageId);
+    window.localStorage.setItem(
+      `destina_hidden_msgs_${uid}_${encounterId}`,
+      JSON.stringify(Array.from(set).slice(-200))
+    );
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function parseNotificationDoc(id: string, d: Record<string, any>): DestinaNotification {
@@ -668,9 +725,10 @@ export async function sendEncounterMessage(
   encounterId: string,
   senderId: string,
   rawText: string,
-  recipientId?: string
+  recipientId?: string,
+  filterOptions?: ContactFilterOptions
 ): Promise<ContactFilterResult> {
-  const filterRes = await runServerContactFilter(rawText);
+  const filterRes = await runServerContactFilter(rawText, filterOptions);
   const cleanText = filterRes.sanitizedText.trim().slice(0, 1200);
   if (!cleanText) return filterRes;
 
@@ -706,6 +764,53 @@ export async function sendEncounterMessage(
     return filterRes;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `encounters/${encounterId}/messages`);
+  }
+}
+
+export async function updateEncounterMessage(
+  encounterId: string,
+  messageId: string,
+  rawText: string,
+  filterOptions?: ContactFilterOptions
+): Promise<ContactFilterResult> {
+  const filterRes = await runServerContactFilter(rawText, filterOptions);
+  const cleanText = filterRes.sanitizedText.trim().slice(0, 1200);
+  if (!cleanText) {
+    throw new Error('Le message modifié ne peut pas être vide.');
+  }
+
+  try {
+    await updateDoc(doc(db, 'encounters', encounterId, 'messages', messageId), {
+      text: cleanText,
+      wasFiltered: filterRes.wasFiltered,
+      isEdited: true,
+      editedAt: serverTimestamp(),
+    });
+    return filterRes;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `encounters/${encounterId}/messages/${messageId}`
+    );
+  }
+}
+
+export async function deleteEncounterMessage(
+  encounterId: string,
+  messageId: string,
+  deleteForEveryone: boolean
+): Promise<void> {
+  if (deleteForEveryone) {
+    try {
+      await deleteDoc(doc(db, 'encounters', encounterId, 'messages', messageId));
+    } catch (error) {
+      handleFirestoreError(
+        error,
+        OperationType.DELETE,
+        `encounters/${encounterId}/messages/${messageId}`
+      );
+    }
   }
 }
 
@@ -1119,13 +1224,15 @@ export async function createCommunityPost(
       'Ce message contient des propos graves ou menaçants et ne peut pas être publié. Merci de garder des paroles respectueuses.'
     );
   }
+  const contactRes = filterContactInfo(mod.sanitizedText, { maskNames: true });
+  const finalContent = contactRes.sanitizedText.trim().slice(0, 1200);
   const cleanPseudo = authorPseudo.trim().slice(0, 32);
   try {
     const ref = await addDoc(collection(db, 'community_posts'), {
       authorId,
       authorPseudo: cleanPseudo,
       category,
-      content: mod.sanitizedText,
+      content: finalContent,
       wallpaperId: wallpaperId.slice(0, 60),
       reactionCount: 0,
       reactionCounts: {},
@@ -1136,8 +1243,8 @@ export async function createCommunityPost(
     });
     return {
       id: ref.id,
-      wasFiltered: mod.wasFiltered,
-      warningMessage: mod.warningMessage,
+      wasFiltered: mod.wasFiltered || contactRes.wasFiltered,
+      warningMessage: contactRes.warningMessage || mod.warningMessage,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, 'community_posts');
@@ -1210,19 +1317,21 @@ export async function updateCommunityPost(
       'Ce message contient des propos graves ou menaçants et ne peut pas être publié.'
     );
   }
+  const contactRes = filterContactInfo(mod.sanitizedText, { maskNames: true });
+  const finalContent = contactRes.sanitizedText.trim().slice(0, 1200);
   const cleanPseudo = authorPseudo.trim().slice(0, 32);
   try {
     await updateDoc(doc(db, 'community_posts', postId), {
       authorPseudo: cleanPseudo,
       category,
-      content: mod.sanitizedText,
+      content: finalContent,
       wallpaperId: wallpaperId.slice(0, 60),
       updatedAt: serverTimestamp(),
     });
     return {
-      sanitizedText: mod.sanitizedText,
-      wasFiltered: mod.wasFiltered,
-      warningMessage: mod.warningMessage,
+      sanitizedText: finalContent,
+      wasFiltered: mod.wasFiltered || contactRes.wasFiltered,
+      warningMessage: contactRes.warningMessage || mod.warningMessage,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `community_posts/${postId}`);
@@ -1363,6 +1472,8 @@ export async function addCommunityComment(
       'Ce commentaire contient des propos graves ou menaçants et ne peut pas être publié.'
     );
   }
+  const contactRes = filterContactInfo(mod.sanitizedText, { maskNames: true });
+  const finalContent = contactRes.sanitizedText.trim().slice(0, 500);
   const cleanPseudo = authorPseudo.trim().slice(0, 32);
   try {
     const batch = writeBatch(db);
@@ -1371,7 +1482,7 @@ export async function addCommunityComment(
       postId,
       authorId,
       authorPseudo: cleanPseudo,
-      content: mod.sanitizedText,
+      content: finalContent,
       createdAt: serverTimestamp(),
     };
     if (replyTo?.parentCommentId) {
@@ -1387,9 +1498,9 @@ export async function addCommunityComment(
     await batch.commit();
     return {
       id: cRef.id,
-      sanitizedText: mod.sanitizedText,
-      wasFiltered: mod.wasFiltered,
-      warningMessage: mod.warningMessage,
+      sanitizedText: finalContent,
+      wasFiltered: mod.wasFiltered || contactRes.wasFiltered,
+      warningMessage: contactRes.warningMessage || mod.warningMessage,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'community_comments');
@@ -1437,11 +1548,19 @@ export async function createPrayerRequest(params: {
   category: PrayerCategory;
   isAnonymous: boolean;
 }): Promise<string> {
+  const filteredTitle = filterContactInfo(params.title.trim().slice(0, 120), {
+    blockedNames: params.isAnonymous && params.firstName ? [params.firstName] : [],
+    maskNames: params.isAnonymous,
+  }).sanitizedText.trim().slice(0, 120);
+  const filteredContent = filterContactInfo(params.content.trim().slice(0, 1000), {
+    blockedNames: params.isAnonymous && params.firstName ? [params.firstName] : [],
+    maskNames: params.isAnonymous,
+  }).sanitizedText.trim().slice(0, 1000);
   try {
     const ref = await addDoc(collection(db, 'prayer_requests'), {
       authorId: params.authorId,
-      title: params.title.trim().slice(0, 120),
-      content: params.content.trim().slice(0, 1000),
+      title: filteredTitle,
+      content: filteredContent,
       category: params.category,
       isAnonymous: params.isAnonymous,
       displayName: params.isAnonymous ? 'Anonymat' : params.firstName.trim().slice(0, 60),
@@ -1530,10 +1649,18 @@ export async function updatePrayerRequest(
     isAnonymous: boolean;
   }
 ): Promise<void> {
+  const filteredTitle = filterContactInfo(params.title.trim().slice(0, 120), {
+    blockedNames: params.isAnonymous && params.firstName ? [params.firstName] : [],
+    maskNames: params.isAnonymous,
+  }).sanitizedText.trim().slice(0, 120);
+  const filteredContent = filterContactInfo(params.content.trim().slice(0, 1000), {
+    blockedNames: params.isAnonymous && params.firstName ? [params.firstName] : [],
+    maskNames: params.isAnonymous,
+  }).sanitizedText.trim().slice(0, 1000);
   try {
     await updateDoc(doc(db, 'prayer_requests', requestId), {
-      title: params.title.trim().slice(0, 120),
-      content: params.content.trim().slice(0, 1000),
+      title: filteredTitle,
+      content: filteredContent,
       category: params.category,
       isAnonymous: params.isAnonymous,
       displayName: params.isAnonymous ? 'Anonymat' : params.firstName.trim().slice(0, 60),
@@ -1588,13 +1715,16 @@ export async function addPrayerComment(
   replyTo?: { parentCommentId: string; replyToAuthor: string; replyToSnippet: string },
   authorPseudo = ''
 ): Promise<string> {
+  const filteredContent = filterContactInfo(content.trim().slice(0, 500), {
+    maskNames: true,
+  }).sanitizedText.trim().slice(0, 500);
   try {
     const batch = writeBatch(db);
     const cRef = doc(collection(db, 'prayer_comments'));
     const payload: Record<string, any> = {
       requestId,
       authorId,
-      content: content.trim().slice(0, 500),
+      content: filteredContent,
       createdAt: serverTimestamp(),
     };
     if (authorPseudo.trim()) {

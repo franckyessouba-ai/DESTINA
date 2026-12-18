@@ -94,14 +94,20 @@ async function startServer() {
     res.json({ serverTimeMs: now, iso: new Date(now).toISOString() });
   });
 
-  // Server-side contact info filtering (phone numbers, WhatsApp, emails, spelled-out numbers)
+  // Server-side contact & identity filtering (names, phone numbers, social networks, links, emails)
   app.post('/api/filter-contact', (req, res) => {
     const rawText = typeof req.body?.text === 'string' ? req.body.text : '';
+    const blockedNames = Array.isArray(req.body?.blockedNames)
+      ? req.body.blockedNames
+          .filter((n: unknown): n is string => typeof n === 'string' && n.trim().length > 0)
+          .slice(0, 10)
+      : undefined;
+    const maskNames = req.body?.maskNames !== false;
     if (!rawText || rawText.length > 2000) {
       res.status(400).json({ error: 'Texte invalide ou trop long.' });
       return;
     }
-    const result = filterContactInfo(rawText);
+    const result = filterContactInfo(rawText, { blockedNames, maskNames });
     res.json(result);
   });
 

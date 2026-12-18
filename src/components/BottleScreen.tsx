@@ -84,6 +84,11 @@ interface BottleScreenProps {
   onCloseChat: () => void;
   onOpenRevelation: (encounter: EncounterRecord) => void;
   onSendMessage: (text: string) => Promise<{ wasFiltered: boolean; warningMessage: string | null }>;
+  onEditMessage?: (
+    message: ChatMessage,
+    newText: string
+  ) => Promise<{ wasFiltered: boolean; warningMessage: string | null }>;
+  onDeleteMessage?: (message: ChatMessage, deleteForEveryone: boolean) => Promise<void>;
   onSubmitDecision: (decision: 'accept' | 'continue_anonymous' | 'decline') => Promise<void>;
   onLeaveEarly: () => Promise<void>;
   onReportEncounter: (encounter: EncounterRecord) => void;
@@ -127,6 +132,8 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   onCloseChat,
   onOpenRevelation,
   onSendMessage,
+  onEditMessage,
+  onDeleteMessage,
   onSubmitDecision,
   onLeaveEarly,
   onReportEncounter,
@@ -556,6 +563,8 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                 : undefined
             }
             onSendMessage={onSendMessage}
+            onEditMessage={onEditMessage}
+            onDeleteMessage={onDeleteMessage}
             onSubmitDecision={onSubmitDecision}
             onLeaveEarly={onLeaveEarly}
             onReportEncounter={() => onReportEncounter(selectedEncounter)}

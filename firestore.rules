@@ -208,11 +208,15 @@ service cloud.firestore {
 
     function isValidMessage(data, encounterId) {
       return data.keys().hasAll(['encounterId', 'senderId', 'text', 'wasFiltered', 'createdAt'])
-        && data.keys().hasOnly(['encounterId', 'senderId', 'text', 'wasFiltered', 'createdAt'])
+        && data.keys().hasOnly(['encounterId', 'senderId', 'text', 'wasFiltered', 'createdAt', 'isEdited', 'editedAt', 'readByRecipient', 'readAt'])
         && data.encounterId == encounterId
         && isValidId(data.senderId)
         && isValidString(data.text, 1, 1200)
         && data.wasFiltered is bool
+        && (!('isEdited' in data) || data.isEdited is bool)
+        && (!('editedAt' in data) || data.editedAt is timestamp)
+        && (!('readByRecipient' in data) || data.readByRecipient is bool)
+        && (!('readAt' in data) || data.readAt is timestamp)
         && data.createdAt is timestamp;
     }
 
@@ -762,6 +766,8 @@ service cloud.firestore {
           );
         allow create: if isValidId(encounterId) && isValidId(messageId) && isSignedIn()
           && isValidMessage(incoming(), encounterId)
+          && !('editedAt' in incoming())
+          && (!('isEdited' in incoming()) || incoming().isEdited == false)
           && incoming().senderId == request.auth.uid
           && incoming().createdAt == request.time
           && (
@@ -770,7 +776,47 @@ service cloud.firestore {
             ('participants' in get(/databases/$(database)/documents/encounters/$(encounterId)).data && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants)
           )
           && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status in ['active', 'revealed'];
-        allow update, delete: if isValidId(encounterId) && isValidId(messageId) && isAdmin();
+        allow update: if isValidId(encounterId) && isValidId(messageId) && (
+          isAdmin() || (
+            isSignedIn()
+            && (
+              (
+                existing().senderId == request.auth.uid
+                && isValidMessage(incoming(), encounterId)
+                && incoming().encounterId == existing().encounterId
+                && incoming().senderId == existing().senderId
+                && incoming().createdAt == existing().createdAt
+                && incoming().isEdited == true
+                && incoming().editedAt == request.time
+                && (
+                  !('readAt' in existing())
+                  || (existing().readAt is timestamp && request.time.toMillis() - existing().readAt.toMillis() <= 120000)
+                )
+              )
+              ||
+              (
+                existing().senderId != request.auth.uid
+                && isValidMessage(incoming(), encounterId)
+                && incoming().encounterId == existing().encounterId
+                && incoming().senderId == existing().senderId
+                && incoming().text == existing().text
+                && incoming().wasFiltered == existing().wasFiltered
+                && incoming().createdAt == existing().createdAt
+                && incoming().readByRecipient == true
+                && incoming().readAt == request.time
+              )
+            )
+            && (
+              get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantA == request.auth.uid ||
+              get(/databases/$(database)/documents/encounters/$(encounterId)).data.participantB == request.auth.uid ||
+              ('participants' in get(/databases/$(database)/documents/encounters/$(encounterId)).data && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants)
+            )
+            && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status in ['active', 'revealed']
+          )
+        );
+        allow delete: if isValidId(encounterId) && isValidId(messageId) && (
+          isAdmin() || (isSignedIn() && existing().senderId == request.auth.uid && !('readAt' in existing()))
+        );
       }
 
       match /typing/{userId} {

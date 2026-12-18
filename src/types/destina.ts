@@ -222,6 +222,10 @@ export interface ChatMessage {
   senderId: string;
   text: string;
   wasFiltered: boolean;
+  isEdited?: boolean;
+  editedAtMs?: number;
+  readByRecipient?: boolean;
+  readAtMs?: number;
   createdAtMs: number;
   isDemo?: boolean;
 }

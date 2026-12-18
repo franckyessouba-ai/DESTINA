@@ -2,15 +2,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   Clock,
   Flag,
   LogOut,
   MessageCircle,
   Mic,
+  Pencil,
   Send,
   ShieldCheck,
   Sparkles,
   Square,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { useUI } from '../context/LanguageContext';
 import { useVoiceDictation } from '../hooks/useVoiceDictation';
@@ -41,6 +45,11 @@ interface AnonymousChatScreenProps {
   variant?: 'fullscreen' | 'modal';
   onBack: () => void;
   onSendMessage: (text: string) => Promise<{ wasFiltered: boolean; warningMessage: string | null }>;
+  onEditMessage?: (
+    message: ChatMessage,
+    newText: string
+  ) => Promise<{ wasFiltered: boolean; warningMessage: string | null }>;
+  onDeleteMessage?: (message: ChatMessage, deleteForEveryone: boolean) => Promise<void>;
   onSubmitDecision: (decision: 'accept' | 'continue_anonymous' | 'decline') => Promise<void>;
   onLeaveEarly: () => Promise<void>;
   onReportEncounter: () => void;
@@ -61,6 +70,8 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   variant = 'fullscreen',
   onBack,
   onSendMessage,
+  onEditMessage,
+  onDeleteMessage,
   onSubmitDecision,
   onLeaveEarly,
   onReportEncounter,
@@ -74,6 +85,9 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [deciding, setDeciding] = useState(false);
+  const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lastTypingSentAtRef = useRef<number>(0);
@@ -118,8 +132,11 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, partnerIsTyping]);
 
-  // Clear typing status cleanly on unmount or encounter switch
+  // Clear typing status and edit state cleanly on unmount or encounter switch
   useEffect(() => {
+    setEditingMessage(null);
+    setConfirmDeleteId(null);
+    setDraft('');
     return () => {
       if (typingClearTimerRef.current) {
         window.clearTimeout(typingClearTimerRef.current);
@@ -179,7 +196,11 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
     setSending(true);
     setWarning(null);
     try {
-      const res = await onSendMessage(text);
+      const res =
+        editingMessage && onEditMessage
+          ? await onEditMessage(editingMessage, text)
+          : await onSendMessage(text);
+      setEditingMessage(null);
       setDraft('');
       if (textareaRef.current) {
         textareaRef.current.style.height = '44px';
@@ -381,14 +402,15 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#A9C5DC]/70 pb-1">
-          <ShieldCheck className="h-3.5 w-3.5 text-[#D4AF37]" />
-          <span>Numéros et e-mails masqués automatiquement</span>
+        <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#A9C5DC]/70 pb-1 text-center">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#D4AF37] shrink-0" />
+          <span>Prénoms, numéros, e-mails, liens et réseaux sociaux masqués automatiquement</span>
         </div>
 
         {messages.map((msg) => {
           const isMine = msg.senderId === currentUid;
           const senderTag = isMine ? myTag : otherTag;
+          const isBeingEdited = editingMessage?.id === msg.id;
           return (
             <div
               key={msg.id}
@@ -400,20 +422,129 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               <div
                 className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
                   isMine
-                    ? 'bg-[#D4AF37] text-[#0A1633] rounded-br-sm font-medium'
+                    ? `bg-[#D4AF37] text-[#0A1633] rounded-br-sm font-medium ${
+                        isBeingEdited ? 'ring-2 ring-white/80' : ''
+                      }`
                     : 'bg-[#142B50] text-white border border-[#A9C5DC]/16 rounded-bl-sm'
                 }`}
               >
                 <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                 {msg.wasFiltered && (
                   <p className={`mt-1 text-[10px] ${isMine ? 'text-[#0A1633]/75' : 'text-amber-300'}`}>
-                    Coordonnées masquées pour préserver l’anonymat.
+                    Identité, lien ou coordonnée masqués pour préserver l’anonymat.
                   </p>
                 )}
               </div>
-              <span className="mt-1 px-1 text-[10px] text-[#A9C5DC]/55 tabular-nums">
-                {formatTime(msg.createdAtMs)}
-              </span>
+              <div
+                className={`mt-1 flex flex-wrap items-center gap-2 px-1 text-[10px] text-[#A9C5DC]/60 tabular-nums ${
+                  isMine ? 'justify-end' : 'justify-start'
+                }`}
+              >
+                <span>
+                  {formatTime(msg.createdAtMs)}
+                  {msg.isEdited ? ' · Modifié' : ''}
+                </span>
+                {isMine && (onEditMessage || onDeleteMessage) && (
+                  confirmDeleteId === msg.id ? (
+                    <div className="mt-1 flex flex-col gap-1.5 rounded-xl border border-rose-400/35 bg-[#102244] p-2.5 text-xs text-white shadow-lg">
+                      <p className="font-semibold text-rose-200">Supprimer ce message :</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          disabled={Boolean(msg.readAtMs) || deletingId === msg.id}
+                          title={
+                            msg.readAtMs
+                              ? 'Déjà lu : suppression des deux côtés impossible'
+                              : 'Supprimer pour tout le monde'
+                          }
+                          onClick={async () => {
+                            if (!onDeleteMessage) return;
+                            setDeletingId(msg.id);
+                            try {
+                              await onDeleteMessage(msg, true);
+                              if (editingMessage?.id === msg.id) {
+                                setEditingMessage(null);
+                                setDraft('');
+                              }
+                              setConfirmDeleteId(null);
+                            } finally {
+                              setDeletingId(null);
+                            }
+                          }}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                            msg.readAtMs
+                              ? 'bg-white/5 text-white/30 cursor-not-allowed'
+                              : 'bg-rose-500 text-white hover:bg-rose-400'
+                          }`}
+                        >
+                          Pour tout le monde {msg.readAtMs ? '(Déjà lu)' : ''}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === msg.id}
+                          onClick={async () => {
+                            if (!onDeleteMessage) return;
+                            setDeletingId(msg.id);
+                            try {
+                              await onDeleteMessage(msg, false);
+                              if (editingMessage?.id === msg.id) {
+                                setEditingMessage(null);
+                                setDraft('');
+                              }
+                              setConfirmDeleteId(null);
+                            } finally {
+                              setDeletingId(null);
+                            }
+                          }}
+                          className="rounded-lg border border-[#A9C5DC]/30 bg-[#08132B] px-2.5 py-1 text-[11px] font-medium text-[#A9C5DC] hover:text-white"
+                        >
+                          Pour moi
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === msg.id}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-lg px-2.5 py-1 text-[11px] text-[#A9C5DC]/60 hover:text-white"
+                        >
+                          Annuler
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      {onEditMessage && (!msg.readAtMs || serverNowMs - msg.readAtMs <= 120000) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            setEditingMessage(msg);
+                            setDraft(msg.text);
+                            window.setTimeout(() => textareaRef.current?.focus(), 40);
+                          }}
+                          aria-label="Modifier ce message"
+                          title="Modifier ce message"
+                          className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-1.5 text-[10px] text-[#A9C5DC]/75 transition hover:bg-white/10 hover:text-[#E5CA70]"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span>Modifier</span>
+                        </button>
+                      )}
+                      {onDeleteMessage && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(msg.id)}
+                          aria-label="Supprimer ce message"
+                          title="Supprimer ce message"
+                          className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-1.5 text-[10px] text-[#A9C5DC]/75 transition hover:bg-rose-500/15 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>Supprimer</span>
+                        </button>
+                      )}
+                    </span>
+                  )
+                )}
+              </div>
             </div>
           );
         })}
@@ -478,6 +609,27 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
             <span>Transcription de votre voix en texte…</span>
           </div>
         )}
+        {editingMessage && (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/40 bg-[#12264A] px-3 py-1.5 text-[11px] text-[#E5CA70]">
+            <div className="flex items-center gap-2 min-w-0">
+              <Pencil className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate font-medium">
+                Modification du message : « {editingMessage.text} »
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingMessage(null);
+                setDraft('');
+              }}
+              aria-label="Annuler la modification"
+              className="shrink-0 rounded-lg p-1 text-[#A9C5DC] hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         {dictation.error && (
           <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/12 px-3 py-1.5 text-[11px] text-amber-100">
             <span>{dictation.error}</span>
@@ -538,11 +690,19 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
           <button
             type="submit"
             disabled={!draft.trim() || sending || dictation.status === 'transcribing'}
-            aria-label={sending ? 'Envoi en cours' : ui.chatSend}
+            aria-label={
+              sending
+                ? 'Envoi en cours'
+                : editingMessage
+                ? 'Enregistrer la modification'
+                : ui.chatSend
+            }
             className="h-[46px] w-[46px] shrink-0 flex items-center justify-center rounded-2xl bg-[#D4AF37] text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] active:scale-95 disabled:opacity-40"
           >
             {sending ? (
               <DestinaWaitAnimation variant="inline" tone="dark" label="Envoi en cours" />
+            ) : editingMessage ? (
+              <Check className="h-4.5 w-4.5" />
             ) : (
               <Send className="h-4.5 w-4.5" />
             )}
