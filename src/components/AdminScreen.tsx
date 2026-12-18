@@ -2671,13 +2671,18 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             </label>
 
             <label className="block space-y-1 text-xs text-[#A9C5DC]">
-              <span>Objet *</span>
+              <div className="flex items-center justify-between gap-2">
+                <span>Objet *</span>
+                <span className="text-[11px] text-[#A9C5DC]/65 tabular-nums">
+                  {noticeTitle.length} / 200
+                </span>
+              </div>
               <input
                 type="text"
                 required
                 value={noticeTitle}
                 onChange={(e) => setNoticeTitle(e.target.value)}
-                maxLength={120}
+                maxLength={200}
                 placeholder={
                   noticeCategory === 'congratulation'
                     ? 'Ex. Bravo pour votre bienveillance !'
@@ -2690,15 +2695,20 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
             </label>
 
             <label className="block space-y-1 text-xs text-[#A9C5DC]">
-              <span>Message *</span>
+              <div className="flex items-center justify-between gap-2">
+                <span>Message *</span>
+                <span className="text-[11px] text-[#A9C5DC]/65 tabular-nums">
+                  {noticeBody.length} / 10 000
+                </span>
+              </div>
               <textarea
                 required
-                rows={4}
+                rows={7}
                 value={noticeBody}
                 onChange={(e) => setNoticeBody(e.target.value)}
-                maxLength={1000}
+                maxLength={10000}
                 placeholder="Rédigez votre message de diffusion, félicitation ou avertissement…"
-                className="w-full rounded-xl border border-[#A9C5DC]/25 bg-[#0A1633] px-3 py-2.5 text-xs text-white"
+                className="w-full rounded-xl border border-[#A9C5DC]/25 bg-[#0A1633] px-3 py-2.5 text-xs text-white resize-y min-h-[140px]"
               />
             </label>
 
@@ -2762,8 +2772,8 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                         </span>
                       </div>
 
-                      <p className="text-sm font-semibold text-white">{n.title}</p>
-                      <p className="text-xs text-[#E8EEF5]/90 leading-relaxed whitespace-pre-wrap">
+                      <p className="text-sm font-semibold text-white break-words">{n.title}</p>
+                      <p className="text-xs text-[#E8EEF5]/90 leading-relaxed whitespace-pre-wrap break-words max-h-60 overflow-y-auto pr-1">
                         {n.body}
                       </p>
 

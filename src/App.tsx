@@ -3534,9 +3534,9 @@ export default function App() {
               if (e.target === e.currentTarget) handleCloseEphemeralNotice();
             }}
           >
-            <div className="w-full max-w-md rounded-3xl border border-[#D4AF37]/40 bg-[#142B50] p-6 shadow-2xl space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
+            <div className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-3xl border border-[#D4AF37]/40 bg-[#142B50] p-6 shadow-2xl space-y-4">
+              <div className="flex items-start justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
                       isWarn
@@ -3554,7 +3554,7 @@ export default function App() {
                       <Megaphone className="h-5 w-5" />
                     )}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[#E5CA70]">
                       {isCongrats
                         ? 'Félicitations · Administration'
@@ -3564,7 +3564,7 @@ export default function App() {
                         ? 'Message personnel'
                         : 'Diffusion générale'}
                     </p>
-                    <h2 className="font-display text-2xl text-white leading-tight">
+                    <h2 className="font-display text-2xl text-white leading-tight break-words">
                       {noticeToClose.title}
                     </h2>
                   </div>
@@ -3573,13 +3573,13 @@ export default function App() {
                   type="button"
                   onClick={handleCloseEphemeralNotice}
                   aria-label="Fermer ce message éphémère"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:bg-white/5 hover:text-white"
+                  className="shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#A9C5DC] hover:bg-white/5 hover:text-white"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
-              <div className="rounded-2xl border border-[#A9C5DC]/16 bg-[#08132B]/75 p-4 text-sm text-white/95 leading-relaxed whitespace-pre-wrap break-words">
+              <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl border border-[#A9C5DC]/16 bg-[#08132B]/75 p-4 text-sm text-white/95 leading-relaxed whitespace-pre-wrap break-words">
                 {noticeToClose.body}
               </div>
 

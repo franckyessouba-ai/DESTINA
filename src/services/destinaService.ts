@@ -2332,8 +2332,8 @@ export async function createAdminNoticeAdmin(
     body: string;
   }
 ): Promise<string> {
-  const cleanTitle = params.title.trim().slice(0, 120);
-  const cleanBody = params.body.trim().slice(0, 1000);
+  const cleanTitle = params.title.trim().slice(0, 200);
+  const cleanBody = params.body.trim().slice(0, 10000);
   const targetUid = params.scope === 'individual' ? (params.targetUid || '').trim().slice(0, 128) : '';
   if (params.scope === 'individual' && !targetUid) {
     throw new Error('Veuillez sélectionner un destinataire pour un message individuel.');

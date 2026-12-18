@@ -445,8 +445,8 @@ service cloud.firestore {
         && data.targetUid is string && data.targetUid.size() <= 128
         && (data.scope == 'broadcast' || isValidId(data.targetUid))
         && data.category in ['congratulation', 'warning', 'announcement']
-        && isValidString(data.title, 2, 120)
-        && isValidString(data.body, 5, 1000)
+        && isValidString(data.title, 2, 200)
+        && isValidString(data.body, 5, 10000)
         && isValidId(data.createdBy)
         && data.createdAt is timestamp;
     }
