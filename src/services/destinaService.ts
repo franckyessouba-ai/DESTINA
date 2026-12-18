@@ -1882,28 +1882,32 @@ export async function updateReportStatus(
 
 export async function fetchAdminUsers(): Promise<DestinaUser[]> {
   try {
-    const q = query(collection(db, 'users'), limit(100));
+    const q = query(collection(db, 'users'), limit(250));
     const snap = await getDocs(q);
-    return snap.docs.map((s) => {
-      const d = s.data();
-      return {
-        uid: d.uid,
-        firstName: d.firstName,
-        wallPseudo: typeof d.wallPseudo === 'string' ? d.wallPseudo : '',
-        email: d.email,
-        gender: d.gender === 'homme' || d.gender === 'femme' ? d.gender : undefined,
-        age: d.age,
-        country: d.country,
-        confession: d.confession,
-        shareConfessionDefault: Boolean(d.shareConfessionDefault),
-        shareAgeDefault: Boolean(d.shareAgeDefault),
-        preferredConfession: d.preferredConfession || 'Toutes',
-        notificationsEnabled: d.notificationsEnabled !== false,
-        status: d.status,
-        activeEncounterId: d.activeEncounterId || '',
-        activeEncounterIds: Array.isArray(d.activeEncounterIds) ? d.activeEncounterIds : [],
-      };
-    });
+    return snap.docs
+      .map((s) => {
+        const d = s.data();
+        return {
+          uid: d.uid || s.id,
+          firstName: d.firstName || '',
+          wallPseudo: typeof d.wallPseudo === 'string' ? d.wallPseudo : '',
+          email: d.email || '',
+          gender: d.gender === 'homme' || d.gender === 'femme' ? d.gender : undefined,
+          birthDate: d.birthDate || '',
+          age: d.age || 0,
+          country: d.country || '',
+          confession: d.confession || '',
+          shareConfessionDefault: Boolean(d.shareConfessionDefault),
+          shareAgeDefault: Boolean(d.shareAgeDefault),
+          preferredConfession: d.preferredConfession || 'Toutes',
+          notificationsEnabled: d.notificationsEnabled !== false,
+          status: d.status || 'available',
+          activeEncounterId: d.activeEncounterId || '',
+          activeEncounterIds: Array.isArray(d.activeEncounterIds) ? d.activeEncounterIds : [],
+          createdAt: toMs(d.createdAt),
+        };
+      })
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'users');
   }

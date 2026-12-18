@@ -5,6 +5,7 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
 } from 'firebase/auth';
 import { ArrowLeft, BookOpen, CheckCircle2, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
@@ -53,19 +54,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     const code = (err as { code?: string })?.code || '';
     const host = typeof window !== 'undefined' ? window.location.hostname : '';
     if (code === 'auth/unauthorized-domain') {
-      return `Connexion Google bloquée : le domaine « ${host} » n’est pas encore autorisé dans Firebase Console (Authentication > Paramètres > Domaines autorisés). Ajoutez « ${host} » dans votre console Firebase, ou connectez-vous immédiatement par e-mail et mot de passe ci-dessous.`;
+      return `Connexion Google bloquée : le domaine « ${host} » n’est pas encore autorisé dans Firebase Console (Authentication > Paramètres > Domaines autorisés). Ajoutez « ${host} » dans votre console Firebase, ou connectez-vous par e-mail et mot de passe ci-dessous.`;
     }
-    if (code === 'auth/popup-blocked') {
-      return 'La fenêtre de connexion Google a été bloquée par votre navigateur. Autorisez les pop-ups ou utilisez la connexion par e-mail ci-dessous.';
+    if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
+      return 'La fenêtre pop-up Google a été bloquée par le navigateur. Tentative de redirection en cours...';
     }
     if (code === 'auth/operation-not-allowed') {
-      return "La connexion par e-mail n'est pas encore activée dans la console Firebase. Utilisez le bouton Google ci-dessus ou activez le fournisseur E-mail/Mot de passe dans Firebase Authentication.";
+      return "La connexion par e-mail n'est pas encore activée dans la console Firebase.";
     }
     if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-      return 'Adresse e-mail ou mot de passe incorrect.';
+      return 'Adresse e-mail ou mot de passe incorrect. Si vous vous êtes inscrit avec Google, veuillez utiliser le bouton « Continuer avec Google ».';
     }
     if (code === 'auth/email-already-in-use') {
-      return 'Un compte existe déjà avec cette adresse e-mail.';
+      return 'Un compte existe déjà avec cette adresse e-mail. Veuillez vous connecter.';
     }
     if (code === 'auth/weak-password') {
       return 'Choisissez un mot de passe d’au moins 6 caractères.';
@@ -84,7 +85,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       await signInWithPopup(auth, googleProvider);
       onAuthenticated();
     } catch (err) {
-      setError(mapAuthError(err));
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request' || code === 'auth/popup-closed-by-user') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setError(mapAuthError(redirectErr));
+        }
+      } else {
+        setError(mapAuthError(err));
+      }
     } finally {
       setLoading(false);
     }
@@ -111,7 +122,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setLoading(true);
     try {
       await sendPasswordResetEmail(auth, email.trim());
-      setInfo('Un lien de réinitialisation a été envoyé à votre adresse e-mail.');
+      setInfo('Un lien de réinitialisation a été envoyé à votre adresse e-mail. Pensez à vérifier votre dossier Spam ou Courrier indésirable si vous ne le voyez pas dans votre boîte de réception.');
     } catch (err) {
       setError(mapAuthError(err));
     } finally {
