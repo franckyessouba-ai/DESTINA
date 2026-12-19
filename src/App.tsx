@@ -156,6 +156,7 @@ import {
   getMyDecision,
   getOrRestoreEncounterForBottle,
   getRevealedEncounter,
+  createPendingUserProfile,
   getUserProfile,
   launchBottle,
   leaveEncounterEarly,
@@ -560,15 +561,29 @@ export default function App() {
           return;
         }
         try {
-          const prof = await Promise.race<DestinaUser | null>([
+          let prof = await Promise.race<DestinaUser | null>([
             getUserProfile(u.uid),
             new Promise<DestinaUser | null>((_, reject) =>
               window.setTimeout(() => reject(new Error('profile_timeout')), 6500)
             ),
           ]);
+          if (!prof && (typeof navigator === 'undefined' || navigator.onLine)) {
+            try {
+              const created = await createPendingUserProfile(
+                u.uid,
+                u.email || '',
+                u.displayName || ''
+              );
+              if (created) {
+                prof = await getUserProfile(u.uid);
+              }
+            } catch {
+              // Keep onboarding screen available even if transient error occurs
+            }
+          }
           setUserProfile(prof);
           writeCachedProfile(prof);
-          if (prof) {
+          if (prof && prof.status !== 'onboarding') {
             setShowAuth(false);
             if (authIntentRef.current === 'launch') {
               setBottleTab('write');
@@ -652,13 +667,13 @@ export default function App() {
   }, [showToast]);
 
   useEffect(() => {
-    if (!authReady || isDemoMode || !userProfile) return;
+    if (!authReady || isDemoMode || !userProfile || userProfile.status === 'onboarding') return;
     void loadRealData(userProfile);
-  }, [authReady, isDemoMode, userProfile?.uid, loadRealData]);
+  }, [authReady, isDemoMode, userProfile?.uid, userProfile?.status, loadRealData]);
 
   // Real-time Notifications listener
   useEffect(() => {
-    if (!authReady || isDemoMode || !userProfile?.uid) return;
+    if (!authReady || isDemoMode || !userProfile?.uid || userProfile.status === 'onboarding') return;
     const uid = userProfile.uid;
     const notifEnabled = userProfile.notificationsEnabled;
     let initialLoaded = false;
@@ -3033,7 +3048,7 @@ export default function App() {
   }
 
   // Signed in to Firebase Auth but onboarding profile not yet completed
-  if (fbUser && !userProfile && !isDemoMode) {
+  if (fbUser && (!userProfile || userProfile.status === 'onboarding') && !isDemoMode) {
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#0A1633] flex items-center justify-center"><ScreenLoadingFallback /></div>}>
         <AuthScreen

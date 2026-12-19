@@ -109,6 +109,7 @@ export type PrayerCategory = (typeof PRAYER_CATEGORIES)[number];
 export type PrayerStatus = 'demande' | 'en_cours' | 'exaucee';
 
 export type UserStatus =
+  | 'onboarding'
   | 'available'
   | 'waiting_bottle'
   | 'active_encounter'
@@ -418,6 +419,7 @@ import { getDailyVerse } from '../data/bibleVerses365';
 export { getDailyVerse };
 
 export const USER_STATUS_LABELS: Record<UserStatus, string> = {
+  onboarding: 'Profil incomplet',
   available: 'Disponible',
   waiting_bottle: 'Bouteille en attente',
   active_encounter: 'Rencontre en cours',

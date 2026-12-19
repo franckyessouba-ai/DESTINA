@@ -75,7 +75,7 @@ service cloud.firestore {
     }
 
     function isValidUserStatus(val) {
-      return val in ['available', 'waiting_bottle', 'active_encounter', 'pending_revelation', 'ended_encounter', 'suspended', 'banned'];
+      return val in ['onboarding', 'available', 'waiting_bottle', 'active_encounter', 'pending_revelation', 'ended_encounter', 'suspended', 'banned'];
     }
 
     function isValidBottleStatus(val) {
@@ -96,17 +96,13 @@ service cloud.firestore {
 
     // --- Validation Blueprints (Anti-Update-Gap) ---
     function isValidUser(data, userId) {
-      return data.keys().hasAll(['uid', 'firstName', 'email', 'gender', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['uid', 'firstName', 'email', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['uid', 'firstName', 'wallPseudo', 'email', 'gender', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'activeEncounterIds', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
         && data.uid == userId
         && isValidId(data.uid)
-        && isValidString(data.firstName, 1, 60)
         && (!('wallPseudo' in data) || (data.wallPseudo is string && data.wallPseudo.size() <= 32))
         && isValidString(data.email, 3, 180)
-        && isValidGender(data.gender)
         && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 10))
-        && data.age is int && data.age >= 18 && data.age <= 120
-        && isValidString(data.country, 2, 80)
         && isValidConfession(data.confession)
         && isValidPreferredConfession(data.preferredConfession)
         && data.shareConfessionDefault is bool
@@ -120,7 +116,22 @@ service cloud.firestore {
           && (data.activeEncounterIds.size() == 0 || data.activeEncounterIds[0] is string)
         ))
         && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.updatedAt is timestamp
+        && (
+          (
+            data.status in ['onboarding', 'suspended', 'banned']
+            && data.firstName is string && data.firstName.size() <= 60
+            && (!('gender' in data) || isValidGender(data.gender))
+            && data.age is int && data.age >= 0 && data.age <= 120
+            && data.country is string && data.country.size() <= 80
+          )
+          || (
+            isValidString(data.firstName, 1, 60)
+            && 'gender' in data && isValidGender(data.gender)
+            && data.age is int && data.age >= 18 && data.age <= 120
+            && isValidString(data.country, 2, 80)
+          )
+        );
     }
 
     function isValidBottle(data) {
@@ -465,7 +476,7 @@ service cloud.firestore {
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidUser(incoming(), userId)
-        && incoming().status == 'available'
+        && incoming().status in ['available', 'onboarding']
         && incoming().activeEncounterId == ''
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;

@@ -48,6 +48,7 @@ import {
   fetchPrayerRequests,
   moderateUserStatus,
   requeueDeclinedBottleAdmin,
+  subscribeAdminUsers,
   updateReportStatus,
   type AdminReportTargetPreview,
 } from '../services/destinaService';
@@ -331,6 +332,12 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
 
   useEffect(() => {
     void load();
+    const unsubUsers = subscribeAdminUsers((liveUsers) => {
+      setUsers(liveUsers);
+    });
+    return () => {
+      unsubUsers();
+    };
   }, []);
 
   useEffect(() => {
@@ -2503,7 +2510,10 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 <div className="space-y-2 max-h-[640px] overflow-y-auto pr-0.5">
                   {filteredUsers.map((u) => {
                     const isRestricted = u.status === 'suspended' || u.status === 'banned';
+                    const isOnboarding = u.status === 'onboarding';
                     const bCounts = userBottleCounts[u.uid];
+                    const displayName = u.firstName?.trim() || u.email.split('@')[0] || 'Nouveau membre';
+                    const displayCountry = u.country?.trim() || 'Pays non renseigné';
                     return (
                       <div
                         key={u.uid}
@@ -2511,14 +2521,19 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                       >
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-white truncate">
-                            {getGenderSymbol(u.gender)} {u.firstName}
-                            {u.wallPseudo ? ` (@${u.wallPseudo})` : ''} · {u.country}
+                            {u.gender ? `${getGenderSymbol(u.gender)} ` : '👤 '}
+                            {displayName}
+                            {u.wallPseudo ? ` (@${u.wallPseudo})` : ''} · {displayCountry}
                           </p>
                           <p className="text-[11px] text-[#A9C5DC]/75 truncate">{u.email}</p>
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
                             <span
                               className={`font-medium ${
-                                isRestricted ? 'text-rose-300' : 'text-[#E5CA70]'
+                                isRestricted
+                                  ? 'text-rose-300'
+                                  : isOnboarding
+                                  ? 'text-amber-300'
+                                  : 'text-[#E5CA70]'
                               }`}
                             >
                               {isRestricted && (
@@ -2548,13 +2563,19 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void handleUserStatus(u.uid, 'available')}
-                            className="min-h-[32px] rounded-lg border border-emerald-400/30 px-2.5 text-emerald-200 hover:bg-emerald-500/15"
-                          >
-                            Actif
-                          </button>
+                          {isOnboarding ? (
+                            <span className="min-h-[32px] inline-flex items-center rounded-lg border border-amber-400/25 px-2.5 text-[11px] text-amber-200/85">
+                              En attente
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleUserStatus(u.uid, 'available')}
+                              className="min-h-[32px] rounded-lg border border-emerald-400/30 px-2.5 text-emerald-200 hover:bg-emerald-500/15"
+                            >
+                              Actif
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => void handleUserStatus(u.uid, 'suspended')}

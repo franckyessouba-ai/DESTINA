@@ -7,6 +7,7 @@ import {
   getDocs,
   increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -124,6 +125,68 @@ export async function getUserProfile(uid: string): Promise<DestinaUser | null> {
   }
 }
 
+function mapAdminUserDoc(id: string, d: Record<string, any>): DestinaUser {
+  return {
+    uid: d.uid || id,
+    firstName: d.firstName || '',
+    wallPseudo: typeof d.wallPseudo === 'string' ? d.wallPseudo : '',
+    email: d.email || '',
+    gender: d.gender === 'homme' || d.gender === 'femme' ? d.gender : undefined,
+    birthDate: d.birthDate || '',
+    age: typeof d.age === 'number' ? d.age : 0,
+    country: d.country || '',
+    confession: d.confession || 'Je préfère ne pas préciser',
+    shareConfessionDefault: Boolean(d.shareConfessionDefault),
+    shareAgeDefault: Boolean(d.shareAgeDefault),
+    preferredConfession: d.preferredConfession || 'Toutes',
+    notificationsEnabled: d.notificationsEnabled !== false,
+    status: d.status || 'available',
+    activeEncounterId: d.activeEncounterId || '',
+    activeEncounterIds: Array.isArray(d.activeEncounterIds) ? d.activeEncounterIds : [],
+    createdAt: toMs(d.createdAt),
+    updatedAt: toMs(d.updatedAt),
+  };
+}
+
+export async function createPendingUserProfile(
+  uid: string,
+  email: string,
+  displayName?: string
+): Promise<boolean> {
+  const safeEmail = email.trim().slice(0, 180);
+  if (!uid || safeEmail.length < 3) return false;
+  const derivedName = (displayName?.trim().split(/\s+/)[0] || safeEmail.split('@')[0] || '')
+    .trim()
+    .slice(0, 60);
+  const userRef = doc(db, 'users', uid);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const existing = await tx.get(userRef);
+      if (existing.exists()) return false;
+      tx.set(userRef, {
+        uid,
+        firstName: derivedName,
+        email: safeEmail,
+        birthDate: '',
+        age: 0,
+        country: '',
+        confession: 'Je préfère ne pas préciser',
+        shareConfessionDefault: false,
+        shareAgeDefault: false,
+        preferredConfession: 'Toutes',
+        notificationsEnabled: true,
+        status: 'onboarding',
+        activeEncounterId: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
+  }
+}
+
 export async function createUserProfile(
   uid: string,
   payload: {
@@ -137,25 +200,47 @@ export async function createUserProfile(
   }
 ): Promise<void> {
   const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+  const completeFields = {
+    firstName: payload.firstName.trim().slice(0, 60),
+    gender: payload.gender,
+    birthDate: payload.birthDate.slice(0, 10),
+    age: Math.max(18, Math.min(120, Math.round(payload.age))),
+    country: payload.country.trim().slice(0, 80),
+    confession: payload.confession,
+    status: 'available' as const,
+    updatedAt: serverTimestamp(),
+  };
   try {
-    await setDoc(doc(db, 'users', uid), {
-      uid,
-      firstName: payload.firstName.trim().slice(0, 60),
-      email: payload.email.trim().slice(0, 180),
-      gender: payload.gender,
-      birthDate: payload.birthDate.slice(0, 10),
-      age: Math.max(18, Math.min(120, Math.round(payload.age))),
-      country: payload.country.trim().slice(0, 80),
-      confession: payload.confession,
-      shareConfessionDefault: false,
-      shareAgeDefault: false,
-      preferredConfession: 'Toutes',
-      notificationsEnabled: true,
-      status: 'available',
-      activeEncounterId: '',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    const existing = await getDoc(userRef);
+    if (existing.exists()) {
+      await updateDoc(userRef, completeFields);
+      return;
+    }
+    try {
+      await setDoc(userRef, {
+        uid,
+        email: payload.email.trim().slice(0, 180),
+        shareConfessionDefault: false,
+        shareAgeDefault: false,
+        preferredConfession: 'Toutes',
+        notificationsEnabled: true,
+        activeEncounterId: '',
+        createdAt: serverTimestamp(),
+        ...completeFields,
+      });
+    } catch (createErr) {
+      // Handle race condition if onAuthStateChanged created an 'onboarding' doc right before setDoc
+      const code = (createErr as { code?: string })?.code;
+      if (code === 'permission-denied') {
+        const retrySnap = await getDoc(userRef);
+        if (retrySnap.exists()) {
+          await updateDoc(userRef, completeFields);
+          return;
+        }
+      }
+      throw createErr;
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -1882,35 +1967,33 @@ export async function updateReportStatus(
 
 export async function fetchAdminUsers(): Promise<DestinaUser[]> {
   try {
-    const q = query(collection(db, 'users'), limit(250));
+    const q = query(collection(db, 'users'), limit(500));
     const snap = await getDocs(q);
     return snap.docs
-      .map((s) => {
-        const d = s.data();
-        return {
-          uid: d.uid || s.id,
-          firstName: d.firstName || '',
-          wallPseudo: typeof d.wallPseudo === 'string' ? d.wallPseudo : '',
-          email: d.email || '',
-          gender: d.gender === 'homme' || d.gender === 'femme' ? d.gender : undefined,
-          birthDate: d.birthDate || '',
-          age: d.age || 0,
-          country: d.country || '',
-          confession: d.confession || '',
-          shareConfessionDefault: Boolean(d.shareConfessionDefault),
-          shareAgeDefault: Boolean(d.shareAgeDefault),
-          preferredConfession: d.preferredConfession || 'Toutes',
-          notificationsEnabled: d.notificationsEnabled !== false,
-          status: d.status || 'available',
-          activeEncounterId: d.activeEncounterId || '',
-          activeEncounterIds: Array.isArray(d.activeEncounterIds) ? d.activeEncounterIds : [],
-          createdAt: toMs(d.createdAt),
-        };
-      })
+      .map((s) => mapAdminUserDoc(s.id, s.data()))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'users');
   }
+}
+
+export function subscribeAdminUsers(
+  onUsers: (users: DestinaUser[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const q = query(collection(db, 'users'), limit(500));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((s) => mapAdminUserDoc(s.id, s.data()))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      onUsers(list);
+    },
+    (err) => {
+      onError?.(err);
+    }
+  );
 }
 
 export async function moderateUserStatus(uid: string, status: DestinaUser['status']): Promise<void> {

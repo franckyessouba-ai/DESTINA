@@ -10,7 +10,7 @@ import {
 import { ArrowLeft, BookOpen, CheckCircle2, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { auth, googleProvider } from '../lib/firebase';
-import { createUserProfile, updateUserProfile } from '../services/destinaService';
+import { createPendingUserProfile, createUserProfile, updateUserProfile } from '../services/destinaService';
 import { calculateAge, CONFESSIONS, GENDER_LABELS, GENDERS, type Confession, type Gender } from '../types/destina';
 import { OceanBackdrop } from './OceanBackdrop';
 
@@ -144,8 +144,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       setError('DESTINA est strictement réservé aux personnes majeures (18 ans minimum).');
       return null;
     }
-    if (!country.trim()) {
-      setError('Veuillez indiquer votre pays.');
+    if (country.trim().length < 2) {
+      setError('Veuillez indiquer votre pays (2 caractères minimum).');
       return null;
     }
     if (!acceptedPrivacy) {
@@ -161,8 +161,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     const validated = validateOnboarding();
     if (!validated) return;
     setLoading(true);
+    let createdUid: string | null = null;
     try {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      createdUid = cred.user.uid;
       void sendEmailVerification(cred.user).catch(() => {});
       await createUserProfile(cred.user.uid, {
         firstName,
@@ -175,6 +177,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       });
       onAuthenticated();
     } catch (err) {
+      if (createdUid) {
+        await createPendingUserProfile(createdUid, email.trim(), firstName).catch(() => {});
+      }
       setError(mapAuthError(err));
     } finally {
       setLoading(false);
