@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BookOpen,
+  Check,
+  ChevronDown,
   ChevronRight,
   Compass,
   Download,
+  Globe,
   HeartHandshake,
   HelpCircle,
   LogOut,
@@ -37,7 +40,7 @@ interface AppMenuDrawerProps {
   onOpenAdmin?: () => void;
 }
 
-const PRIMARY_LANGS: LanguageCode[] = ['fr', 'en', 'es', 'pt'];
+const PRIORITY_LANGS: LanguageCode[] = ['fr', 'en', 'zh', 'pt', 'ar', 'es'];
 
 export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   isOpen,
@@ -48,7 +51,6 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   onSelectLang,
   onNavigate,
   hasActiveEncounter,
-  activeEncounterCount = 0,
   openReportsCount = 0,
   onSignOut,
   onShareApp,
@@ -58,9 +60,17 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   onOpenAdmin,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
-  const { ui } = useUI();
+  const { ui, x } = useUI();
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
 
   if (!isOpen) return null;
+
+  const activeLangInfo =
+    SUPPORTED_LANGUAGES.find((l) => l.code === currentLang) || SUPPORTED_LANGUAGES[0];
+  const orderedLangs = [
+    ...PRIORITY_LANGS.map((code) => SUPPORTED_LANGUAGES.find((l) => l.code === code)).filter(Boolean),
+    ...SUPPORTED_LANGUAGES.filter((l) => !PRIORITY_LANGS.includes(l.code)),
+  ] as typeof SUPPORTED_LANGUAGES;
 
   const handleItemClick = (action: () => void) => {
     action();
@@ -160,13 +170,8 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-500/18 text-sky-300 border border-sky-500/25">
                   <MessageCircle className="h-5 w-5" />
                 </div>
-                <span className="flex-1 flex items-center gap-2 text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
-                  <span>{ui.navActiveEncounter || 'Rencontre active'}</span>
-                  {activeEncounterCount > 0 && (
-                    <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#D4AF37] px-1.5 text-[10px] font-bold text-[#0A1633] tabular-nums">
-                      {activeEncounterCount}
-                    </span>
-                  )}
+                <span className="flex-1 text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
+                  {ui.navActiveEncounter}
                 </span>
                 <ChevronRight className="h-4 w-4 text-[#A9C5DC]/40 group-hover:text-[#D4AF37] transition-colors" />
               </button>
@@ -210,10 +215,10 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
-                  Partager l’application
+                  {x.shareApp}
                 </p>
                 <p className="text-[11px] text-[#A9C5DC]/65 truncate">
-                  Inviter des amis sur DESTINA
+                  {x.inviteFriends}
                 </p>
               </div>
               <ChevronRight className="h-4 w-4 text-[#A9C5DC]/40 group-hover:text-[#D4AF37] transition-colors" />
@@ -225,7 +230,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
           {/* Section: COMPTE */}
           <div className="space-y-1">
             <h3 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/65 mb-2">
-              Compte
+              {x.accountSection}
             </h3>
 
             <button
@@ -316,36 +321,55 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
 
           <hr className="border-[#A9C5DC]/12 mx-2" />
 
-          {/* Section: LANGUE */}
-          <div className="px-1">
-            <h3 className="px-2 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/65 mb-2.5">
-              Langue
-            </h3>
-            <div className="grid grid-cols-4 gap-2">
-              {PRIMARY_LANGS.map((code) => {
-                const info = SUPPORTED_LANGUAGES.find((l) => l.code === code);
-                const active = currentLang === code;
-                return (
-                  <button
-                    type="button"
-                    key={code}
-                    onClick={() => onSelectLang(code)}
-                    className={`flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95 ${
-                      active
-                        ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0A1633] shadow-md font-bold'
-                        : 'border-[#A9C5DC]/18 bg-white/[0.05] text-white hover:bg-white/[0.09]'
-                    }`}
-                  >
-                    <span className="text-xl leading-none mb-1" aria-hidden="true">
-                      {info?.flag}
-                    </span>
-                    <span className="text-[11px] font-bold uppercase tracking-wider">
-                      {code}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+          {/* Section: LANGUE (compact collapsible dropdown) */}
+          <div className="px-2">
+            <button
+              type="button"
+              onClick={() => setLangMenuOpen((v) => !v)}
+              aria-expanded={langMenuOpen}
+              className="flex w-full min-h-[46px] items-center justify-between gap-3 rounded-2xl border border-[#A9C5DC]/18 bg-white/[0.05] px-3.5 text-left transition hover:border-[#D4AF37]/45"
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Globe className="h-4.5 w-4.5 text-[#D4AF37] shrink-0" />
+                <span className="text-sm font-medium text-white truncate">
+                  {x.languageSection} : {activeLangInfo.flag} {activeLangInfo.nativeName}
+                </span>
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 text-[#D4AF37] shrink-0 transition-transform duration-200 ${
+                  langMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {langMenuOpen && (
+              <div className="mt-2 max-h-56 overflow-y-auto rounded-2xl border border-[#D4AF37]/25 bg-[#08132B] p-1.5 space-y-0.5">
+                {orderedLangs.map((info) => {
+                  const active = currentLang === info.code;
+                  return (
+                    <button
+                      type="button"
+                      key={info.code}
+                      onClick={() => {
+                        onSelectLang(info.code);
+                        setLangMenuOpen(false);
+                      }}
+                      className={`flex w-full min-h-[40px] items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium transition ${
+                        active
+                          ? 'bg-[#D4AF37]/20 text-[#F2CE5B]'
+                          : 'text-[#A9C5DC] hover:bg-white/[0.06] hover:text-white'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 truncate">
+                        <span className="text-base leading-none">{info.flag}</span>
+                        <span className="truncate">{info.nativeName}</span>
+                      </span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <hr className="border-[#A9C5DC]/12 mx-2" />

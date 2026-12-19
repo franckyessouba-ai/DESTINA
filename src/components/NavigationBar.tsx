@@ -44,7 +44,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   onOpenMenu,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
-  const { ui } = useUI();
+  const { ui, x } = useUI();
 
   const NAV_ITEMS: { id: AppScreen; label: string; icon: React.FC<{ className?: string }> }[] = [
     { id: 'home', label: t.home, icon: Home },
@@ -82,8 +82,8 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
               <button
                 type="button"
                 onClick={onOpenMenu}
-                aria-label="Ouvrir le menu"
-                title="Menu"
+                aria-label={x.openMenu}
+                title={x.menuLabel}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#A9C5DC]/18 bg-[#102244]/85 text-[#A9C5DC] transition hover:border-[#D4AF37]/45 hover:text-white active:scale-95"
               >
                 <Menu className="h-4.5 w-4.5" />
@@ -189,10 +189,10 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       {/* Mobile Bottom Tab Bar (hidden inside chat so mobile keyboard + composer breathe) */}
       {!hideMobileBar && currentScreen !== 'chat' && (
         <nav
-          aria-label="Navigation principale"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[#A9C5DC]/16 bg-[#08132B]/95 backdrop-blur-md pb-safe"
+          aria-label={x.menuLabel}
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[#A9C5DC]/16 bg-[#08132B]/96 backdrop-blur-md pb-safe overflow-visible"
         >
-          <div className="grid grid-cols-5 h-16 items-center">
+          <div className="grid grid-cols-5 h-16 items-center overflow-visible">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active =
@@ -203,23 +203,48 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
                   type="button"
                   key={item.id}
                   onClick={() => onNavigate(item.id)}
-                  className={`relative flex flex-col items-center justify-center min-h-[48px] transition ${
-                    active ? 'text-[#D4AF37]' : 'text-[#A9C5DC]/75 hover:text-white'
+                  aria-current={active ? 'page' : undefined}
+                  className={`destina-nav-btn relative flex flex-col items-center justify-center min-h-[48px] select-none focus-visible:outline-none ${
+                    active
+                      ? 'destina-nav-btn-active text-[#F2CE5B]'
+                      : 'text-[#8FA5BF]/55 hover:text-[#C4D5E8]'
                   }`}
                 >
-                  <Icon className="h-5 w-5" />
-                  <span className="mt-1 text-[10px] font-medium whitespace-nowrap">
+                  <span
+                    className={`relative flex items-center justify-center rounded-2xl p-1.5 transition-all duration-200 ${
+                      active ? 'bg-[#D4AF37]/16 destina-nav-glow' : ''
+                    }`}
+                  >
+                    <Icon
+                      className={`h-5 w-5 transition-colors duration-200 ${
+                        active ? 'text-[#F2CE5B] drop-shadow-[0_0_8px_rgba(242,206,91,0.55)]' : ''
+                      }`}
+                    />
+                    {badgeCount > 0 ? (
+                      <span className="absolute -top-1 -right-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#D4AF37] px-1 text-[9px] font-bold text-[#0A1633] tabular-nums">
+                        {badgeCount > 9 ? '9+' : badgeCount}
+                      </span>
+                    ) : (
+                      item.id === 'bottle' &&
+                      hasActiveEncounter && (
+                        <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#D4AF37]" />
+                      )
+                    )}
+                  </span>
+                  <span
+                    className={`mt-0.5 text-[10px] whitespace-nowrap transition-all duration-200 ${
+                      active
+                        ? 'font-bold text-[#F2CE5B] drop-shadow-[0_2px_6px_rgba(212,175,55,0.45)]'
+                        : 'font-medium text-[#8FA5BF]/55'
+                    }`}
+                  >
                     {item.label}
                   </span>
-                  {badgeCount > 0 ? (
-                    <span className="absolute top-1.5 right-[24%] inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#D4AF37] px-1 text-[9px] font-bold text-[#0A1633] tabular-nums">
-                      {badgeCount > 9 ? '9+' : badgeCount}
-                    </span>
-                  ) : (
-                    item.id === 'bottle' &&
-                    hasActiveEncounter && (
-                      <span className="absolute top-2 right-[28%] h-2 w-2 rounded-full bg-[#D4AF37]" />
-                    )
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 h-1 w-4 rounded-full bg-[#F2CE5B] shadow-[0_0_10px_rgba(242,206,91,0.85)]"
+                    />
                   )}
                 </button>
               );

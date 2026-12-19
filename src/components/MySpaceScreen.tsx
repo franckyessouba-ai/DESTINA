@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Copy,
   Download,
@@ -146,7 +147,6 @@ const MenuRow: React.FC<MenuRowProps> = ({
 
 export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   user,
-  bottleCount,
   blockedUserIds,
   isAdmin,
   adminEmailPendingVerification = false,
@@ -166,11 +166,39 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   initialSubView,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
-  const { ui } = useUI();
+  const { ui, x } = useUI();
   const { isInstallable, isInstalled, isIOS, iosBrowser, install } = usePWAInstall();
 
   const [subView, setSubView] = useState<PlusSubView>(initialSubView?.view || 'menu');
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement>(null);
+
+  const priorityOrder: LanguageCode[] = ['fr', 'en', 'zh', 'pt', 'ar', 'es'];
+  const orderedLanguages = [
+    ...priorityOrder
+      .map((code) => SUPPORTED_LANGUAGES.find((l) => l.code === code))
+      .filter((item): item is (typeof SUPPORTED_LANGUAGES)[number] => Boolean(item)),
+    ...SUPPORTED_LANGUAGES.filter((l) => !priorityOrder.includes(l.code)),
+  ];
+
+  useEffect(() => {
+    if (!langMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLangMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [langMenuOpen]);
 
   useEffect(() => {
     if (initialSubView && initialSubView.tick > 0) {
@@ -593,12 +621,8 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   if (subView === 'blocked') {
     return (
       <div className="space-y-5 pb-8 max-w-2xl">
-        {renderSubHeader(ui.spaceBlockedTitle, `${bottleCount} bouteille(s) dans votre carnet`)}
+        {renderSubHeader(ui.spaceBlockedTitle)}
         <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between border-b border-[#A9C5DC]/12 pb-3 text-sm">
-            <span className="text-[#A9C5DC]">{ui.spaceBottlesCount}</span>
-            <span className="font-semibold text-white tabular-nums">{bottleCount}</span>
-          </div>
 
           {blockedUserIds.length === 0 ? (
             <p className="py-4 text-center text-sm text-[#A9C5DC]/80">{ui.spaceNoBlocked}</p>
@@ -790,8 +814,8 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         </p>
         <p className="mt-1.5 text-[11px] text-[#E5CA70]/85 truncate">
           {isDemoMode
-            ? 'Session actuelle : Mode démonstration (non connecté à un compte)'
-            : `Compte connecté : ${user.email}`}
+            ? x.plusCurrentSessionDemo
+            : `${x.plusConnectedAccount} : ${user.email}`}
         </p>
       </header>
 
@@ -853,7 +877,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
               navigator
                 .share({
                   title: 'DESTINA',
-                  text: 'Rejoins DESTINA · Laisse Dieu écrire la rencontre.',
+                  text: `DESTINA · ${t.slogan || ''}`,
                   url: window.location.href,
                 })
                 .catch(() => {});
@@ -869,10 +893,10 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-sm sm:text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
-                Partager l’application
+                {x.shareApp}
               </p>
               <p className="mt-0.5 text-xs text-[#A9C5DC]/80 truncate">
-                {copiedUrl ? 'Lien copié dans le presse-papier !' : 'Inviter des amis sur DESTINA'}
+                {copiedUrl ? x.linkCopied : x.inviteFriends}
               </p>
             </div>
           </div>
@@ -883,44 +907,32 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
       {/* Section COMPTE */}
       <section className="space-y-2">
         <h2 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
-          Compte
+          {x.accountSection}
         </h2>
         <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
           <MenuRow
             icon={<Sliders className="h-5 w-5" />}
             title={ui.plusProfileItem}
-            subtitle={`${user.firstName} · ${user.wallPseudo || anonTag} · ${user.confession}`}
+            subtitle={x.plusProfileSub}
             onClick={() => setSubView('profile')}
           />
           <MenuRow
             icon={<Download className="h-5 w-5" />}
             title={ui.plusInstallItem}
-            subtitle={
-              isInstalled
-                ? ui.plusInstallDone
-                : isIOS
-                ? 'Guide simple sur iPhone'
-                : isInstallable
-                ? 'Installation rapide disponible'
-                : 'Ajouter sur l’écran d’accueil'
-            }
+            subtitle={isInstalled ? ui.plusInstallDone : x.plusInstallSub}
             onClick={() => setSubView('install')}
           />
           <MenuRow
             icon={<UserX className="h-5 w-5" />}
             title={ui.spaceBlockedTitle}
-            subtitle={`${blockedUserIds.length} bloqué(s) · ${bottleCount} bouteille(s)`}
+            subtitle={x.plusBlockedSub}
             onClick={() => setSubView('blocked')}
           />
           {isAdmin && (
             <MenuRow
               icon={<Shield className="h-5 w-5" />}
               title={ui.spaceOpenAdmin}
-              subtitle={
-                openReportsCount > 0
-                  ? `${openReportsCount} signalement${openReportsCount > 1 ? 's' : ''} en attente`
-                  : 'Signalements, membres & modération'
-              }
+              subtitle={x.plusAdminSub}
               tone="gold"
               badgeCount={openReportsCount}
               onClick={onOpenAdmin}
@@ -932,37 +944,37 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
       {/* Section AIDE & INFORMATIONS */}
       <section className="space-y-2">
         <h2 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
-          Aide &amp; Informations
+          {x.helpSection}
         </h2>
         <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
           <MenuRow
             icon={<HelpCircle className="h-5 w-5" />}
             title={ui.plusHelpItem}
-            subtitle="Fonctionnement, anonymat & sécurité"
+            subtitle={x.plusHelpSub}
             onClick={() => setSubView('help')}
           />
           <MenuRow
             icon={<Info className="h-5 w-5" />}
             title={ui.spaceAboutTitle}
-            subtitle="Vision chrétienne · Marque déposée SEILAH"
+            subtitle={x.plusAboutSub}
             onClick={() => setSubView('about')}
           />
           <MenuRow
             icon={<ShieldCheck className="h-5 w-5" />}
             title={ui.plusPrivacyItem}
-            subtitle="Protection des données et confidentialité"
+            subtitle={x.plusPrivacySub}
             onClick={() => setSubView('privacy')}
           />
           <MenuRow
             icon={<Scale className="h-5 w-5" />}
             title={ui.plusTermsItem}
-            subtitle="Charte de respect et d’utilisation"
+            subtitle={x.plusTermsSub}
             onClick={() => setSubView('terms')}
           />
           <MenuRow
             icon={<MessageSquarePlus className="h-5 w-5" />}
             title={ui.plusFeedbackItem}
-            subtitle="Signaler un bug ou proposer une idée"
+            subtitle={x.plusFeedbackSub}
             onClick={() => {
               setFeedbackSent(false);
               setSubView('feedback');
@@ -971,43 +983,66 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         </div>
       </section>
 
-      {/* Section LANGUE */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between px-3">
-          <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
-            Langue
-          </h2>
+      {/* Section LANGUE — single compact dropdown closed by default */}
+      <section className="space-y-2" ref={langMenuRef}>
+        <h2 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
+          {x.languageSection}
+        </h2>
+        <div className="relative">
           <button
             type="button"
-            onClick={() => setSubView('language')}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#E5CA70] hover:underline"
+            onClick={() => setLangMenuOpen((v) => !v)}
+            aria-expanded={langMenuOpen}
+            className="flex w-full min-h-[58px] items-center justify-between gap-3 rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 px-4 py-3 text-left shadow-xl transition hover:border-[#D4AF37]/45"
           >
-            <Globe className="h-3 w-3" />
-            <span>Autres langues ({SUPPORTED_LANGUAGES.length})</span>
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#163160] text-[#E5CA70]">
+                <Globe className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white truncate">
+                  {activeLangInfo.flag} {activeLangInfo.nativeName}
+                </p>
+                <p className="text-xs text-[#A9C5DC]/75 truncate">{activeLangInfo.name}</p>
+              </div>
+            </div>
+            <ChevronDown
+              className={`h-4.5 w-4.5 shrink-0 text-[#D4AF37] transition-transform duration-200 ${
+                langMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
           </button>
-        </div>
-        <div className="grid grid-cols-4 gap-2.5">
-          {(['fr', 'en', 'es', 'pt'] as LanguageCode[]).map((code) => {
-            const info = SUPPORTED_LANGUAGES.find((l) => l.code === code);
-            const active = currentLang === code;
-            return (
-              <button
-                type="button"
-                key={code}
-                onClick={() => onSelectLang?.(code)}
-                className={`flex flex-col items-center justify-center py-3 px-2 rounded-2xl border transition active:scale-95 ${
-                  active
-                    ? 'border-[#D4AF37] bg-[#D4AF37] text-[#0A1633] shadow-lg font-bold'
-                    : 'border-[#A9C5DC]/18 bg-[#102244]/82 text-white hover:bg-white/[0.08]'
-                }`}
-              >
-                <span className="text-2xl leading-none mb-1.5" aria-hidden="true">
-                  {info?.flag}
-                </span>
-                <span className="text-xs font-bold uppercase tracking-wider">{code}</span>
-              </button>
-            );
-          })}
+
+          {langMenuOpen && (
+            <div className="mt-2 rounded-3xl border border-[#D4AF37]/28 bg-[#0D1D3B]/98 p-2 shadow-2xl divide-y divide-[#A9C5DC]/8 max-h-72 overflow-y-auto">
+              {orderedLanguages.map((l) => {
+                const active = l.code === currentLang;
+                return (
+                  <button
+                    type="button"
+                    key={l.code}
+                    onClick={() => {
+                      onSelectLang?.(l.code);
+                      setLangMenuOpen(false);
+                    }}
+                    className={`flex w-full min-h-[48px] items-center justify-between gap-3 rounded-2xl px-3.5 py-2 text-left transition ${
+                      active
+                        ? 'bg-[#D4AF37]/18 text-[#F2CE5B]'
+                        : 'text-white hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <span className="text-lg leading-none" aria-hidden="true">
+                        {l.flag}
+                      </span>
+                      <span className="truncate text-sm font-medium">{l.nativeName}</span>
+                    </span>
+                    {active && <Check className="h-4 w-4 text-[#D4AF37] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
@@ -1015,8 +1050,8 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
       <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
         <MenuRow
           icon={<LogOut className="h-5 w-5" />}
-          title={isDemoMode ? 'Quitter le mode démonstration' : t.signOut || 'Déconnexion'}
-          subtitle={user.email || 'Fermer la session active'}
+          title={isDemoMode ? x.plusExitDemo : t.signOut || 'Déconnexion'}
+          subtitle={x.plusSignOutSub}
           onClick={() => void onSignOut()}
           hideChevron
         />
@@ -1024,7 +1059,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
           <MenuRow
             icon={<Trash2 className="h-5 w-5" />}
             title={ui.spaceDeleteAccount}
-            subtitle="Suppression immédiate et définitive"
+            subtitle={x.plusDeleteSub}
             tone="danger"
             onClick={() => setConfirmDelete(true)}
             hideChevron
@@ -1042,7 +1077,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
           <div className="w-full max-w-sm rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6 shadow-2xl">
             <h2 className="font-display text-2xl text-white">{ui.spaceDeleteAccount} ?</h2>
             <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">
-              Votre profil privé DESTINA sera supprimé immédiatement. Cette action est irréversible.
+              {x.plusDeleteConfirmDesc}
             </p>
             <div className="mt-5 flex items-center gap-3">
               <button
@@ -1050,7 +1085,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
                 onClick={() => setConfirmDelete(false)}
                 className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 text-xs text-[#A9C5DC]"
               >
-                {ui.spaceCancel}
+                {x.cancel}
               </button>
               <button
                 type="button"

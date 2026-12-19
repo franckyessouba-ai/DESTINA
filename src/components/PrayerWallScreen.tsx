@@ -1,6 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
+  ChevronDown,
   Flag,
   MessageSquare,
   Pencil,
@@ -15,7 +17,6 @@ import {
   formatRelativeDate,
   getAnonymousTag,
   PRAYER_CATEGORIES,
-  PRAYER_STATUS_LABELS,
   type PrayerCategory,
   type PrayerComment,
   type PrayerRequest,
@@ -72,8 +73,11 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
   onDeleteComment,
   onReportRequest,
 }) => {
-  const { ui } = useUI();
+  const { ui, x } = useUI();
   const [filter, setFilter] = useState<'Toutes' | PrayerCategory>('Toutes');
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const [openStatusMenuId, setOpenStatusMenuId] = useState<string | null>(null);
+  const filterMenuRef = useRef<HTMLDivElement>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [editingRequest, setEditingRequest] = useState<PrayerRequest | null>(null);
   const [title, setTitle] = useState('');
@@ -92,6 +96,37 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
     replyToSnippet: string;
   } | null>(null);
   const commentInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!filterMenuOpen && !openStatusMenuId) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (filterMenuOpen && filterMenuRef.current && !filterMenuRef.current.contains(e.target as Node)) {
+        setFilterMenuOpen(false);
+      }
+      if (openStatusMenuId && !(e.target as Element)?.closest?.('[data-status-menu]')) {
+        setOpenStatusMenuId(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFilterMenuOpen(false);
+        setOpenStatusMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [filterMenuOpen, openStatusMenuId]);
+
+  const getStatusLabel = (status: PrayerStatus): string =>
+    status === 'exaucee'
+      ? x.prayerStatusAnswered
+      : status === 'en_cours'
+      ? x.prayerStatusPraying
+      : x.prayerStatusRequest;
 
   const filtered =
     filter === 'Toutes' ? requests : requests.filter((r) => r.category === filter);
@@ -187,29 +222,60 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
         </button>
       </header>
 
-      {/* Categories filter */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {(['Toutes', ...PRAYER_CATEGORIES] as const).map((cat) => (
-          <button
-            type="button"
-            key={cat}
-            onClick={() => setFilter(cat)}
-            className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition whitespace-nowrap shrink-0 border ${
-              filter === cat
-                ? 'border-[#D4AF37] bg-[#D4AF37]/18 text-[#E5CA70]'
-                : 'border-[#A9C5DC]/14 bg-[#102244]/65 text-[#A9C5DC] hover:text-white'
+      {/* Single compact Category dropdown button (closed by default) */}
+      <div ref={filterMenuRef} className="relative inline-block">
+        <button
+          type="button"
+          onClick={() => setFilterMenuOpen((v) => !v)}
+          aria-expanded={filterMenuOpen}
+          className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-xs font-medium transition ${
+            filter !== 'Toutes' || filterMenuOpen
+              ? 'border-[#D4AF37]/60 bg-[#D4AF37]/14 text-[#F2CE5B]'
+              : 'border-[#A9C5DC]/20 bg-[#102244]/85 text-[#E8EEF5] hover:border-[#D4AF37]/45'
+          }`}
+        >
+          <span>
+            {x.categoryLabel} : {filter === 'Toutes' ? ui.prayerAllFilter : filter}
+          </span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 text-[#D4AF37] transition-transform duration-200 ${
+              filterMenuOpen ? 'rotate-180' : ''
             }`}
-          >
-            {cat === 'Toutes' ? ui.prayerAllFilter : cat}
-          </button>
-        ))}
+          />
+        </button>
+
+        {filterMenuOpen && (
+          <div className="absolute left-0 mt-2 w-56 max-h-64 overflow-y-auto rounded-2xl border border-[#D4AF37]/30 bg-[#0D1D3B]/98 p-1.5 shadow-2xl backdrop-blur-md z-30 space-y-0.5">
+            {(['Toutes', ...PRAYER_CATEGORIES] as const).map((cat) => {
+              const active = filter === cat;
+              return (
+                <button
+                  type="button"
+                  key={cat}
+                  onClick={() => {
+                    setFilter(cat);
+                    setFilterMenuOpen(false);
+                  }}
+                  className={`flex w-full min-h-[38px] items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium transition ${
+                    active
+                      ? 'bg-[#D4AF37]/20 text-[#F2CE5B]'
+                      : 'text-[#A9C5DC] hover:bg-white/[0.06] hover:text-white'
+                  }`}
+                >
+                  <span className="truncate">{cat === 'Toutes' ? ui.prayerAllFilter : cat}</span>
+                  {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Prayer stream */}
       <div className="space-y-4">
         {filtered.length === 0 ? (
           <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/65 py-12 px-6 text-center text-sm text-[#A9C5DC]">
-            Aucune demande de prière dans cette catégorie pour le moment.
+            {x.prayerNoRequests}
           </div>
         ) : (
           filtered.map((req) => {
@@ -226,20 +292,20 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#A9C5DC]">
                     <span className="font-semibold text-white">
-                      {req.isAnonymous ? 'Anonymat' : req.displayName}
+                      {req.isAnonymous ? x.prayerAnonAuthor : req.displayName}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="text-[#D4AF37]">{req.category}</span>
                     <span aria-hidden="true">·</span>
                     <span className={req.status === 'exaucee' ? 'text-emerald-300 font-medium' : ''}>
-                      {PRAYER_STATUS_LABELS[req.status]}
+                      {getStatusLabel(req.status)}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>{formatRelativeDate(req.createdAtMs)}</span>
                     {req.isDemo && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span>Exemple</span>
+                        <span>{x.receiveDemoLabel}</span>
                       </>
                     )}
                   </div>
@@ -266,14 +332,14 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                             }}
                             className="rounded-lg bg-rose-500 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-400"
                           >
-                            Confirmer
+                            {x.confirm}
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
                             className="rounded-lg border border-[#A9C5DC]/25 px-2 py-1 text-[11px] text-[#A9C5DC]"
                           >
-                            Annuler
+                            {x.cancel}
                           </button>
                         </div>
                       ) : (
@@ -309,21 +375,55 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                 </p>
 
                 {isMine && (
-                  <div className="mt-4 flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] text-[#A9C5DC]">Statut :</span>
-                    {(['demande', 'en_cours', 'exaucee'] as PrayerStatus[]).map((st) => (
-                      <button
-                        key={st}
-                        onClick={() => void onUpdateStatus(req, st)}
-                        className={`min-h-[34px] rounded-lg px-2.5 text-[11px] font-medium border transition ${
-                          req.status === st
-                            ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#E5CA70]'
-                            : 'border-[#A9C5DC]/20 text-[#A9C5DC] hover:text-white'
+                  <div data-status-menu className="mt-4 relative inline-block">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenStatusMenuId((prev) => (prev === req.id ? null : req.id))
+                      }
+                      aria-expanded={openStatusMenuId === req.id}
+                      className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633]/75 px-3 text-[11px] font-medium text-[#E8EEF5] hover:border-[#D4AF37]/50"
+                    >
+                      <span>
+                        {x.statusLabel} : {getStatusLabel(req.status)}
+                      </span>
+                      <ChevronDown
+                        className={`h-3 w-3 text-[#D4AF37] transition-transform ${
+                          openStatusMenuId === req.id ? 'rotate-180' : ''
                         }`}
-                      >
-                        {st === 'exaucee' ? 'Prière exaucée' : PRAYER_STATUS_LABELS[st]}
-                      </button>
-                    ))}
+                      />
+                    </button>
+
+                    {openStatusMenuId === req.id && (
+                      <div className="absolute left-0 mt-1.5 w-44 rounded-xl border border-[#D4AF37]/30 bg-[#0D1D3B] p-1 shadow-xl z-20 space-y-0.5">
+                        {(['demande', 'en_cours', 'exaucee'] as PrayerStatus[]).map((st) => {
+                          const label =
+                            st === 'exaucee'
+                              ? x.prayerStatusAnswered
+                              : st === 'en_cours'
+                              ? x.prayerStatusPraying
+                              : x.prayerStatusRequest;
+                          return (
+                            <button
+                              type="button"
+                              key={st}
+                              onClick={() => {
+                                setOpenStatusMenuId(null);
+                                void onUpdateStatus(req, st);
+                              }}
+                              className={`flex w-full min-h-[34px] items-center justify-between rounded-lg px-2.5 text-[11px] font-medium transition ${
+                                req.status === st
+                                  ? 'bg-[#D4AF37]/20 text-[#F2CE5B]'
+                                  : 'text-[#A9C5DC] hover:bg-white/[0.06] hover:text-white'
+                              }`}
+                            >
+                              <span>{label}</span>
+                              {req.status === st && <Check className="h-3 w-3" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -351,9 +451,11 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                       )}
                     </button>
 
-                    <span className="text-xs text-[#A9C5DC] tabular-nums">
-                      {req.prayerCount} {req.prayerCount > 1 ? 'personnes prient' : 'personne prie'}
-                    </span>
+                    {req.prayerCount > 0 && (
+                      <span className="text-xs text-[#A9C5DC] tabular-nums">
+                        {req.prayerCount} {x.prayerPeoplePraying}
+                      </span>
+                    )}
                   </div>
 
                   <button
@@ -369,7 +471,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                   <div className="mt-3 space-y-3 border-t border-[#A9C5DC]/12 pt-4">
                     {comments.length === 0 ? (
                       <p className="text-xs text-[#A9C5DC]/70">
-                        Laissez un mot d’encouragement anonyme pour soutenir cette prière.
+                        {x.prayerEncouragementHint}
                       </p>
                     ) : (
                       (() => {
@@ -404,7 +506,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                                     <span className="font-medium text-white">{authorLabel}</span>
                                     {isMyComment && (
                                       <span className="rounded-full bg-[#D4AF37]/20 px-1.5 py-0.5 text-[9px] font-semibold text-[#E5CA70]">
-                                        Moi
+                                        {x.meLabel}
                                       </span>
                                     )}
                                     <span aria-hidden="true">·</span>
@@ -414,7 +516,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => void onDeleteComment(req, c)}
-                                      aria-label="Supprimer ce commentaire"
+                                      aria-label={x.chatDelete}
                                       className="p-1 text-[#A9C5DC]/50 hover:text-rose-300"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
@@ -425,7 +527,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                                 {c.replyToAuthor && (
                                   <div className="mt-1 mb-1 rounded-lg bg-[#142B50]/65 px-2.5 py-1 text-[11px] text-[#A9C5DC]/85 border-l-2 border-[#D4AF37]/60">
                                     <span className="font-semibold text-[#E5CA70]">
-                                      ↳ En réponse à {c.replyToAuthor}
+                                      ↳ {x.wallReplyingTo} {c.replyToAuthor}
                                     </span>
                                     {c.replyToSnippet && (
                                       <span className="block truncate text-[#A9C5DC]/70">
@@ -454,7 +556,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                                     className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A9C5DC]/85 hover:text-[#E5CA70] transition"
                                   >
                                     <Reply className="h-3 w-3" />
-                                    <span>Répondre</span>
+                                    <span>{x.wallReply}</span>
                                   </button>
                                 </div>
                               </div>
@@ -479,7 +581,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                         <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/30 bg-[#0A1633]/90 px-3 py-1.5 text-xs">
                           <div className="min-w-0">
                             <span className="font-semibold text-[#E5CA70]">
-                              En réponse à {replyTarget.replyToAuthor}
+                              {x.wallReplyingTo} {replyTarget.replyToAuthor}
                             </span>
                             <p className="truncate text-[11px] text-[#A9C5DC]/80">
                               « {replyTarget.replyToSnippet} »
@@ -488,7 +590,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => setReplyTarget(null)}
-                            aria-label="Annuler la réponse"
+                            aria-label={x.cancel}
                             className="p-1 text-[#A9C5DC] hover:text-white shrink-0"
                           >
                             <X className="h-3.5 w-3.5" />
@@ -504,15 +606,15 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                           maxLength={500}
                           placeholder={
                             replyTarget
-                              ? `Répondre à ${replyTarget.replyToAuthor}…`
-                              : 'Écrire un mot d’encouragement…'
+                              ? `${x.wallReply} ${replyTarget.replyToAuthor}…`
+                              : x.prayerEncouragementPlaceholder
                           }
                           className="flex-1 min-h-[42px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-xs text-white placeholder-[#A9C5DC]/45 focus:border-[#D4AF37] focus:outline-none"
                         />
                         <button
                           type="submit"
                           disabled={!commentDraft.trim()}
-                          aria-label="Envoyer l'encouragement"
+                          aria-label={x.wallSend}
                           className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#D4AF37] text-[#0A1633] disabled:opacity-40"
                         >
                           <Send className="h-4 w-4" />
@@ -544,12 +646,12 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
             </div>
             <div className="shrink-0 flex items-center justify-between gap-4 border-b border-[#A9C5DC]/12 px-5 py-3.5 sm:py-4">
               <h2 className="font-display text-xl sm:text-2xl text-white">
-                {editingRequest ? 'Modifier le sujet de prière' : 'Déposer un sujet de prière'}
+                {editingRequest ? x.prayerModalEdit : x.prayerModalNew}
               </h2>
               <button
                 type="button"
                 onClick={closeComposer}
-                aria-label="Fermer"
+                aria-label={x.close}
                 className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[#A9C5DC] hover:bg-white/10 hover:text-white"
               >
                 <X className="h-5 w-5" />
@@ -559,19 +661,19 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
             <div className="flex-1 overflow-y-auto px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#A9C5DC] mb-1">Titre (facultatif)</label>
+                  <label className="block text-xs text-[#A9C5DC] mb-1">{x.prayerTitleOptional}</label>
                   <input
                     type="text"
                     maxLength={120}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Ex : Entretien important"
+                    placeholder={x.prayerTitleOptional}
                     className="w-full min-h-[42px] rounded-xl border border-[#A9C5DC]/20 bg-[#0A1633] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs text-[#A9C5DC] mb-1">Catégorie</label>
+                  <label className="block text-xs text-[#A9C5DC] mb-1">{x.categoryLabel}</label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as PrayerCategory)}
@@ -588,7 +690,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs text-[#A9C5DC]">Description du sujet</label>
+                  <label className="block text-xs text-[#A9C5DC]">{x.prayerDescLabel}</label>
                   <span className="text-[11px] text-[#A9C5DC]/70 tabular-nums">
                     {content.length} / 1000
                   </span>
@@ -600,7 +702,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                   maxLength={1000}
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  placeholder="Confiez ce que vous souhaitez porter dans la prière…"
+                  placeholder={x.prayerDescPlaceholder}
                   className="w-full rounded-2xl border border-[#A9C5DC]/25 bg-[#0A1633] p-3.5 text-sm text-white placeholder-[#A9C5DC]/45 leading-relaxed focus:border-[#D4AF37] focus:outline-none resize-none"
                 />
               </div>
@@ -614,7 +716,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                 <Send className="h-4 w-4" />
                 <span>
                   {submitting
-                    ? 'Enregistrement…'
+                    ? '…'
                     : editingRequest
                     ? ui.save
                     : ui.prayerSubmitBtn}
@@ -628,7 +730,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                   onChange={(e) => setIsAnonymous(e.target.checked)}
                   className="h-4 w-4 rounded accent-[#D4AF37]"
                 />
-                <span>Publier de manière anonyme (« Anonymat »)</span>
+                <span>{x.prayerAnonCheckbox}</span>
               </label>
             </div>
           </form>

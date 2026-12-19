@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  Eye,
+  ChevronDown,
   Flag,
   Loader2,
   MessageCircle,
@@ -67,13 +67,6 @@ interface CommunityWallScreenProps {
   onReportPost: (post: CommunityPost) => void;
 }
 
-function formatViewCount(count: number): string {
-  const safe = Math.max(0, Math.floor(count || 0));
-  if (safe >= 1000) {
-    return `${(safe / 1000).toFixed(1).replace('.', ',')} k vues`;
-  }
-  return safe === 1 ? '1 vue' : `${safe} vues`;
-}
 
 function getTopReactionEmojis(
   counts: Partial<Record<CommunityReactionType, number>> | undefined
@@ -105,10 +98,30 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
   onViewPost,
   onReportPost,
 }) => {
-  const { ui } = useUI();
+  const { ui, x } = useUI();
   const [filter, setFilter] = useState<'Toutes' | CommunityCategory>('Toutes');
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const filterMenuRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const inFlightViewIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!filterMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target as Node)) {
+        setFilterMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFilterMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [filterMenuOpen]);
 
   // Anonymous wall pseudo editor state
   const [pseudoModalOpen, setPseudoModalOpen] = useState(false);
@@ -346,7 +359,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
 
         <div className="flex items-center justify-between gap-2 border-t border-[#A9C5DC]/10 pt-2 px-1 text-[11px] text-[#A9C5DC]">
           <span className="truncate">
-            Affiché sous :{' '}
+            {x.wallDisplayedAs} :{' '}
             <strong className="text-[#E5CA70] font-semibold">{activeWallDisplayName}</strong>
           </span>
           <button
@@ -359,34 +372,65 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
             className="shrink-0 inline-flex items-center gap-1 font-medium text-[#D4AF37] hover:underline"
           >
             <Pencil className="h-3 w-3" />
-            <span>{userWallPseudo ? 'Modifier' : 'Choisir un pseudo'}</span>
+            <span>{userWallPseudo ? x.wallEditPseudo : x.wallChoosePseudo}</span>
           </button>
         </div>
       </div>
 
-      {/* Category filter bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {(['Toutes', ...COMMUNITY_CATEGORIES] as const).map((cat) => (
-          <button
-            type="button"
-            key={cat}
-            onClick={() => setFilter(cat)}
-            className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition whitespace-nowrap shrink-0 border ${
-              filter === cat
-                ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#E5CA70]'
-                : 'border-[#A9C5DC]/14 bg-[#102244]/65 text-[#A9C5DC] hover:text-white'
+      {/* Single compact Category dropdown button (closed by default) */}
+      <div ref={filterMenuRef} className="relative inline-block">
+        <button
+          type="button"
+          onClick={() => setFilterMenuOpen((v) => !v)}
+          aria-expanded={filterMenuOpen}
+          className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-xs font-medium transition ${
+            filter !== 'Toutes' || filterMenuOpen
+              ? 'border-[#D4AF37]/60 bg-[#D4AF37]/14 text-[#F2CE5B]'
+              : 'border-[#A9C5DC]/20 bg-[#102244]/85 text-[#E8EEF5] hover:border-[#D4AF37]/45'
+          }`}
+        >
+          <span>
+            {x.categoryLabel} : {filter === 'Toutes' ? x.allLabel : filter}
+          </span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 text-[#D4AF37] transition-transform duration-200 ${
+              filterMenuOpen ? 'rotate-180' : ''
             }`}
-          >
-            {cat}
-          </button>
-        ))}
+          />
+        </button>
+
+        {filterMenuOpen && (
+          <div className="absolute left-0 mt-2 w-56 max-h-64 overflow-y-auto rounded-2xl border border-[#D4AF37]/30 bg-[#0D1D3B]/98 p-1.5 shadow-2xl backdrop-blur-md z-30 space-y-0.5">
+            {(['Toutes', ...COMMUNITY_CATEGORIES] as const).map((cat) => {
+              const active = filter === cat;
+              return (
+                <button
+                  type="button"
+                  key={cat}
+                  onClick={() => {
+                    setFilter(cat);
+                    setFilterMenuOpen(false);
+                  }}
+                  className={`flex w-full min-h-[38px] items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium transition ${
+                    active
+                      ? 'bg-[#D4AF37]/20 text-[#F2CE5B]'
+                      : 'text-[#A9C5DC] hover:bg-white/[0.06] hover:text-white'
+                  }`}
+                >
+                  <span className="truncate">{cat === 'Toutes' ? x.allLabel : cat}</span>
+                  {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Feed stream */}
       <div ref={feedRef} className="space-y-4">
         {filteredPosts.length === 0 ? (
           <div className="rounded-3xl border border-[#A9C5DC]/15 bg-[#142B50]/50 py-12 px-6 text-center text-sm text-[#A9C5DC]">
-            Aucune publication dans cette catégorie pour le moment.
+            {x.wallNoPosts}
           </div>
         ) : (
           filteredPosts.map((post) => {
@@ -417,7 +461,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                         {isMine && (
                           <>
                             <span className="text-[#A9C5DC]/50" aria-hidden="true">·</span>
-                            <span className="font-medium text-[#E5CA70]">Moi</span>
+                            <span className="font-medium text-[#E5CA70]">{x.meLabel}</span>
                           </>
                         )}
                         <span className="text-[#A9C5DC]/50" aria-hidden="true">·</span>
@@ -428,7 +472,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                         {post.isDemo && (
                           <>
                             <span className="text-[#A9C5DC]/50" aria-hidden="true">·</span>
-                            <span className="text-[#A9C5DC]/70 font-normal">Exemple</span>
+                            <span className="text-[#A9C5DC]/70 font-normal">{x.receiveDemoLabel}</span>
                           </>
                         )}
                       </div>
@@ -500,27 +544,21 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                         ))}
                       </div>
                     ) : null}
-                    <span className="tabular-nums font-medium">
-                      {post.reactionCount > 0 ? `${post.reactionCount}` : '0 réaction'}
-                    </span>
+                    {post.reactionCount > 0 && (
+                      <span className="tabular-nums font-medium">{post.reactionCount}</span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <span
-                      className="inline-flex items-center gap-1 tabular-nums text-[#A9C5DC]/85"
-                      title="Nombre de vues"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      <span>{formatViewCount(post.viewCount || 0)}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void openCommentsSheet(post.id)}
-                      className="tabular-nums hover:text-white transition"
-                    >
-                      {post.commentCount}{' '}
-                      {post.commentCount > 1 ? 'commentaires' : 'commentaire'}
-                    </button>
+                    {post.commentCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void openCommentsSheet(post.id)}
+                        className="tabular-nums hover:text-white transition"
+                      >
+                        {post.commentCount} {x.wallComment.toLowerCase()}
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -576,7 +614,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                       ) : (
                         <>
                           <SmilePlus className="h-4 w-4" />
-                          <span>Réagir</span>
+                          <span>{x.wallReact}</span>
                         </>
                       )}
                     </button>
@@ -587,7 +625,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                       className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[#A9C5DC] transition hover:bg-white/5 hover:text-white"
                     >
                       <MessageCircle className="h-4 w-4" />
-                      <span>Commenter</span>
+                      <span>{x.wallComment}</span>
                     </button>
                   </div>
 
@@ -628,12 +666,12 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
             {/* Compact header */}
             <div className="flex items-center justify-between gap-3 border-b border-[#A9C5DC]/15 px-5 py-3.5 shrink-0">
               <h2 className="font-display text-xl sm:text-2xl text-white truncate">
-                {editingPost ? 'Modifier la publication' : 'Nouvelle publication anonyme'}
+                {editingPost ? x.wallEditPost : x.wallNewPost}
               </h2>
               <button
                 type="button"
                 onClick={closeComposer}
-                aria-label="Fermer"
+                aria-label={x.close}
                 className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#A9C5DC] hover:bg-white/5 hover:text-white shrink-0"
               >
                 <X className="h-5 w-5" />
@@ -644,7 +682,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3.5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               {/* Category */}
               <div>
-                <label className="block text-xs text-[#A9C5DC] mb-1">Catégorie</label>
+                <label className="block text-xs text-[#A9C5DC] mb-1">{x.categoryLabel}</label>
                 <select
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value as CommunityCategory)}
@@ -662,7 +700,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs text-[#A9C5DC]">
-                    Votre nom anonyme (différent de votre vrai prénom)
+                    {x.wallAnonNameLabel}
                   </label>
                   <span className="text-[11px] text-[#A9C5DC]/70 tabular-nums">
                     {composerPseudo.trim().length} / 32
@@ -688,7 +726,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs text-[#A9C5DC]">
-                    Votre message (affiché sous « {composerPseudo.trim() || fallbackTag} »)
+                    {x.wallMessageLabel}
                   </label>
                   <span className="text-[11px] text-[#A9C5DC]/70 tabular-nums">
                     {newContent.length} / 1200
@@ -701,7 +739,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                   maxLength={1200}
                   value={newContent}
                   onChange={(e) => setNewContent(e.target.value)}
-                  placeholder="Partagez un témoignage, une pensée ou un encouragement…"
+                  placeholder={x.wallMessagePlaceholder}
                   className={`w-full rounded-2xl border border-[#A9C5DC]/25 p-4 text-sm sm:text-[15px] leading-relaxed focus:border-[#D4AF37] focus:outline-none resize-none transition ${activeWallpaper.styleClass} ${activeWallpaper.textColorClass} ${
                     isLightWallpaper
                       ? 'placeholder-slate-500 font-medium'
@@ -907,7 +945,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                                   <span className="font-semibold text-white">{authorLabel}</span>
                                   {isMyComment && (
                                     <span className="rounded-full bg-[#D4AF37]/20 px-1.5 py-0.5 text-[9px] font-semibold text-[#E5CA70]">
-                                      Moi
+                                      {x.meLabel}
                                     </span>
                                   )}
                                   <span aria-hidden="true">·</span>
@@ -917,7 +955,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => void onDeleteComment(activeCommentPost, c)}
-                                    aria-label="Supprimer ce commentaire"
+                                    aria-label={x.chatDelete}
                                     className="p-1 text-[#A9C5DC]/50 hover:text-rose-300"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -928,7 +966,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                               {c.replyToAuthor && (
                                 <div className="mt-1 mb-1 rounded-lg bg-[#0A1633]/65 px-2.5 py-1 text-[11px] text-[#A9C5DC]/85 border-l-2 border-[#D4AF37]/60">
                                   <span className="font-semibold text-[#E5CA70]">
-                                    ↳ En réponse à {c.replyToAuthor}
+                                    ↳ {x.wallReplyingTo} {c.replyToAuthor}
                                   </span>
                                   {c.replyToSnippet && (
                                     <span className="block truncate text-[#A9C5DC]/70">
@@ -958,7 +996,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                                 className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A9C5DC]/85 hover:text-[#E5CA70] transition"
                               >
                                 <Reply className="h-3 w-3" />
-                                <span>Répondre</span>
+                                <span>{x.wallReply}</span>
                               </button>
                             </div>
                           </div>
@@ -1082,14 +1120,14 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                 onClick={() => setPseudoModalOpen(false)}
                 className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 text-xs font-medium text-[#A9C5DC] hover:text-white"
               >
-                Annuler
+                {x.cancel}
               </button>
               <button
                 type="submit"
                 disabled={savingPseudo}
                 className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] text-xs font-bold text-[#0A1633] hover:bg-[#E5CA70] disabled:opacity-50"
               >
-                {savingPseudo ? 'Enregistrement…' : 'Enregistrer'}
+                {savingPseudo ? '…' : ui.save}
               </button>
             </div>
           </form>

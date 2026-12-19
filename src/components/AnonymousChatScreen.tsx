@@ -56,6 +56,8 @@ interface AnonymousChatScreenProps {
   onSimulateDay4?: () => void;
 }
 
+const LONG_PRESS_DURATION_MS = 550;
+
 export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   encounter,
   currentUid,
@@ -77,7 +79,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   onReportEncounter,
   onSimulateDay4,
 }) => {
-  const { ui, lang } = useUI();
+  const { ui, x, lang } = useUI();
   const [draft, setDraft] = useState('');
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -86,8 +88,14 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [deciding, setDeciding] = useState(false);
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Long-press message actions
+  const [holdingMsgId, setHoldingMsgId] = useState<string | null>(null);
+  const [actionMenuMessage, setActionMenuMessage] = useState<ChatMessage | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdStartPosRef = useRef<{ x: number; y: number } | null>(null);
+
   const isWaitingForResponse =
     messages.length === 0 ||
     messages[messages.length - 1]?.senderId === currentUid ||
@@ -121,27 +129,69 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const partnerGender = getPartnerGenderForEncounter(encounter, currentUid);
   const partnerSymbol = getGenderSymbol(partnerGender);
   const baseOtherTag = partnerDisplayName || getAnonymousTag(otherUid);
-  const otherTag = baseOtherTag.includes('♀') || baseOtherTag.includes('♂')
-    ? baseOtherTag
-    : `${baseOtherTag}${partnerSymbol ? ` ${partnerSymbol}` : ''}`;
+  const otherTag =
+    baseOtherTag.includes('♀') || baseOtherTag.includes('♂')
+      ? baseOtherTag
+      : `${baseOtherTag}${partnerSymbol ? ` ${partnerSymbol}` : ''}`;
 
-  const myGender = encounter.participantA === currentUid
-    ? (encounter.senderGender || 'femme')
-    : (encounter.recipientGender || (encounter.senderGender === 'homme' ? 'femme' : 'homme'));
+  const myGender =
+    encounter.participantA === currentUid
+      ? encounter.senderGender || 'femme'
+      : encounter.recipientGender || (encounter.senderGender === 'homme' ? 'femme' : 'homme');
   const mySymbol = getGenderSymbol(myGender);
-  const myTag = `Moi${mySymbol ? ` ${mySymbol}` : ''}`;
+  const myTag = `${x.meLabel}${mySymbol ? ` ${mySymbol}` : ''}`;
   const isRevealed = encounter.status === 'revealed';
+
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    holdStartPosRef.current = null;
+    setHoldingMsgId(null);
+  };
+
+  const startHold = (msg: ChatMessage, e: React.PointerEvent) => {
+    if (msg.senderId !== currentUid || (!onEditMessage && !onDeleteMessage)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    clearHoldTimer();
+    holdStartPosRef.current = { x: e.clientX, y: e.clientY };
+    setHoldingMsgId(msg.id);
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      holdStartPosRef.current = null;
+      setHoldingMsgId(null);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(35);
+        } catch {
+          // ignore
+        }
+      }
+      setActionMenuMessage(msg);
+    }, LONG_PRESS_DURATION_MS);
+  };
+
+  const moveHold = (e: React.PointerEvent) => {
+    if (!holdStartPosRef.current) return;
+    const dx = Math.abs(e.clientX - holdStartPosRef.current.x);
+    const dy = Math.abs(e.clientY - holdStartPosRef.current.y);
+    if (dx > 18 || dy > 18) {
+      clearHoldTimer();
+    }
+  };
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, partnerIsTyping]);
 
-  // Clear typing status and edit state cleanly on unmount or encounter switch
   useEffect(() => {
     setEditingMessage(null);
-    setConfirmDeleteId(null);
+    setActionMenuMessage(null);
+    clearHoldTimer();
     setDraft('');
     return () => {
+      clearHoldTimer();
       if (typingClearTimerRef.current) {
         window.clearTimeout(typingClearTimerRef.current);
         typingClearTimerRef.current = null;
@@ -153,7 +203,6 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
     };
   }, [encounter.id]);
 
-  // Auto-resize multiline composer cleanly as user types & emit throttled typing indicator
   useEffect(() => {
     const el = textareaRef.current;
     if (el) {
@@ -240,10 +289,12 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
     }
   };
 
-  const remainingFormatted =
-    countdown.remainingDays > 0
-      ? `${countdown.remainingDays}j ${countdown.remHoursMod}h`
-      : `${countdown.remHoursMod}h ${String(countdown.remMinutesMod).padStart(2, '0')}m`;
+  const canEditActionMsg = actionMenuMessage
+    ? Boolean(
+        onEditMessage &&
+          (!actionMenuMessage.readAtMs || serverNowMs - actionMenuMessage.readAtMs <= 120000)
+      )
+    : false;
 
   return (
     <div
@@ -253,7 +304,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
           : 'h-[100dvh] lg:h-[calc(100vh-3.5rem)] rounded-none sm:rounded-3xl border-0 sm:border border-[#A9C5DC]/16'
       }`}
     >
-      {/* Header */}
+      {/* Clean Header (no countdown, no day counters, no cycle numbers) */}
       <header className="shrink-0 border-b border-[#A9C5DC]/14 bg-[#08132B]/95 px-3 py-3 sm:px-5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
@@ -273,10 +324,8 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
             <h1 className="font-display text-xl sm:text-2xl font-semibold text-white truncate leading-tight">
               {otherTag}
             </h1>
-            <p className="text-[11px] sm:text-xs text-[#A9C5DC]/85 truncate tabular-nums">
-              {isRevealed
-                ? `${encounter.category} · Révélée`
-                : `${encounter.category} · ${(encounter.round || 1) > 1 ? `Cycle #${encounter.round} · ` : ''}Jour ${countdown.dayNumber}/${countdown.totalDays} · ${remainingFormatted}`}
+            <p className="text-[11px] sm:text-xs text-[#A9C5DC]/80 truncate">
+              {encounter.category}
             </p>
           </div>
         </div>
@@ -289,17 +338,18 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-3 text-[11px] font-semibold text-[#E5CA70] hover:bg-[#D4AF37]/22"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Profil</span>
+              <span className="hidden sm:inline">{x.chatProfileBtn}</span>
             </button>
           )}
           {isDemoMode && !isRevealed && !countdown.isRevealWindow && onSimulateDay4 && (
             <button
               type="button"
               onClick={onSimulateDay4}
+              aria-label="Test reveal"
               className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/10 px-3 text-[11px] font-medium text-[#E5CA70] hover:bg-[#D4AF37]/20"
             >
               <Clock className="h-3.5 w-3.5" />
-              <span>Tester Jour {countdown.totalDays}</span>
+              <span>{x.chatRevealAccept}</span>
             </button>
           )}
           <button
@@ -323,17 +373,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
         </div>
       </header>
 
-      {/* 7-day subtle progress strip */}
-      {!isRevealed && (
-        <div className="shrink-0 h-0.5 w-full bg-[#0A1633]">
-          <div
-            className="h-full bg-[#D4AF37] transition-all duration-500"
-            style={{ width: `${countdown.progressPct}%` }}
-          />
-        </div>
-      )}
-
-      {/* Revelation / Continuation / Stop Prompt (active encounter once reveal window opens) */}
+      {/* Revelation / Continuation / Stop Prompt when reveal window opens */}
       {!isRevealed &&
         (countdown.isRevealWindow ||
           countdown.isExpired ||
@@ -343,12 +383,10 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               <Sparkles className="h-5 w-5 text-[#D4AF37] shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
                 <p className="text-xs sm:text-sm font-medium text-white leading-relaxed">
-                  {countdown.totalDays >= 7
-                    ? 'Une semaine d’échange et de partage. Souhaitez-vous vous dévoiler, prolonger anonymement 7 jours ou arrêter là ?'
-                    : 'Quatre jours de mots et de partage. Souhaitez-vous vous dévoiler, continuer anonymement 7 jours ou arrêter là ?'}
+                  {x.chatRevealPrompt}
                 </p>
                 <p className="mt-1 text-[11px] text-[#A9C5DC]">
-                  Votre choix reste confidentiel jusqu’à la réponse mutuelle (délai restant : {remainingFormatted}).
+                  {x.chatRevealConfidential}
                 </p>
                 {myDecision === 'pending' ? (
                   <div className="mt-2.5 flex flex-wrap gap-2">
@@ -358,7 +396,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
                       onClick={() => void handleDecision('accept')}
                       className="min-h-[40px] rounded-xl bg-[#D4AF37] px-3.5 text-xs font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] disabled:opacity-50"
                     >
-                      Accepter de se dévoiler
+                      {x.chatRevealAccept}
                     </button>
                     <button
                       type="button"
@@ -366,7 +404,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
                       onClick={() => void handleDecision('continue_anonymous')}
                       className="min-h-[40px] rounded-xl border border-[#D4AF37]/45 bg-[#08132B]/70 px-3.5 text-xs font-semibold text-[#E5CA70] transition hover:bg-[#D4AF37]/15 disabled:opacity-50"
                     >
-                      Continuer en anonymat (+7j)
+                      {x.chatRevealContinue}
                     </button>
                     <button
                       type="button"
@@ -374,19 +412,11 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
                       onClick={() => void handleDecision('decline')}
                       className="min-h-[40px] rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
                     >
-                      Arrêter là
+                      {x.chatRevealDecline}
                     </button>
                   </div>
                 ) : (
-                  <p className="mt-2 text-xs text-[#E5CA70]">
-                    Décision enregistrée (
-                    {myDecision === 'accept'
-                      ? 'Accord pour se dévoiler'
-                      : myDecision === 'continue_anonymous'
-                      ? 'Continuer en anonymat (+7 jours)'
-                      : 'Arrêt demandé'}
-                    ). En attente de l’autre participant.
-                  </p>
+                  <p className="mt-2 text-xs text-[#E5CA70]">{x.chatDecisionSaved}</p>
                 )}
               </div>
             </div>
@@ -398,7 +428,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
         {/* Opening Bottle Message */}
         <div className="mx-auto max-w-lg rounded-2xl border border-[#D4AF37]/22 bg-[#0A1633]/75 px-4 py-3.5 text-center">
           <p className="text-[11px] text-[#D4AF37] font-medium">
-            Bouteille d’origine
+            {x.chatOpeningBottle}
             {encounter.sharedConfessionA ? ` · ${encounter.sharedConfessionA}` : ''}
           </p>
           <p className="mt-1.5 font-display text-lg sm:text-xl italic text-white/95 leading-snug">
@@ -408,157 +438,74 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
 
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#A9C5DC]/70 pb-1 text-center">
           <ShieldCheck className="h-3.5 w-3.5 text-[#D4AF37] shrink-0" />
-          <span>Prénoms, numéros, e-mails, liens et réseaux sociaux masqués automatiquement</span>
+          <span>{x.chatPrivacyHint}</span>
         </div>
 
         {messages.map((msg) => {
           const isMine = msg.senderId === currentUid;
           const senderTag = isMine ? myTag : otherTag;
           const isBeingEdited = editingMessage?.id === msg.id;
+          const isHolding = holdingMsgId === msg.id;
+
           return (
             <div
               key={msg.id}
               className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
             >
               <span className="mb-1 px-1 text-[10px] text-[#A9C5DC]/70 tabular-nums">
-                {isMine ? 'Moi' : senderTag}
+                {isMine ? x.meLabel : senderTag}
               </span>
               <div
-                className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
+                onPointerDown={(e) => startHold(msg, e)}
+                onPointerMove={moveHold}
+                onPointerUp={clearHoldTimer}
+                onPointerLeave={clearHoldTimer}
+                onPointerCancel={clearHoldTimer}
+                onContextMenu={(e) => {
+                  if (isMine && (onEditMessage || onDeleteMessage)) {
+                    e.preventDefault();
+                  }
+                }}
+                className={`relative overflow-hidden max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm transition-transform duration-150 ${
                   isMine
-                    ? `bg-[#D4AF37] text-[#0A1633] rounded-br-sm font-medium ${
+                    ? `bg-[#D4AF37] text-[#0A1633] rounded-br-sm font-medium select-none cursor-pointer [-webkit-touch-callout:none] [-webkit-user-select:none] ${
                         isBeingEdited ? 'ring-2 ring-white/80' : ''
-                      }`
+                      } ${isHolding ? 'scale-[0.97]' : ''}`
                     : 'bg-[#142B50] text-white border border-[#A9C5DC]/16 rounded-bl-sm'
                 }`}
               >
                 <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                 {msg.wasFiltered && (
                   <p className={`mt-1 text-[10px] ${isMine ? 'text-[#0A1633]/75' : 'text-amber-300'}`}>
-                    Identité, lien ou coordonnée masqués pour préserver l’anonymat.
+                    {x.chatFilteredHint}
                   </p>
+                )}
+                {isHolding && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-[#0A1633]/40 animate-destina-hold-fill"
+                  />
                 )}
               </div>
               <div
-                className={`mt-1 flex flex-wrap items-center gap-2 px-1 text-[10px] text-[#A9C5DC]/60 tabular-nums ${
+                className={`mt-1 flex items-center gap-2 px-1 text-[10px] text-[#A9C5DC]/60 tabular-nums ${
                   isMine ? 'justify-end' : 'justify-start'
                 }`}
               >
                 <span>
                   {formatTime(msg.createdAtMs)}
-                  {msg.isEdited ? ' · Modifié' : ''}
+                  {msg.isEdited ? ` · ${x.edited}` : ''}
                 </span>
-                {isMine && (onEditMessage || onDeleteMessage) && (
-                  confirmDeleteId === msg.id ? (
-                    <div className="mt-1 flex flex-col gap-1.5 rounded-xl border border-rose-400/35 bg-[#102244] p-2.5 text-xs text-white shadow-lg">
-                      <p className="font-semibold text-rose-200">Supprimer ce message :</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          disabled={Boolean(msg.readAtMs) || deletingId === msg.id}
-                          title={
-                            msg.readAtMs
-                              ? 'Déjà lu : suppression des deux côtés impossible'
-                              : 'Supprimer pour tout le monde'
-                          }
-                          onClick={async () => {
-                            if (!onDeleteMessage) return;
-                            setDeletingId(msg.id);
-                            try {
-                              await onDeleteMessage(msg, true);
-                              if (editingMessage?.id === msg.id) {
-                                setEditingMessage(null);
-                                setDraft('');
-                              }
-                              setConfirmDeleteId(null);
-                            } finally {
-                              setDeletingId(null);
-                            }
-                          }}
-                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                            msg.readAtMs
-                              ? 'bg-white/5 text-white/30 cursor-not-allowed'
-                              : 'bg-rose-500 text-white hover:bg-rose-400'
-                          }`}
-                        >
-                          Pour tout le monde {msg.readAtMs ? '(Déjà lu)' : ''}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingId === msg.id}
-                          onClick={async () => {
-                            if (!onDeleteMessage) return;
-                            setDeletingId(msg.id);
-                            try {
-                              await onDeleteMessage(msg, false);
-                              if (editingMessage?.id === msg.id) {
-                                setEditingMessage(null);
-                                setDraft('');
-                              }
-                              setConfirmDeleteId(null);
-                            } finally {
-                              setDeletingId(null);
-                            }
-                          }}
-                          className="rounded-lg border border-[#A9C5DC]/30 bg-[#08132B] px-2.5 py-1 text-[11px] font-medium text-[#A9C5DC] hover:text-white"
-                        >
-                          Pour moi
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingId === msg.id}
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="rounded-lg px-2.5 py-1 text-[11px] text-[#A9C5DC]/60 hover:text-white"
-                        >
-                          Annuler
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <span className="inline-flex items-center gap-1">
-                      {onEditMessage && (!msg.readAtMs || serverNowMs - msg.readAtMs <= 120000) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setConfirmDeleteId(null);
-                            setEditingMessage(msg);
-                            setDraft(msg.text);
-                            window.setTimeout(() => textareaRef.current?.focus(), 40);
-                          }}
-                          aria-label="Modifier ce message"
-                          title="Modifier ce message"
-                          className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-1.5 text-[10px] text-[#A9C5DC]/75 transition hover:bg-white/10 hover:text-[#E5CA70]"
-                        >
-                          <Pencil className="h-3 w-3" />
-                          <span>Modifier</span>
-                        </button>
-                      )}
-                      {onDeleteMessage && (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(msg.id)}
-                          aria-label="Supprimer ce message"
-                          title="Supprimer ce message"
-                          className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-1.5 text-[10px] text-[#A9C5DC]/75 transition hover:bg-rose-500/15 hover:text-rose-300"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                          <span>Supprimer</span>
-                        </button>
-                      )}
-                    </span>
-                  )
-                )}
               </div>
             </div>
           );
         })}
+
         {partnerIsTyping && (
           <div className="flex flex-col items-start">
-            <span className="mb-1 px-1 text-[10px] text-[#A9C5DC]/75">
-              {otherTag}
-            </span>
+            <span className="mb-1 px-1 text-[10px] text-[#A9C5DC]/75">{otherTag}</span>
             <div className="rounded-2xl rounded-bl-sm border border-[#D4AF37]/25 bg-[#142B50] px-4 py-2.5 shadow-sm">
-              <DestinaWaitAnimation variant="typing" label="est en train d’écrire…" />
+              <DestinaWaitAnimation variant="typing" label={x.chatTyping} />
             </div>
           </div>
         )}
@@ -592,15 +539,15 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
         )}
         {sending && (
           <div className="mb-2 flex items-center gap-2 px-1 text-[11px] text-[#E5CA70]">
-            <DestinaWaitAnimation variant="inline" label="Envoi en cours" />
-            <span>Envoi du message en cours…</span>
+            <DestinaWaitAnimation variant="inline" label={x.chatSending} />
+            <span>{x.chatSending}</span>
           </div>
         )}
         {dictation.status === 'listening' && (
           <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-rose-400/35 bg-rose-500/12 px-3 py-1.5 text-[11px] text-rose-100">
             <div className="flex items-center gap-2 min-w-0">
               <span className="h-2 w-2 rounded-full bg-rose-400 animate-ping shrink-0" />
-              <span className="truncate">Parlez maintenant… le texte s’écrit automatiquement</span>
+              <span className="truncate">{x.dictating}</span>
             </div>
             <span className="shrink-0 font-semibold tabular-nums">
               0:{String(dictation.secondsElapsed).padStart(2, '0')}
@@ -609,8 +556,8 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
         )}
         {dictation.status === 'transcribing' && (
           <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#D4AF37]/30 bg-[#12264A] px-3 py-1.5 text-[11px] text-[#E5CA70]">
-            <DestinaWaitAnimation variant="inline" label="Transcription en texte" />
-            <span>Transcription de votre voix en texte…</span>
+            <DestinaWaitAnimation variant="inline" label={x.transcribing} />
+            <span>{x.transcribing}</span>
           </div>
         )}
         {editingMessage && (
@@ -618,7 +565,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <Pencil className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate font-medium">
-                Modification du message : « {editingMessage.text} »
+                {x.chatEditingBanner} : « {editingMessage.text} »
               </span>
             </div>
             <button
@@ -627,7 +574,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
                 setEditingMessage(null);
                 setDraft('');
               }}
-              aria-label="Annuler la modification"
+              aria-label={x.cancel}
               className="shrink-0 rounded-lg p-1 text-[#A9C5DC] hover:bg-white/10 hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
@@ -646,6 +593,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
             </button>
           </div>
         )}
+
         <div className="flex items-end gap-2">
           <div className="flex-1 relative">
             <textarea
@@ -657,8 +605,8 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               maxLength={1200}
               placeholder={
                 dictation.status === 'listening'
-                  ? 'Écoute en cours… parlez librement'
-                  : ui.chatPlaceholder || 'Écrire votre réponse…'
+                  ? x.dictating
+                  : ui.chatPlaceholder
               }
               className="block w-full min-h-[46px] max-h-36 overflow-y-auto resize-none rounded-2xl border border-[#A9C5DC]/30 bg-[#12264A] px-4 py-3 text-sm leading-relaxed text-white placeholder-[#A9C5DC]/60 focus:border-[#D4AF37] focus:outline-none"
             />
@@ -666,20 +614,17 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               isWaitingForResponse &&
               dictation.status !== 'listening' && (
                 <div className="pointer-events-none absolute inset-0 flex items-center px-3.5 sm:px-4 overflow-hidden rounded-2xl bg-[#12264A] select-none">
-                  {/* Subtle golden wave shine at bottom */}
                   <div className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-transparent via-[#D4AF37]/60 to-transparent animate-destina-bar-glide" />
-
-                  {/* Cupid shooting heart arrows */}
                   <div className="relative flex items-center w-full min-w-0 pr-1">
-                    {/* Cupid */}
                     <div className="relative z-10 flex items-center shrink-0 animate-destina-cupid">
-                      <span className="text-xl filter drop-shadow-[0_0_8px_rgba(212,175,55,0.7)]" aria-label="Cupidon">
+                      <span
+                        className="text-xl filter drop-shadow-[0_0_8px_rgba(212,175,55,0.7)]"
+                        aria-label="Cupidon"
+                      >
                         👼
                       </span>
                       <span className="text-xs -ml-1 text-[#E5CA70]">🏹</span>
                     </div>
-
-                    {/* Flying heart arrows */}
                     <div className="absolute left-8 flex items-center pointer-events-none">
                       <span className="text-sm filter drop-shadow-[0_0_8px_rgba(244,63,94,0.85)] animate-destina-arrow-1">
                         💘
@@ -690,11 +635,9 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
                         💖
                       </span>
                     </div>
-
-                    {/* Subtle text label */}
                     <div className="ml-10 min-w-0 flex-1 truncate">
                       <span className="text-xs sm:text-sm font-display italic text-[#D4AF37] opacity-95 animate-pulse truncate block">
-                        En attente d’une réponse sur l’océan…
+                        {x.chatWaitingCupid}
                       </span>
                     </div>
                   </div>
@@ -706,16 +649,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               type="button"
               disabled={sending || dictation.status === 'transcribing'}
               onClick={dictation.toggleListening}
-              aria-label={
-                dictation.status === 'listening'
-                  ? 'Arrêter la dictée vocale'
-                  : 'Dicter un message avec le micro'
-              }
-              title={
-                dictation.status === 'listening'
-                  ? 'Terminer la dictée'
-                  : 'Parler pour écrire en texte'
-              }
+              aria-label={dictation.status === 'listening' ? x.dictateStop : x.dictateStart}
               className={`h-[46px] w-[46px] shrink-0 flex items-center justify-center rounded-2xl transition active:scale-95 disabled:opacity-40 ${
                 dictation.status === 'listening'
                   ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 animate-pulse'
@@ -732,17 +666,11 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
           <button
             type="submit"
             disabled={!draft.trim() || sending || dictation.status === 'transcribing'}
-            aria-label={
-              sending
-                ? 'Envoi en cours'
-                : editingMessage
-                ? 'Enregistrer la modification'
-                : ui.chatSend
-            }
+            aria-label={ui.chatSend}
             className="h-[46px] w-[46px] shrink-0 flex items-center justify-center rounded-2xl bg-[#D4AF37] text-[#0A1633] shadow-md transition hover:bg-[#E5CA70] active:scale-95 disabled:opacity-40"
           >
             {sending ? (
-              <DestinaWaitAnimation variant="inline" tone="dark" label="Envoi en cours" />
+              <DestinaWaitAnimation variant="inline" tone="dark" label={x.chatSending} />
             ) : editingMessage ? (
               <Check className="h-4.5 w-4.5" />
             ) : (
@@ -750,29 +678,119 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
             )}
           </button>
         </div>
-        {draft.length > 900 && (
-          <p className="mt-1 text-right text-[10px] text-[#A9C5DC]/70 tabular-nums">
-            {draft.length} / 1200
-          </p>
-        )}
       </form>
+
+      {/* Long-press message action modal */}
+      {actionMenuMessage && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActionMenuMessage(null);
+          }}
+          className="fixed inset-0 z-[85] flex items-end sm:items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-xs rounded-3xl border border-[#D4AF37]/30 bg-[#102244] p-4 shadow-2xl space-y-2">
+            <p className="px-2 pb-1 text-xs text-[#A9C5DC]/85 line-clamp-2 italic">
+              « {actionMenuMessage.text} »
+            </p>
+
+            {canEditActionMsg && (
+              <button
+                type="button"
+                onClick={() => {
+                  const msg = actionMenuMessage;
+                  setActionMenuMessage(null);
+                  setEditingMessage(msg);
+                  setDraft(msg.text);
+                  window.setTimeout(() => textareaRef.current?.focus(), 40);
+                }}
+                className="flex w-full min-h-[44px] items-center gap-3 rounded-2xl bg-[#D4AF37]/16 px-4 text-sm font-semibold text-[#F2CE5B] transition hover:bg-[#D4AF37]/25"
+              >
+                <Pencil className="h-4 w-4 shrink-0" />
+                <span>{x.chatEdit}</span>
+              </button>
+            )}
+
+            {onDeleteMessage && (
+              <>
+                <button
+                  type="button"
+                  disabled={deletingId === actionMenuMessage.id}
+                  onClick={async () => {
+                    const msg = actionMenuMessage;
+                    setDeletingId(msg.id);
+                    try {
+                      await onDeleteMessage(msg, false);
+                      if (editingMessage?.id === msg.id) {
+                        setEditingMessage(null);
+                        setDraft('');
+                      }
+                      setActionMenuMessage(null);
+                    } finally {
+                      setDeletingId(null);
+                    }
+                  }}
+                  className="flex w-full min-h-[44px] items-center gap-3 rounded-2xl border border-[#A9C5DC]/20 bg-[#08132B]/70 px-4 text-sm font-medium text-white transition hover:border-[#A9C5DC]/40 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0 text-[#A9C5DC]" />
+                  <span>{x.chatDeleteForMe}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(actionMenuMessage.readAtMs) || deletingId === actionMenuMessage.id}
+                  onClick={async () => {
+                    const msg = actionMenuMessage;
+                    setDeletingId(msg.id);
+                    try {
+                      await onDeleteMessage(msg, true);
+                      if (editingMessage?.id === msg.id) {
+                        setEditingMessage(null);
+                        setDraft('');
+                      }
+                      setActionMenuMessage(null);
+                    } finally {
+                      setDeletingId(null);
+                    }
+                  }}
+                  className={`flex w-full min-h-[44px] items-center gap-3 rounded-2xl px-4 text-sm font-semibold transition ${
+                    actionMenuMessage.readAtMs
+                      ? 'bg-white/5 text-white/35 cursor-not-allowed'
+                      : 'bg-rose-500 text-white hover:bg-rose-400'
+                  }`}
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    {x.chatDeleteForAll}
+                    {actionMenuMessage.readAtMs ? ` (${x.chatAlreadyRead})` : ''}
+                  </span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setActionMenuMessage(null)}
+              className="w-full min-h-[40px] rounded-2xl text-xs font-medium text-[#A9C5DC] hover:text-white"
+            >
+              {x.cancel}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Early leave confirmation modal */}
       {confirmLeave && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6">
-            <h2 className="font-display text-2xl text-white">Quitter cette rencontre ?</h2>
-            <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">
-              Cette rencontre sera définitivement clôturée sans révélation mutuelle. Une exclusion
-              permanente empêchera vos deux comptes de se recroiser sur DESTINA.
-            </p>
+            <h2 className="font-display text-2xl text-white">{x.chatLeaveTitle}</h2>
+            <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">{x.chatLeaveDesc}</p>
             <div className="mt-5 flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setConfirmLeave(false)}
                 className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 text-xs font-medium text-[#A9C5DC] hover:text-white"
               >
-                Rester
+                {x.chatStay}
               </button>
               <button
                 type="button"
@@ -782,7 +800,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
                 }}
                 className="flex-1 min-h-[44px] rounded-xl bg-rose-500 text-xs font-semibold text-white hover:bg-rose-400"
               >
-                Quitter
+                {ui.chatLeave}
               </button>
             </div>
           </div>

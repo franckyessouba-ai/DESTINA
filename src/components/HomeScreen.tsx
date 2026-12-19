@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Compass,
   HeartHandshake,
   MailOpen,
   Menu,
@@ -20,10 +19,7 @@ import { TRANSLATIONS, type LanguageCode } from '../data/translations';
 import { useUI } from '../context/LanguageContext';
 import type { BibleResourceDoc, BibleSubSection } from '../types/bible';
 import {
-  HOURS_168_MS,
   formatRelativeDate,
-  getCountdownState,
-  USER_STATUS_LABELS,
   type AppScreen,
   type DestinaNotification,
   type DestinaUser,
@@ -64,7 +60,6 @@ const BOTTLE_IMG = '/src/assets/images/destina_bottle_floating_1797354529437.jpg
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   user,
-  activeEncounter,
   activeEncounterCount = 0,
   maxActiveEncounters = 5,
   notifications,
@@ -72,7 +67,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   unreadCommunityCount = 0,
   unreadPrayerCount = 0,
   notifPermission = 'unsupported',
-  serverNowMs,
   isDemoMode,
   isOfflineReader = false,
   onRequestSignIn,
@@ -89,7 +83,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenMenu,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
-  const { ui } = useUI();
+  const { ui, x } = useUI();
   const [notifOpen, setNotifOpen] = useState(false);
   const [verseExpanded, setVerseExpanded] = useState(false);
   const baseVerse = useMemo(() => getEnrichedDailyVerse(currentLang), [currentLang]);
@@ -123,25 +117,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
-  const countdown = activeEncounter
-    ? getCountdownState(
-        (activeEncounter.round || 1) > 1
-          ? Math.max(activeEncounter.startedAtMs, activeEncounter.endsAtMs - HOURS_168_MS)
-          : activeEncounter.startedAtMs,
-        activeEncounter.endsAtMs,
-        serverNowMs,
-        activeEncounter.revealOpensAtMs
-      )
-    : null;
-
-  const statusText = activeEncounter
-    ? activeEncounter.status === 'revealed'
-      ? 'Révélation mutuelle validée'
-      : countdown?.isRevealWindow
-      ? USER_STATUS_LABELS.pending_revelation
-      : USER_STATUS_LABELS.active_encounter
-    : USER_STATUS_LABELS[user.status] || USER_STATUS_LABELS.available;
-
   return (
     <div className="space-y-5 pb-8">
       {/* Minimal Modern Header */}
@@ -153,7 +128,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </h1>
             {isOfflineReader ? (
               <span className="text-[11px] font-medium text-[#A9C5DC]/75">
-                · Lecture hors ligne
+                · {x.offlineReader}
               </span>
             ) : (
               isDemoMode && (
@@ -164,7 +139,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             )}
           </div>
           <p className="text-xs sm:text-sm text-[#A9C5DC]/85 truncate">
-            {ui.hello} {user.firstName} · {t.slogan || 'Laisse Dieu écrire la rencontre.'}
+            {ui.hello} {user.firstName} · {t.slogan}
           </p>
         </div>
 
@@ -175,7 +150,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onClick={onRequestSignIn}
               className="min-h-[44px] rounded-2xl border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-3.5 text-xs font-semibold text-[#E5CA70] transition hover:bg-[#D4AF37]/25"
             >
-              Connexion
+              {x.signIn}
             </button>
           )}
 
@@ -197,8 +172,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <button
               type="button"
               onClick={onOpenMenu}
-              aria-label="Ouvrir le menu"
-              title="Menu"
+              aria-label={x.openMenu}
+              title={x.menuLabel}
               className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/80 text-[#A9C5DC] transition hover:text-white hover:border-[#D4AF37]/45 shrink-0 active:scale-95"
             >
               <Menu className="h-5 w-5" />
@@ -218,24 +193,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover animate-destina-float"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#102244] via-[#102244]/35 to-transparent" />
-            <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between text-xs text-[#A9C5DC]">
-              <span>
-                {ui.statusLabel} : <strong className="text-white font-semibold">{statusText}</strong>
-              </span>
-              {(activeEncounter || activeEncounterCount > 0) && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('bottle')}
-                  className="inline-flex items-center gap-1 text-[#E5CA70] font-semibold hover:underline"
-                >
-                  <Compass className="h-3.5 w-3.5" />
-                  <span>
-                    {t.bottles} ({activeEncounterCount}/{maxActiveEncounters})
-                  </span>
-                </button>
-              )}
-            </div>
+            <div className="absolute inset-0 bg-gradient-to-t from-[#102244] via-[#102244]/25 to-transparent" />
           </div>
 
           <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
@@ -273,12 +231,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <span>
                   {activeEncounterCount >= maxActiveEncounters
                     ? ui.bottleActiveOpenBtn
-                    : waitingBottleCount > 0
-                    ? `${t.receiveBottle || 'Recevoir'} (${waitingBottleCount})`
                     : t.receiveBottle || 'Recevoir une bouteille'}
                 </span>
                 {activeEncounterCount < maxActiveEncounters && waitingBottleCount > 0 && (
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#D4AF37] shrink-0" />
+                  <span className="h-2 w-2 rounded-full bg-[#D4AF37] shrink-0" />
                 )}
               </button>
             </div>
@@ -428,9 +384,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {unreadCommunityCount > 0 && (
-                  <span className="rounded-full bg-[#D4AF37] px-2 py-0.5 text-[10px] font-bold text-[#0A1633] tabular-nums">
-                    +{unreadCommunityCount}
-                  </span>
+                  <span className="h-2 w-2 rounded-full bg-[#D4AF37]" />
                 )}
                 <ChevronRight className="h-4 w-4 text-[#A9C5DC]/70" />
               </div>
@@ -456,9 +410,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {unreadPrayerCount > 0 && (
-                  <span className="rounded-full bg-[#D4AF37] px-2 py-0.5 text-[10px] font-bold text-[#0A1633] tabular-nums">
-                    +{unreadPrayerCount}
-                  </span>
+                  <span className="h-2 w-2 rounded-full bg-[#D4AF37]" />
                 )}
                 <ChevronRight className="h-4 w-4 text-[#A9C5DC]/70" />
               </div>
@@ -485,7 +437,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     onClick={onMarkAllNotificationsRead}
                     className="mt-0.5 text-[11px] font-medium text-[#D4AF37] hover:underline"
                   >
-                    Tout marquer comme lu
+                    {x.markAllRead}
                   </button>
                 )}
               </div>

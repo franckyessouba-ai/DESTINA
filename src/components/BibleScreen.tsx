@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
   CalendarDays,
+  Check,
+  ChevronDown,
   GraduationCap,
-  Heart,
   Library,
   Sparkles,
 } from 'lucide-react';
@@ -54,15 +55,14 @@ interface BibleScreenProps {
 
 const SUB_TABS: {
   id: BibleSubSection;
-  label: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { id: 'reader', label: 'Ma Bible', icon: BookOpen },
-  { id: 'studies', label: 'Études (28)', icon: GraduationCap },
-  { id: 'meditations', label: 'Méditations', icon: Sparkles },
-  { id: 'plans', label: 'Plans (8)', icon: CalendarDays },
-  { id: 'egw', label: 'Ellen G. White', icon: Library },
-  { id: 'library', label: 'Favoris & Notes', icon: Bookmark },
+  { id: 'reader', icon: BookOpen },
+  { id: 'studies', icon: GraduationCap },
+  { id: 'meditations', icon: Sparkles },
+  { id: 'plans', icon: CalendarDays },
+  { id: 'egw', icon: Library },
+  { id: 'library', icon: Bookmark },
 ];
 
 export const BibleScreen: React.FC<BibleScreenProps> = ({
@@ -75,9 +75,11 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
   onNotify,
   externalProgressVersion = 0,
 }) => {
-  const { ui, lang } = useUI();
+  const { ui, x, lang } = useUI();
   const bui = useMemo(() => getBibleUI(lang), [lang]);
   const [subTab, setSubTab] = useState<BibleSubSection>(initialSubSection || 'reader');
+  const [subMenuOpen, setSubMenuOpen] = useState(false);
+  const subMenuRef = useRef<HTMLDivElement>(null);
   const [targetRef, setTargetRef] = useState<BibleReferenceTarget | null>(initialRef || null);
   const [progress, setProgress] = useState<BibleProgressState>(() =>
     uid ? loadLocalBibleProgress(uid) : DEFAULT_BIBLE_PROGRESS
@@ -85,8 +87,26 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
   const [userItems, setUserItems] = useState<BibleUserItem[]>(() =>
     uid ? loadLocalBibleItems(uid) : []
   );
-  const [syncing, setSyncing] = useState(false);
+  const [, setSyncing] = useState(false);
   const [sessionTranslation, setSessionTranslation] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!subMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (subMenuRef.current && !subMenuRef.current.contains(e.target as Node)) {
+        setSubMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSubMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [subMenuOpen]);
 
   // Switch seamlessly to World English Bible when app language is English without forcing a Firestore write
   const effectiveTranslation =
@@ -383,21 +403,30 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
     [persistProgress]
   );
 
-  const readChaptersCount = useMemo(
-    () => Object.values(progress.readChapters).filter(Boolean).length,
-    [progress.readChapters]
-  );
+  const getTabLabel = (id: BibleSubSection): string => {
+    const raw =
+      id === 'reader'
+        ? ui.bibleTabReader
+        : id === 'studies'
+        ? x.bibleStudiesLabel
+        : id === 'meditations'
+        ? ui.bibleTabMeditations
+        : id === 'plans'
+        ? x.biblePlansLabel
+        : id === 'egw'
+        ? ui.bibleTabEgw
+        : ui.bibleTabLibrary;
+    return raw.replace(/\s*\(\d+\)\s*/g, '').trim();
+  };
 
-  const completedStudiesCount = useMemo(
-    () => Object.values(progress.completedStudies).filter(Boolean).length,
-    [progress.completedStudies]
-  );
+  const activeTabMeta = SUB_TABS.find((t) => t.id === subTab) || SUB_TABS[0];
+  const ActiveTabIcon = activeTabMeta.icon;
 
   return (
     <div className="space-y-5 pb-10">
       {/* Serene Hero Banner */}
-      <header className="relative overflow-hidden rounded-3xl border border-[#D4AF37]/25 bg-[#0F2142]">
-        <div className="relative h-36 sm:h-44 overflow-hidden">
+      <header className="relative overflow-visible rounded-3xl border border-[#D4AF37]/25 bg-[#0F2142]">
+        <div className="relative h-36 sm:h-44 overflow-hidden rounded-t-3xl">
           <img
             src={BIBLE_HERO_IMG}
             alt={bui.heroImgAlt}
@@ -405,79 +434,78 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
             className="h-full w-full object-cover object-center"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0A1633] via-[#0A1633]/60 to-[#0A1633]/25" />
-          <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
-                {ui.bibleHeroKicker}
-              </p>
-              <h1 className="mt-0.5 font-display text-3xl sm:text-4xl font-semibold text-white">
-                {ui.bibleTitle}
-              </h1>
-              <p className="text-xs sm:text-sm text-[#A9C5DC]">
-                {ui.bibleSubtitle}
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-xs text-[#A9C5DC] shrink-0">
-              <span className="inline-flex items-center gap-1 rounded-xl border border-[#D4AF37]/30 bg-[#0A1633]/75 px-3 py-1.5 tabular-nums">
-                <BookOpen className="h-3.5 w-3.5 text-[#D4AF37]" />
-                {readChaptersCount} {bui.chShort}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-xl border border-[#D4AF37]/30 bg-[#0A1633]/75 px-3 py-1.5 tabular-nums">
-                <Heart className="h-3.5 w-3.5 text-[#D4AF37]" />
-                {userItems.length}
-              </span>
-              {completedStudiesCount > 0 && (
-                <span className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-[#D4AF37]/30 bg-[#0A1633]/75 px-3 py-1.5 tabular-nums">
-                  <GraduationCap className="h-3.5 w-3.5 text-[#D4AF37]" />
-                  {completedStudiesCount}/28
-                </span>
-              )}
-            </div>
+          <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
+            <p className="text-[11px] uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
+              {ui.bibleHeroKicker}
+            </p>
+            <h1 className="mt-0.5 font-display text-3xl sm:text-4xl font-semibold text-white">
+              {ui.bibleTitle}
+            </h1>
+            <p className="text-xs sm:text-sm text-[#A9C5DC]">
+              {ui.bibleSubtitle}
+            </p>
           </div>
         </div>
 
-        {/* Sub-navigation bar */}
-        <nav
-          aria-label={bui.subNavAria}
-          className="flex items-center gap-1.5 overflow-x-auto border-t border-[#A9C5DC]/15 bg-[#0A1633]/85 px-3 py-2.5 no-scrollbar"
+        {/* Single compact Section dropdown button (closed by default) */}
+        <div
+          ref={subMenuRef}
+          className="relative flex items-center justify-between border-t border-[#A9C5DC]/15 bg-[#0A1633]/85 px-4 py-2.5 rounded-b-3xl"
         >
-          {SUB_TABS.map((t) => {
-            const Icon = t.icon;
-            const active = subTab === t.id;
-            const localizedLabel =
-              t.id === 'reader'
-                ? ui.bibleTabReader
-                : t.id === 'studies'
-                ? ui.bibleTabStudies
-                : t.id === 'meditations'
-                ? ui.bibleTabMeditations
-                : t.id === 'plans'
-                ? ui.bibleTabPlans
-                : t.id === 'egw'
-                ? ui.bibleTabEgw
-                : ui.bibleTabLibrary;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSubTab(t.id)}
-                className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-3.5 text-xs font-medium transition whitespace-nowrap ${
-                  active
-                    ? 'bg-[#D4AF37] text-[#0A1633] font-semibold'
-                    : 'text-[#A9C5DC] hover:bg-[#142B50] hover:text-white'
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setSubMenuOpen((v) => !v)}
+              aria-expanded={subMenuOpen}
+              aria-label={bui.subNavAria}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ${
+                subMenuOpen
+                  ? 'border-[#D4AF37]/70 bg-[#D4AF37]/16 text-[#F2CE5B]'
+                  : 'border-[#A9C5DC]/22 bg-[#102244]/90 text-[#F5D76E] hover:border-[#D4AF37]/50'
+              }`}
+            >
+              <ActiveTabIcon className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]" />
+              <span>
+                {x.bibleSectionLabel} : {getTabLabel(subTab)}
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 text-[#D4AF37] transition-transform duration-200 ${
+                  subMenuOpen ? 'rotate-180' : ''
                 }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{localizedLabel}</span>
-              </button>
-            );
-          })}
-          {syncing && (
-            <span className="ml-auto shrink-0 px-2 text-[11px] text-[#A9C5DC]/70">
-              Sync…
-            </span>
-          )}
-        </nav>
+              />
+            </button>
+
+            {subMenuOpen && (
+              <div className="absolute left-0 mt-2 w-60 rounded-2xl border border-[#D4AF37]/30 bg-[#0D1D3B]/98 p-1.5 shadow-2xl backdrop-blur-md z-30 space-y-0.5">
+                {SUB_TABS.map((t) => {
+                  const Icon = t.icon;
+                  const active = subTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setSubTab(t.id);
+                        setSubMenuOpen(false);
+                      }}
+                      className={`flex w-full min-h-[40px] items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium transition ${
+                        active
+                          ? 'bg-[#D4AF37]/20 text-[#F2CE5B]'
+                          : 'text-[#A9C5DC] hover:bg-white/[0.06] hover:text-white'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5 min-w-0">
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{getTabLabel(t.id)}</span>
+                      </span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       </header>
 
       {/* Active section content */}
