@@ -24,6 +24,9 @@
           "enum": ["Toutes", "Adventiste", "Catholique", "Évangélique", "Protestant", "Orthodoxe", "Autre"]
         },
         "notificationsEnabled": { "type": "boolean" },
+        "termsAccepted": { "type": "boolean" },
+        "ageConfirmed18Plus": { "type": "boolean" },
+        "termsAcceptedAt": { "type": "string", "format": "date-time" },
         "status": {
           "type": "string",
           "enum": ["onboarding", "available", "waiting_bottle", "active_encounter", "pending_revelation", "ended_encounter", "suspended", "banned"]
@@ -48,7 +51,7 @@
         "targetGender": { "type": "string", "enum": ["homme", "femme", "tous"] },
         "targetReason": { "type": "string", "maxLength": 200 },
         "recipientId": { "type": "string", "maxLength": 128 },
-        "content": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "content": { "type": "string", "minLength": 10, "maxLength": 1000 },
         "category": {
           "type": "string",
           "enum": ["Prière", "Témoignage", "Amitié", "Romance chrétienne", "Communication", "Conseil", "Juste parler", "Réflexion biblique", "Encouragement"]
@@ -82,7 +85,7 @@
         "senderGender": { "type": "string", "enum": ["homme", "femme"] },
         "targetGender": { "type": "string", "enum": ["homme", "femme", "tous"] },
         "targetReason": { "type": "string", "maxLength": 200 },
-        "content": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "content": { "type": "string", "minLength": 10, "maxLength": 1000 },
         "category": {
           "type": "string",
           "enum": ["Prière", "Témoignage", "Amitié", "Romance chrétienne", "Communication", "Conseil", "Juste parler", "Réflexion biblique", "Encouragement"]
@@ -106,7 +109,7 @@
         "participantB": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "participants": { "type": "array" },
         "category": { "type": "string", "maxLength": 40 },
-        "openingMessage": { "type": "string", "maxLength": 600 },
+        "openingMessage": { "type": "string", "maxLength": 1000 },
         "sharedConfessionA": { "type": "string", "maxLength": 40 },
         "status": { "type": "string", "enum": ["active", "revealed", "closed", "expired"] },
         "decisionA": { "type": "string", "enum": ["pending", "accept", "continue_anonymous", "decline"] },

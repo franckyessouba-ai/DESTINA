@@ -1,15 +1,41 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { browserLocalPersistence, getAuth, GoogleAuthProvider, setPersistence } from 'firebase/auth';
 import {
   doc,
+  enableNetwork,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import defaultFirebaseConfig from '../../firebase-applet-config.json';
+import { hasAcceptedAnalytics } from './consent';
+
+const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
+
+const readEnv = (key: string): string => {
+  const val = env[key];
+  return typeof val === 'string' ? val.trim() : '';
+};
+
+const firebaseConfig = {
+  apiKey: readEnv('VITE_FIREBASE_API_KEY') || defaultFirebaseConfig.apiKey,
+  authDomain: readEnv('VITE_FIREBASE_AUTH_DOMAIN') || defaultFirebaseConfig.authDomain,
+  projectId: readEnv('VITE_FIREBASE_PROJECT_ID') || defaultFirebaseConfig.projectId,
+  storageBucket: readEnv('VITE_FIREBASE_STORAGE_BUCKET') || defaultFirebaseConfig.storageBucket,
+  messagingSenderId: readEnv('VITE_FIREBASE_MESSAGING_SENDER_ID') || defaultFirebaseConfig.messagingSenderId,
+  appId: readEnv('VITE_FIREBASE_APP_ID') || defaultFirebaseConfig.appId,
+  measurementId: readEnv('VITE_FIREBASE_MEASUREMENT_ID') || undefined,
+};
+
+const envDatabaseId = readEnv('VITE_FIREBASE_DATABASE_ID');
+const isDefaultPlaceholderDb = !envDatabaseId || /^\(?default\)?$/i.test(envDatabaseId);
+const databaseId = isDefaultPlaceholderDb
+  ? defaultFirebaseConfig.firestoreDatabaseId
+  : envDatabaseId;
 
 const app = initializeApp(firebaseConfig);
 
@@ -18,20 +44,76 @@ try {
   firestoreInstance = initializeFirestore(
     app,
     {
+      experimentalAutoDetectLongPolling: true,
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager(),
       }),
     },
-    firebaseConfig.firestoreDatabaseId
+    databaseId
   );
 } catch {
-  firestoreInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  try {
+    firestoreInstance = initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+        localCache: memoryLocalCache(),
+      },
+      databaseId
+    );
+  } catch {
+    firestoreInstance = getFirestore(app, databaseId);
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    void enableNetwork(firestoreInstance).catch(() => {
+      // Ignore transient network toggle errors
+    });
+  });
 }
 
 export const db = firestoreInstance;
 export const auth = getAuth(app);
+// Persist auth sessions across reloads and offline launches (Cases 1 & 3)
+setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Ignore in restricted environments where persistence is unavailable
+});
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+let firebaseAnalyticsInstance: import('firebase/analytics').Analytics | null = null;
+let firebaseAnalyticsAttempted = false;
+
+export async function initFirebaseAnalyticsIfConsented(): Promise<void> {
+  if (!hasAcceptedAnalytics()) return;
+  if (!firebaseConfig.measurementId) return;
+  if (firebaseAnalyticsInstance || firebaseAnalyticsAttempted) return;
+  firebaseAnalyticsAttempted = true;
+  try {
+    const analyticsMod = await import('firebase/analytics');
+    const supported = await analyticsMod.isSupported();
+    if (!supported) return;
+    firebaseAnalyticsInstance = analyticsMod.getAnalytics(app);
+  } catch {
+    // Analytics stays disabled cleanly if unsupported or blocked
+  }
+}
+
+export async function logSafeAnalyticsEvent(
+  eventName: string,
+  params?: Record<string, string | number | boolean>
+): Promise<void> {
+  if (!hasAcceptedAnalytics() || !firebaseAnalyticsInstance) return;
+  try {
+    const analyticsMod = await import('firebase/analytics');
+    analyticsMod.logEvent(firebaseAnalyticsInstance, eventName, params);
+  } catch {
+    // Never break UX on analytics failure
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -100,18 +182,83 @@ export function isQuotaError(error: unknown): boolean {
   return msg.toLowerCase().includes('quota exceeded') || msg.toLowerCase().includes('resource-exhausted');
 }
 
+function isOfflineFirestoreError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const lower = error.message.toLowerCase();
+  return lower.includes('the client is offline') || lower.includes('client is offline');
+}
+
 export async function testConnection(): Promise<boolean> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Vérifiez votre configuration Firebase : client hors ligne.');
-      return false;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return false;
+  }
+
+  if (!firebaseConfig.projectId || !firebaseConfig.apiKey || !databaseId) {
+    console.error('Configuration Firebase incomplète (projectId, apiKey ou databaseId manquant).');
+    return false;
+  }
+
+  const probe = async (): Promise<boolean> => {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      return true;
+    } catch (error) {
+      if (isOfflineFirestoreError(error)) {
+        return false;
+      }
+      // Permission denied on default-deny test doc confirms server reachability
+      return true;
     }
-    // Permission denied on default-deny test doc confirms server reachability
+  };
+
+  if (await probe()) {
     return true;
   }
+
+  // Wait briefly for IndexedDB/WebChannel handshake and retry once with network explicitly enabled
+  try {
+    await enableNetwork(db);
+  } catch {
+    // ignore transient enableNetwork failure
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return false;
+  }
+  if (await probe()) {
+    return true;
+  }
+
+  // Distinguish an actual invalid Firebase config from a transient browser/proxy WebChannel issue
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const url =
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}` +
+      `/databases/${encodeURIComponent(databaseId)}/documents/test/connection` +
+      `?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const res = await fetch(url, { method: 'GET', signal: controller.signal });
+    clearTimeout(timer);
+
+    if (res.status === 404) {
+      console.error(`Base Firestore introuvable (${databaseId}) pour le projet ${firebaseConfig.projectId}.`);
+      return false;
+    }
+    if (res.status === 400) {
+      console.error('Clé API ou configuration Firebase invalide.');
+      return false;
+    }
+    // 200 or 403 proves the project, database, and API key are valid and reachable
+    if (res.status === 200 || res.status === 403) {
+      return true;
+    }
+  } catch {
+    // Device cannot reach Firestore over HTTPS right now (offline/firewall)
+    return false;
+  }
+
+  return false;
 }
 
 export const ADMIN_EMAIL = '066509602f@gmail.com';

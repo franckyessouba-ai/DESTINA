@@ -88,6 +88,7 @@ interface BottleScreenProps {
   onSubmitDecision: (decision: 'accept' | 'continue_anonymous' | 'decline') => Promise<void>;
   onLeaveEarly: () => Promise<void>;
   onReportEncounter: (encounter: EncounterRecord) => void;
+  onBlockEncounter?: (encounter: EncounterRecord) => Promise<void>;
   onSimulateDay4?: () => void;
   partnerIsTyping?: boolean;
   onTypingChange?: (isTyping: boolean) => void;
@@ -96,7 +97,7 @@ interface BottleScreenProps {
 const SHORE_IMG = '/src/assets/images/destina_shore_arrival_1797354529896.jpg';
 const BOTTLE_IMG = '/src/assets/images/destina_bottle_floating_1797354529437.jpg';
 
-const MAX_LEN = 600;
+const MAX_LEN = 1000;
 const MIN_LEN = 10;
 
 export const BottleScreen: React.FC<BottleScreenProps> = ({
@@ -133,6 +134,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   onSubmitDecision,
   onLeaveEarly,
   onReportEncounter,
+  onBlockEncounter,
   onSimulateDay4,
   partnerIsTyping = false,
   onTypingChange,
@@ -574,6 +576,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
             onSubmitDecision={onSubmitDecision}
             onLeaveEarly={onLeaveEarly}
             onReportEncounter={() => onReportEncounter(selectedEncounter)}
+            onBlockUser={onBlockEncounter ? () => onBlockEncounter(selectedEncounter) : undefined}
             onSimulateDay4={isDemoMode ? onSimulateDay4 : undefined}
           />
         </div>

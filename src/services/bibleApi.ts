@@ -1,4 +1,5 @@
 import { getBookByNr, getTranslationById } from '../data/bibleBooks';
+import { readIdbChapter, searchIdbBible, writeIdbChapter } from '../lib/bibleIdb';
 import type { BibleChapterData, BibleSearchResult } from '../types/bible';
 
 const CACHE_KEY_PREFIX = 'destina_bible_ch_';
@@ -211,6 +212,8 @@ export async function fetchBibleChapter(
   const book = getBookByNr(bookNr);
 
   if (!options?.forceRefresh) {
+    const idbCached = await readIdbChapter(translation.id, book.nr, chapter);
+    if (idbCached) return idbCached;
     const cached = readCachedChapter(translation.id, book.nr, chapter);
     if (cached) return cached;
   }
@@ -269,8 +272,11 @@ export async function fetchBibleChapter(
     };
 
     writeCachedChapter(chapterData);
+    void writeIdbChapter(chapterData);
     return chapterData;
   } catch (err) {
+    const idbFallback = await readIdbChapter(translation.id, book.nr, chapter);
+    if (idbFallback) return idbFallback;
     const fallback = readCachedChapter(translation.id, book.nr, chapter);
     if (fallback) return fallback;
     const starter = await readStarterChapter(translation.id, book.nr, chapter);
@@ -337,6 +343,20 @@ export async function searchBibleKeywords(
     .replace(/[\u0300-\u036f]/g, '');
   const localResults: BibleSearchResult[] = [];
   const seenVerseKeys = new Set<string>();
+
+  try {
+    const idbMatches = await searchIdbBible(translation.id, normalizedQuery, 25);
+    for (const m of idbMatches) {
+      const vKey = `${m.bookNr}_${m.chapter}_${m.verse}`;
+      if (!seenVerseKeys.has(vKey)) {
+        seenVerseKeys.add(vKey);
+        localResults.push(m);
+      }
+    }
+    if (localResults.length >= 25) return { results: localResults, source: 'cache' };
+  } catch {
+    // Continue to localStorage/starter fallback
+  }
 
   try {
     const rawIdx = localStorage.getItem(CACHE_INDEX_KEY);

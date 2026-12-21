@@ -9,13 +9,18 @@ import {
 import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { AlertTriangle, Award, CheckCircle2, Info, Megaphone, Menu, X } from 'lucide-react';
 import { AppMenuDrawer } from './components/AppMenuDrawer';
+import { CommunityRulesModal, hasAcceptedCommunityRules } from './components/CommunityRulesModal';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { DestinaWaitAnimation } from './components/DestinaWaitAnimation';
 import { HomeScreen } from './components/HomeScreen';
+import { LegalPageView, NotFoundPage, type LegalPageKind } from './components/LegalPages';
 import { NavigationBar } from './components/NavigationBar';
 import { OceanBackdrop } from './components/OceanBackdrop';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ReportModal } from './components/ReportModal';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import { logSafeAnalyticsEvent } from './lib/firebase';
+import { startBibleOfflineSync } from './services/bibleOfflineSync';
 
 const AdminScreen = lazy(() =>
   import('./components/AdminScreen').then((m) => ({ default: m.AdminScreen }))
@@ -31,6 +36,9 @@ const BottleScreen = lazy(() =>
 );
 const CommunityWallScreen = lazy(() =>
   import('./components/CommunityWallScreen').then((m) => ({ default: m.CommunityWallScreen }))
+);
+const CreationsScreen = lazy(() =>
+  import('./components/CreationsScreen').then((m) => ({ default: m.CreationsScreen }))
 );
 const MySpaceScreen = lazy(() =>
   import('./components/MySpaceScreen').then((m) => ({ default: m.MySpaceScreen }))
@@ -157,6 +165,7 @@ import {
   getOrRestoreEncounterForBottle,
   getRevealedEncounter,
   createPendingUserProfile,
+  blockUser,
   getUserProfile,
   launchBottle,
   leaveEncounterEarly,
@@ -278,7 +287,6 @@ export default function App() {
 
   // Auth & Boot state
   const [authReady, setAuthReady] = useState(false);
-  const [showSplash, setShowSplash] = useState(true);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<DestinaUser | null>(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
@@ -286,18 +294,179 @@ export default function App() {
   const [showAuth, setShowAuth] = useState(false);
   const [authIntent, setAuthIntent] = useState<'launch' | 'receive' | 'general'>('general');
   const [profileLoadError, setProfileLoadError] = useState(false);
+  const [legalPage, setLegalPage] = useState<LegalPageKind | null>(null);
+  const [creationsOpen, setCreationsOpen] = useState(false);
+  const [isNotFoundRoute, setIsNotFoundRoute] = useState(false);
+  const [showRulesModal, setShowRulesModal] = useState<boolean>(() => !hasAcceptedCommunityRules());
   const authIntentRef = useRef(authIntent);
   authIntentRef.current = authIntent;
+  const pendingProtectedPathRef = useRef<string | null>(null);
   const isOnline = useOnlineStatus();
 
+  // Read initial pathname once to classify public, legal, protected, or 404 routes
+  const initialPathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const [screen, setScreen] = useState<AppScreen>(() => {
+    if (initialPathname === '/bible') return 'bible';
+    if (initialPathname === '/bottle') return 'bottle';
+    if (initialPathname === '/chat') return 'chat';
+    if (initialPathname === '/prayer-wall') return 'prayers';
+    if (initialPathname === '/community') return 'community';
+    if (initialPathname === '/space') return 'space';
+    if (initialPathname === '/admin') return 'admin';
+    return 'home';
+  });
+
+  // Trigger silent background Bible download for offline reading without blocking startup
   useEffect(() => {
-    const offline = typeof navigator !== 'undefined' && !navigator.onLine;
-    const timer = window.setTimeout(() => setShowSplash(false), offline ? 700 : 1600);
+    const timer = window.setTimeout(() => {
+      void startBibleOfflineSync('ls1910');
+    }, 1500);
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Navigation
-  const [screen, setScreen] = useState<AppScreen>('home');
+  // Resolve legal / 404 / protected routes on mount
+  useEffect(() => {
+    const p = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+    if (p === '/mentions-legales') {
+      setLegalPage('mentions-legales');
+      return;
+    }
+    if (p === '/confidentialite') {
+      setLegalPage('confidentialite');
+      return;
+    }
+    if (p === '/cgu') {
+      setLegalPage('cgu');
+      return;
+    }
+    if (p === '/mes-creations') {
+      setCreationsOpen(true);
+      return;
+    }
+    const knownPaths = new Set([
+      '/',
+      '/welcome',
+      '/home',
+      '/bible',
+      '/mes-creations',
+      '/bottle',
+      '/chat',
+      '/prayer-wall',
+      '/community',
+      '/space',
+      '/admin',
+      '/login',
+      '/signup',
+    ]);
+    if (!knownPaths.has(p)) {
+      setIsNotFoundRoute(true);
+      return;
+    }
+    const protectedPaths = new Set(['/bottle', '/chat', '/prayer-wall', '/community', '/space', '/admin']);
+    if (protectedPaths.has(p)) {
+      pendingProtectedPathRef.current = p;
+      try {
+        sessionStorage.setItem('destina_intended_path', p);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (p === '/login') {
+      setAuthIntent('general');
+      setShowAuth(true);
+    } else if (p === '/signup') {
+      setAuthIntent('launch');
+      setShowAuth(true);
+    }
+  }, []);
+
+  // Navigation helper for legal pages & dynamic per-page SEO title/description
+  const openLegalPage = useCallback((kind: LegalPageKind) => {
+    setLegalPage(kind);
+    setIsNotFoundRoute(false);
+    try {
+      window.history.pushState({ destinaLegal: kind }, '', `/${kind}`);
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  const closeLegalPage = useCallback(() => {
+    setLegalPage(null);
+    const target = userProfile ? (screen === 'home' ? '/home' : `/${screen === 'prayers' ? 'prayer-wall' : screen}`) : '/welcome';
+    try {
+      window.history.pushState({ destinaScreen: screen }, '', target);
+    } catch {
+      // ignore history errors
+    }
+  }, [userProfile, screen]);
+
+  const openCreationsPage = useCallback(() => {
+    setLegalPage(null);
+    setIsNotFoundRoute(false);
+    setCreationsOpen(true);
+    try {
+      window.history.pushState({ destinaCreations: true }, '', '/mes-creations');
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  const closeCreationsPage = useCallback(() => {
+    setCreationsOpen(false);
+    const target = userProfile
+      ? screen === 'home'
+        ? '/home'
+        : `/${screen === 'prayers' ? 'prayer-wall' : screen}`
+      : '/welcome';
+    try {
+      window.history.pushState({ destinaScreen: screen }, '', target);
+    } catch {
+      // ignore history errors
+    }
+  }, [userProfile, screen]);
+
+  // Dynamic document title & safe analytics page tracking (only active if user consented)
+  useEffect(() => {
+    const base = 'Destina - Laisse Dieu écrire la rencontre.';
+    let title = base;
+    let desc =
+      'Application chrétienne de rencontres anonymes par bouteilles à la mer pendant 7 jours, mur communautaire, mur de prière et Bible hors-ligne.';
+    if (isNotFoundRoute) {
+      title = 'Page introuvable · Destina';
+    } else if (creationsOpen) {
+      title = 'Mes créations · Destina';
+      desc =
+        'Découvrez d’autres expériences numériques imaginées et développées par le créateur de Destina.';
+    } else if (legalPage === 'mentions-legales') {
+      title = 'Mentions légales · Destina';
+    } else if (legalPage === 'confidentialite') {
+      title = 'Politique de confidentialité · Destina';
+    } else if (legalPage === 'cgu') {
+      title = 'Conditions générales d’utilisation · Destina';
+    } else if (!userProfile) {
+      title = showAuth ? 'Connexion · Destina' : base;
+    } else if (screen === 'bible') {
+      title = 'La Bible hors-ligne · Destina';
+      desc = 'Lisez la Bible gratuitement sans compte et sans connexion Internet dans Destina.';
+    } else if (screen === 'bottle' || screen === 'chat') {
+      title = 'Bouteilles anonymes · Destina';
+    } else if (screen === 'prayers') {
+      title = 'Mur de prière · Destina';
+    } else if (screen === 'community') {
+      title = 'Mur communautaire · Destina';
+    } else if (screen === 'space') {
+      title = 'Mon espace · Destina';
+    }
+    document.title = title;
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute('content', desc);
+    void logSafeAnalyticsEvent('screen_view', {
+      screen_name: creationsOpen
+        ? 'mes-creations'
+        : legalPage || (isNotFoundRoute ? '404' : !userProfile ? 'welcome' : screen),
+    });
+  }, [screen, legalPage, creationsOpen, isNotFoundRoute, userProfile, showAuth]);
   const [bottleTab, setBottleTab] = useState<BottleViewMode>('hub');
   const [menuOpen, setMenuOpen] = useState(false);
   const [spaceSubViewRequest, setSpaceSubViewRequest] = useState<{
@@ -351,27 +520,42 @@ export default function App() {
     updatedAtMs: number;
   }>({ encounterId: '', isTyping: false, updatedAtMs: 0 });
 
-  // Handle mobile swipe-to-go-back / browser back gestures to avoid exiting app from chat/subscreens
+  // Sync browser back/forward navigation with Destina screens & legal routes
   useEffect(() => {
-    window.history.replaceState({ destinaRoot: true }, '');
-
-    const handlePopState = (e: PopStateEvent) => {
+    const handlePopState = () => {
+      const p = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+      if (p === '/mentions-legales' || p === '/confidentialite' || p === '/cgu') {
+        setLegalPage(p.slice(1) as LegalPageKind);
+        setCreationsOpen(false);
+        setIsNotFoundRoute(false);
+        return;
+      }
+      if (p === '/mes-creations') {
+        setCreationsOpen(true);
+        setLegalPage(null);
+        setIsNotFoundRoute(false);
+        return;
+      }
+      setCreationsOpen(false);
+      setLegalPage(null);
+      setIsNotFoundRoute(false);
       if (chatOpen) {
         setChatOpen(false);
-        window.history.pushState({ destinaRoot: true }, '');
-        e.preventDefault();
-      } else if (screen !== 'home') {
-        setScreen('home');
-        window.history.pushState({ destinaRoot: true }, '');
-        e.preventDefault();
-      } else {
-        window.history.pushState({ destinaRoot: true }, '');
+        return;
       }
+      if (p === '/bible') setScreen('bible');
+      else if (p === '/bottle') setScreen('bottle');
+      else if (p === '/chat') setScreen('chat');
+      else if (p === '/prayer-wall') setScreen('prayers');
+      else if (p === '/community') setScreen('community');
+      else if (p === '/space') setScreen('space');
+      else if (p === '/admin') setScreen('admin');
+      else if (p === '/home' || p === '/' || p === '/welcome') setScreen('home');
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [chatOpen, screen]);
+  }, [chatOpen]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [lastMessagesByEncounter, setLastMessagesByEncounter] = useState<
     Record<string, ChatMessage | undefined>
@@ -585,7 +769,28 @@ export default function App() {
           writeCachedProfile(prof);
           if (prof && prof.status !== 'onboarding') {
             setShowAuth(false);
-            if (authIntentRef.current === 'launch') {
+            let intended: string | null = pendingProtectedPathRef.current;
+            if (!intended) {
+              try {
+                intended = sessionStorage.getItem('destina_intended_path');
+              } catch {
+                // ignore storage errors
+              }
+            }
+            if (intended) {
+              pendingProtectedPathRef.current = null;
+              try {
+                sessionStorage.removeItem('destina_intended_path');
+              } catch {
+                // ignore storage errors
+              }
+              if (intended === '/bottle') setScreen('bottle');
+              else if (intended === '/chat') setScreen('chat');
+              else if (intended === '/prayer-wall') setScreen('prayers');
+              else if (intended === '/community') setScreen('community');
+              else if (intended === '/space') setScreen('space');
+              else if (intended === '/admin') setScreen('admin');
+            } else if (authIntentRef.current === 'launch') {
               setBottleTab('write');
               setScreen('bottle');
             } else if (authIntentRef.current === 'receive') {
@@ -602,9 +807,29 @@ export default function App() {
         const lastCached =
           typeof navigator !== 'undefined' && !navigator.onLine ? readLastCachedProfile() : null;
         if (lastCached) {
+          // Case 3: offline with persisted session → restore cached profile to Home/Bible
           setUserProfile(lastCached);
         } else {
           setUserProfile(null);
+          // Unauthenticated direct access to a protected route redirects to Login & remembers URL
+          const curPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+          if (
+            curPath === '/bottle' ||
+            curPath === '/chat' ||
+            curPath === '/prayer-wall' ||
+            curPath === '/community' ||
+            curPath === '/space' ||
+            curPath === '/admin'
+          ) {
+            pendingProtectedPathRef.current = curPath;
+            try {
+              sessionStorage.setItem('destina_intended_path', curPath);
+            } catch {
+              // ignore storage errors
+            }
+            setAuthIntent('general');
+            setShowAuth(true);
+          }
         }
       }
       window.clearTimeout(safetyTimer);
@@ -1622,11 +1847,8 @@ export default function App() {
     [showToast]
   );
 
-  // If the app opens completely offline with no signed-in or cached user, enter offline Accueil automatically
-  useEffect(() => {
-    if (!authReady || isOnline || fbUser || userProfile || showAuth || profileLoadError) return;
-    enterOfflineReadingMode('home');
-  }, [authReady, isOnline, fbUser, userProfile, showAuth, profileLoadError, enterOfflineReadingMode]);
+  // Case 4: offline with NO existing session MUST still show Welcome with the 2 clear choices
+  // (Bible offline without account / Sign in), so no auto-bypass into offlineReader here.
 
   // Actions: Bottles
   const handleLaunchBottle = async (payload: {
@@ -2757,11 +2979,63 @@ export default function App() {
   };
 
   const handleNavigate = (target: AppScreen, bTab?: BottleViewMode) => {
+    if (isOfflineReader && target !== 'home' && target !== 'bible') {
+      const targetPath = target === 'prayers' ? '/prayer-wall' : `/${target}`;
+      pendingProtectedPathRef.current = targetPath;
+      try {
+        sessionStorage.setItem('destina_intended_path', targetPath);
+      } catch {
+        // ignore storage errors
+      }
+      setIsDemoMode(false);
+      setIsOfflineReader(false);
+      setUserProfile(null);
+      setAuthIntent('general');
+      setShowAuth(true);
+      return;
+    }
     if (target === 'bottle') {
       setBottleTab(bTab || 'hub');
       if (bTab) setChatOpen(false);
     }
+    setLegalPage(null);
+    setIsNotFoundRoute(false);
     setScreen(target);
+    const urlPath =
+      target === 'prayers' ? '/prayer-wall' : target === 'home' ? '/home' : `/${target}`;
+    try {
+      if (window.location.pathname !== urlPath) {
+        window.history.pushState({ destinaScreen: target }, '', urlPath);
+      }
+    } catch {
+      // ignore history errors
+    }
+  };
+
+  const handleBlockFromEncounter = async (enc: EncounterRecord) => {
+    if (!userProfile) return;
+    const otherUid = enc.participantA === userProfile.uid ? enc.participantB : enc.participantA;
+    if (!otherUid) return;
+    setBlockedIds((prev) => Array.from(new Set([...prev, otherUid])));
+    setChatOpen(false);
+    setEncounters((prev) => prev.filter((item) => item.id !== enc.id));
+    setPrayerRequests((prev) => prev.filter((req) => req.authorId !== otherUid));
+    if (!isDemoMode) {
+      await blockUser(userProfile.uid, otherUid);
+      await leaveEncounterEarly(enc, userProfile.uid, false).catch(() => {});
+    }
+    showToast('Utilisateur bloqué. Aucun futur échange possible.', 'info');
+  };
+
+  const handleBlockFromPrayer = async (req: PrayerRequest) => {
+    if (!userProfile || !req.authorId || req.authorId === userProfile.uid) return;
+    const otherUid = req.authorId;
+    setBlockedIds((prev) => Array.from(new Set([...prev, otherUid])));
+    setPrayerRequests((prev) => prev.filter((item) => item.authorId !== otherUid));
+    if (!isDemoMode) {
+      await blockUser(userProfile.uid, otherUid);
+    }
+    showToast('Utilisateur bloqué. Ses contenus sont masqués.', 'info');
   };
 
   const handleEnableDeviceNotifications = useCallback(async () => {
@@ -2967,37 +3241,61 @@ export default function App() {
     publishedBibleResources.find((r) => r.type === 'daily_verse') ||
     null;
 
-  // Opening / Loading Splash with starry night ocean & subtle SEILAH mark
-  if (!authReady || showSplash) {
+  // Public "Mes créations" showcase (accessible without login)
+  if (creationsOpen) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#0A1633] flex items-center justify-center"><ScreenLoadingFallback /></div>}>
+        <CreationsScreen onBack={closeCreationsPage} />
+        <CookieConsentBanner onOpenPrivacy={() => { setCreationsOpen(false); openLegalPage('confidentialite'); }} />
+      </Suspense>
+    );
+  }
+
+  // Legal pages & 404 route (accessible whether signed in or not)
+  if (legalPage) {
+    return (
+      <>
+        <LegalPageView
+          kind={legalPage}
+          onBack={closeLegalPage}
+          onNavigateLegal={openLegalPage}
+        />
+        <CookieConsentBanner onOpenPrivacy={() => openLegalPage('confidentialite')} />
+      </>
+    );
+  }
+
+  if (isNotFoundRoute) {
+    return (
+      <>
+        <NotFoundPage
+          onGoHome={() => {
+            setIsNotFoundRoute(false);
+            setScreen('home');
+            try {
+              window.history.pushState({ destinaScreen: 'home' }, '', userProfile ? '/home' : '/');
+            } catch {
+              // ignore history errors
+            }
+          }}
+        />
+        <CookieConsentBanner onOpenPrivacy={() => openLegalPage('confidentialite')} />
+      </>
+    );
+  }
+
+  // Case 1 & 3 minimal loader: only "Destina..." until auth session check resolves
+  if (!authReady) {
     return (
       <div
-        onClick={() => setShowSplash(false)}
-        className="relative min-h-screen w-full overflow-hidden bg-[#0A1633] flex flex-col items-center justify-center text-white cursor-pointer select-none"
+        role="status"
+        aria-live="polite"
+        className="relative min-h-screen w-full overflow-hidden bg-[#0A1633] flex flex-col items-center justify-center text-white select-none"
       >
-        <OceanBackdrop imageSrc={OCEAN_IMG} intensity="hero" />
-
-        <div className="relative z-10 flex flex-col items-center text-center px-6 animate-destina-float">
-          <span className="font-display text-5xl sm:text-6xl font-semibold tracking-[0.22em] text-[#D4AF37]">
-            DESTINA
-          </span>
-          <p className="mt-3 font-display text-lg sm:text-xl italic text-[#A9C5DC]">
-            Laisse Dieu écrire la rencontre.
-          </p>
-          <div className="mt-6">
-            <DestinaWaitAnimation variant="inline" label="Préparation en cours" />
-          </div>
-        </div>
-
-        <div className="fixed z-10 bottom-10 inset-x-0 flex flex-col items-center gap-1.5 opacity-80">
-          <span className="text-[10px] uppercase tracking-[0.2em] text-[#A9C5DC]/65">
-            Une création
-          </span>
-          <img
-            src="/seilah-logo.png"
-            alt="SEILAH — marque déposée"
-            className="h-7 w-auto object-contain mix-blend-screen"
-          />
-        </div>
+        <OceanBackdrop imageSrc={OCEAN_IMG} intensity="subtle" />
+        <p className="relative z-10 font-display text-4xl sm:text-5xl font-semibold tracking-[0.22em] text-[#D4AF37] animate-pulse">
+          Destina...
+        </p>
       </div>
     );
   }
@@ -3104,14 +3402,16 @@ export default function App() {
           }}
           onEnterOfflineHome={() => {
             setShowAuth(false);
-            enterOfflineReadingMode('home');
+            enterOfflineReadingMode('bible');
           }}
+          onOpenLegal={openLegalPage}
         />
+        <CookieConsentBanner onOpenPrivacy={() => openLegalPage('confidentialite')} />
       </Suspense>
     );
   }
 
-  // Welcome Screen (unauthenticated landing)
+  // Cases 2 & 4: Welcome Screen (unauthenticated landing — online or offline)
   if (!userProfile) {
     return (
       <>
@@ -3122,8 +3422,11 @@ export default function App() {
             setShowAuth(true);
           }}
           onEnterDemo={enterDemoMode}
-          onEnterOfflineHome={(target) => enterOfflineReadingMode(target || 'home')}
+          onEnterOfflineHome={(target) => enterOfflineReadingMode(target || 'bible')}
+          onOpenLegal={openLegalPage}
+          onOpenCreations={openCreationsPage}
         />
+        <CookieConsentBanner onOpenPrivacy={() => openLegalPage('confidentialite')} />
       </>
     );
   }
@@ -3313,6 +3616,7 @@ export default function App() {
                     targetId: enc.id,
                   })
                 }
+                onBlockEncounter={handleBlockFromEncounter}
                 onSimulateDay4={isDemoMode ? handleSimulateDay4 : undefined}
                 partnerIsTyping={
                   Boolean(selectedEncounter?.id) &&
@@ -3400,6 +3704,7 @@ export default function App() {
                     targetId: req.id,
                   })
                 }
+                onBlockRequest={handleBlockFromPrayer}
               />
             )}
 
@@ -3498,6 +3803,8 @@ export default function App() {
                 currentLang={currentLang}
                 onSelectLang={setCurrentLang}
                 onNavigate={handleNavigate}
+                onOpenLegal={openLegalPage}
+                onOpenCreations={openCreationsPage}
                 initialSubView={spaceSubViewRequest}
               />
             )}
@@ -3673,6 +3980,7 @@ export default function App() {
         onOpenAdmin={() => {
           setScreen('admin');
         }}
+        onOpenCreations={openCreationsPage}
       />
 
       {/* Toast */}
@@ -3692,6 +4000,14 @@ export default function App() {
           </button>
         </div>
       )}
+      {/* First-launch 3 community rules modal */}
+      <CommunityRulesModal
+        open={showRulesModal}
+        onConfirm={() => setShowRulesModal(false)}
+      />
+
+      {/* Consent-gated analytics banner */}
+      <CookieConsentBanner onOpenPrivacy={() => openLegalPage('confidentialite')} />
     </div>
     </LanguageProvider>
   );

@@ -17,11 +17,12 @@ interface ReportModalProps {
 }
 
 const REASONS = [
-  'Propos irrespectueux ou offensants',
-  'Tentative de contournement de l’anonymat',
-  'Harcèlement ou pression',
-  'Spam ou sollicitation',
+  'Harcèlement',
+  'Insultes',
   'Contenu inapproprié',
+  'Sollicitation financière',
+  'Spam',
+  'Autre',
 ];
 
 export const ReportModal: React.FC<ReportModalProps> = ({

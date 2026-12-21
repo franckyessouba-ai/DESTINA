@@ -54,6 +54,13 @@ service cloud.firestore {
         && (targetGender == 'tous' || (targetGender == recipientGender && senderGender != recipientGender));
     }
 
+    function isBlockedBetween(uidA, uidB) {
+      return exists(/databases/$(database)/documents/blocked_users/$(uidA + '_' + uidB))
+        || exists(/databases/$(database)/documents/blocked_users/$(uidB + '_' + uidA))
+        || exists(/databases/$(database)/documents/encounter_exclusions/$(uidA + '_' + uidB))
+        || exists(/databases/$(database)/documents/encounter_exclusions/$(uidB + '_' + uidA));
+    }
+
     function isValidConfession(val) {
       return val in ['Adventiste', 'Catholique', 'Évangélique', 'Protestant', 'Orthodoxe', 'Autre', 'Je préfère ne pas préciser'];
     }
@@ -97,7 +104,7 @@ service cloud.firestore {
     // --- Validation Blueprints (Anti-Update-Gap) ---
     function isValidUser(data, userId) {
       return data.keys().hasAll(['uid', 'firstName', 'email', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'firstName', 'wallPseudo', 'email', 'gender', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'activeEncounterIds', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'firstName', 'wallPseudo', 'email', 'gender', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'activeEncounterIds', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'termsAccepted', 'ageConfirmed18Plus', 'termsAcceptedAt', 'createdAt', 'updatedAt'])
         && data.uid == userId
         && isValidId(data.uid)
         && (!('wallPseudo' in data) || (data.wallPseudo is string && data.wallPseudo.size() <= 32))
@@ -108,6 +115,9 @@ service cloud.firestore {
         && data.shareConfessionDefault is bool
         && data.shareAgeDefault is bool
         && data.notificationsEnabled is bool
+        && (!('termsAccepted' in data) || data.termsAccepted is bool)
+        && (!('ageConfirmed18Plus' in data) || data.ageConfirmed18Plus is bool)
+        && (!('termsAcceptedAt' in data) || data.termsAcceptedAt is timestamp)
         && isValidUserStatus(data.status)
         && data.activeEncounterId is string && data.activeEncounterId.size() <= 128
         && (!('activeEncounterIds' in data) || (
@@ -143,7 +153,7 @@ service cloud.firestore {
         && data.targetGender != data.senderGender
         && (!('targetReason' in data) || (data.targetReason is string && data.targetReason.size() <= 200))
         && data.recipientId is string && data.recipientId.size() <= 128
-        && isValidString(data.content, 10, 600)
+        && isValidString(data.content, 10, 1000)
         && isValidBottleCategory(data.category)
         && isValidConfession(data.confession)
         && data.shareConfession is bool
@@ -163,7 +173,7 @@ service cloud.firestore {
         && isValidTargetGender(data.targetGender)
         && data.targetGender != data.senderGender
         && (!('targetReason' in data) || (data.targetReason is string && data.targetReason.size() <= 200))
-        && isValidString(data.content, 10, 600)
+        && isValidString(data.content, 10, 1000)
         && isValidBottleCategory(data.category)
         && data.sharedConfession is string && data.sharedConfession.size() <= 40
         && data.preferredConfession is string && data.preferredConfession.size() <= 40
@@ -193,7 +203,7 @@ service cloud.firestore {
         && (!('senderGender' in data) || isValidGender(data.senderGender))
         && (!('recipientGender' in data) || isValidGender(data.recipientGender))
         && isValidString(data.category, 1, 40)
-        && isValidString(data.openingMessage, 1, 600)
+        && isValidString(data.openingMessage, 1, 1000)
         && data.sharedConfessionA is string && data.sharedConfessionA.size() <= 40
         && isValidEncounterStatus(data.status)
         && isValidDecision(data.decisionA)
@@ -495,7 +505,8 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'firstName', 'wallPseudo', 'gender', 'birthDate', 'age', 'country', 'confession',
               'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession',
-              'notificationsEnabled', 'status', 'activeEncounterId', 'activeEncounterIds', 'updatedAt'
+              'notificationsEnabled', 'termsAccepted', 'ageConfirmed18Plus', 'termsAcceptedAt',
+              'status', 'activeEncounterId', 'activeEncounterIds', 'updatedAt'
             ])
           )
         );
@@ -590,6 +601,7 @@ service cloud.firestore {
             && incoming().updatedAt == request.time
             && incoming().recipientId == request.auth.uid
             && incoming().status in ['accepted', 'declined']
+            && !isBlockedBetween(existing().senderId, request.auth.uid)
             && incoming().diff(existing()).affectedKeys().hasOnly(['recipientId', 'status', 'encounterId', 'updatedAt'])
           )
         );
@@ -689,7 +701,8 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
         )
         && get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.senderId == incoming().participantA
-        && incoming().participantA != incoming().participantB;
+        && incoming().participantA != incoming().participantB
+        && !isBlockedBetween(incoming().participantA, incoming().participantB);
       allow update: if isValidId(encounterId)
         && isSignedIn()
         && isValidEncounter(incoming())
@@ -709,8 +722,9 @@ service cloud.firestore {
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && (
-              // Action: reveal only when BOTH confidential decision docs say 'accept'
+              // Action: reveal only when BOTH confidential decision docs say 'accept' AND 7th day window has opened
               (incoming().status == 'revealed'
+                && request.time >= existing().revealOpensAt
                 && incoming().revealOpensAt == existing().revealOpensAt
                 && incoming().endsAt == existing().endsAt
                 && incoming().decisionA == 'accept'

@@ -10,8 +10,10 @@ import {
 import { ArrowLeft, BookOpen, CheckCircle2, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { auth, googleProvider } from '../lib/firebase';
+import { assertHoneypotEmpty } from '../lib/spamGuard';
 import { createPendingUserProfile, createUserProfile, updateUserProfile } from '../services/destinaService';
 import { calculateAge, CONFESSIONS, GENDER_LABELS, GENDERS, type Confession, type Gender } from '../types/destina';
+import type { LegalPageKind } from './LegalPages';
 import { OceanBackdrop } from './OceanBackdrop';
 
 interface AuthScreenProps {
@@ -22,6 +24,7 @@ interface AuthScreenProps {
   onBack: () => void;
   onAuthenticated: () => void;
   onEnterOfflineHome?: () => void;
+  onOpenLegal?: (kind: LegalPageKind) => void;
 }
 
 const OCEAN_IMG = '/src/assets/images/destina_ocean_night_1797354531528.jpg';
@@ -34,6 +37,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onBack,
   onAuthenticated,
   onEnterOfflineHome,
+  onOpenLegal,
 }) => {
   const isOnline = useOnlineStatus();
   const [tab, setTab] = useState<'login' | 'register' | 'forgot' | 'complete-profile' | 'complete-gender'>(initialMode);
@@ -45,6 +49,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [country, setCountry] = useState('France');
   const [confession, setConfession] = useState<Confession>('Je préfère ne pas préciser');
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [websiteTrap, setWebsiteTrap] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -163,6 +168,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setLoading(true);
     let createdUid: string | null = null;
     try {
+      assertHoneypotEmpty(websiteTrap);
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       createdUid = cred.user.uid;
       void sendEmailVerification(cred.user).catch(() => {});
@@ -174,6 +180,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         age: validated.age,
         country,
         confession,
+        termsAccepted: true,
+        ageConfirmed18Plus: true,
       });
       onAuthenticated();
     } catch (err) {
@@ -193,6 +201,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     if (!validated || !firebaseUid) return;
     setLoading(true);
     try {
+      assertHoneypotEmpty(websiteTrap);
       await createUserProfile(firebaseUid, {
         firstName,
         email: firebaseEmail || email.trim(),
@@ -201,6 +210,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         age: validated.age,
         country,
         confession,
+        termsAccepted: true,
+        ageConfirmed18Plus: true,
       });
       onAuthenticated();
     } catch (err) {
@@ -573,6 +584,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 </>
               )}
 
+              {/* Invisible anti-spam honeypot field */}
+              <div className="sr-only" aria-hidden="true">
+                <label htmlFor="destina-website-trap">Ne pas remplir</label>
+                <input
+                  id="destina-website-trap"
+                  name="website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={websiteTrap}
+                  onChange={(e) => setWebsiteTrap(e.target.value)}
+                />
+              </div>
+
               <label className="flex items-start gap-2.5 pt-1 text-xs text-[#A9C5DC] leading-relaxed cursor-pointer">
                 <input
                   type="checkbox"
@@ -581,9 +606,38 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   className="mt-0.5 h-4 w-4 rounded border-[#A9C5DC]/40 bg-[#0A1633] accent-[#D4AF37]"
                 />
                 <span>
-                  Je certifie avoir <strong className="text-white">18 ans ou plus</strong> et j’accepte
-                  la politique de confidentialité de DESTINA (aucune donnée personnelle affichée avant
-                  révélation mutuelle).
+                  Je certifie avoir <strong className="text-white">18 ans et plus</strong> et accepter
+                  les{' '}
+                  {onOpenLegal ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onOpenLegal('cgu');
+                      }}
+                      className="text-[#E5CA70] underline underline-offset-2 hover:text-white"
+                    >
+                      CGU
+                    </button>
+                  ) : (
+                    <span className="text-[#E5CA70]">CGU</span>
+                  )}{' '}
+                  et la{' '}
+                  {onOpenLegal ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onOpenLegal('confidentialite');
+                      }}
+                      className="text-[#E5CA70] underline underline-offset-2 hover:text-white"
+                    >
+                      politique de confidentialité
+                    </button>
+                  ) : (
+                    <span className="text-[#E5CA70]">politique de confidentialité</span>
+                  )}
+                  .
                 </span>
               </label>
 

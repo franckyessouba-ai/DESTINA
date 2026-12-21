@@ -25,7 +25,8 @@ import {
   type ContactFilterOptions,
   type ContactFilterResult,
 } from '../lib/contactFilter';
-import { moderateText } from '../lib/moderationFilter';
+import { BLOCKED_COMMUNITY_MESSAGE, moderateText } from '../lib/moderationFilter';
+import { checkDuplicateText, checkRateLimit } from '../lib/spamGuard';
 import {
   getAnonymousTag,
   HOURS_144_MS,
@@ -197,11 +198,13 @@ export async function createUserProfile(
     age: number;
     country: string;
     confession: Confession;
+    termsAccepted?: boolean;
+    ageConfirmed18Plus?: boolean;
   }
 ): Promise<void> {
   const path = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
-  const completeFields = {
+  const completeFields: Record<string, unknown> = {
     firstName: payload.firstName.trim().slice(0, 60),
     gender: payload.gender,
     birthDate: payload.birthDate.slice(0, 10),
@@ -211,6 +214,13 @@ export async function createUserProfile(
     status: 'available' as const,
     updatedAt: serverTimestamp(),
   };
+  if (payload.termsAccepted) {
+    completeFields.termsAccepted = true;
+    completeFields.termsAcceptedAt = serverTimestamp();
+  }
+  if (payload.ageConfirmed18Plus) {
+    completeFields.ageConfirmed18Plus = true;
+  }
   try {
     const existing = await getDoc(userRef);
     if (existing.exists()) {
@@ -288,12 +298,24 @@ export async function launchBottle(params: {
   if (senderGender !== 'homme' && senderGender !== 'femme') {
     throw new Error('Veuillez renseigner votre sexe dans votre profil avant d’envoyer une bouteille.');
   }
-  const rawTrimmed = params.content.trim().slice(0, 600);
+  const rawTrimmed = params.content.trim().slice(0, 1000);
+  if (rawTrimmed.length < 10) {
+    throw new Error('Votre bouteille doit contenir au moins 10 caractères.');
+  }
+  checkRateLimit(`bottle_${params.user.uid}`, {
+    max: 4,
+    windowMs: 60_000,
+    cooldownMessage: 'Veuillez patienter avant de lancer une autre bouteille.',
+  });
+  const mod = moderateText(rawTrimmed);
+  if (mod.isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
+  }
   const contactFiltered = await runServerContactFilter(rawTrimmed, {
     blockedNames: params.user.firstName ? [params.user.firstName] : [],
     maskNames: true,
   });
-  const trimmed = contactFiltered.sanitizedText.trim().slice(0, 600);
+  const trimmed = contactFiltered.sanitizedText.trim().slice(0, 1000);
   const analysis = await analyzeBottleAudience({
     category: params.category,
     content: trimmed,
@@ -613,7 +635,7 @@ export async function acceptBottleAndCreateEncounter(
         senderGender: bottle.senderGender,
         recipientGender: myGender,
         category: bottle.category,
-        openingMessage: bottle.content.slice(0, 600),
+        openingMessage: bottle.content.slice(0, 1000),
         sharedConfessionA: bottle.sharedConfession || '',
         status: 'active',
         decisionA: 'pending',
@@ -813,7 +835,21 @@ export async function sendEncounterMessage(
   recipientId?: string,
   filterOptions?: ContactFilterOptions
 ): Promise<ContactFilterResult> {
-  const filterRes = await runServerContactFilter(rawText, filterOptions);
+  const rawClean = rawText.trim().slice(0, 1200);
+  if (!rawClean) {
+    return { sanitizedText: '', wasFiltered: false, reasons: [], warningMessage: null };
+  }
+  checkRateLimit(`chat_${senderId}`, {
+    max: 20,
+    windowMs: 60_000,
+    cooldownMessage: 'Envoi trop rapide. Patientez quelques secondes.',
+  });
+  checkDuplicateText(`chat_${senderId}_${encounterId}`, rawClean);
+  const mod = moderateText(rawClean);
+  if (mod.isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
+  }
+  const filterRes = await runServerContactFilter(rawClean, filterOptions);
   const cleanText = filterRes.sanitizedText.trim().slice(0, 1200);
   if (!cleanText) return filterRes;
 
@@ -858,7 +894,15 @@ export async function updateEncounterMessage(
   rawText: string,
   filterOptions?: ContactFilterOptions
 ): Promise<ContactFilterResult> {
-  const filterRes = await runServerContactFilter(rawText, filterOptions);
+  const rawClean = rawText.trim().slice(0, 1200);
+  if (!rawClean) {
+    throw new Error('Le message modifié ne peut pas être vide.');
+  }
+  const mod = moderateText(rawClean);
+  if (mod.isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
+  }
+  const filterRes = await runServerContactFilter(rawClean, filterOptions);
   const cleanText = filterRes.sanitizedText.trim().slice(0, 1200);
   if (!cleanText) {
     throw new Error('Le message modifié ne peut pas être vide.');
@@ -1303,11 +1347,16 @@ export async function createCommunityPost(
   wallpaperId = 'solid-midnight',
   authorPseudo = ''
 ): Promise<{ id: string; wasFiltered: boolean; warningMessage: string | null }> {
-  const mod = moderateText(content.trim().slice(0, 1200));
-  if (mod.containsSevereThreat) {
-    throw new Error(
-      'Ce message contient des propos graves ou menaçants et ne peut pas être publié. Merci de garder des paroles respectueuses.'
-    );
+  const rawClean = content.trim().slice(0, 1200);
+  checkRateLimit(`post_${authorId}`, {
+    max: 5,
+    windowMs: 60_000,
+    cooldownMessage: 'Veuillez patienter avant de publier un autre message.',
+  });
+  checkDuplicateText(`post_${authorId}`, rawClean);
+  const mod = moderateText(rawClean);
+  if (mod.isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
   }
   const contactRes = filterContactInfo(mod.sanitizedText, { maskNames: true });
   const finalContent = contactRes.sanitizedText.trim().slice(0, 1200);
@@ -1397,10 +1446,8 @@ export async function updateCommunityPost(
   authorPseudo = ''
 ): Promise<{ sanitizedText: string; wasFiltered: boolean; warningMessage: string | null }> {
   const mod = moderateText(content.trim().slice(0, 1200));
-  if (mod.containsSevereThreat) {
-    throw new Error(
-      'Ce message contient des propos graves ou menaçants et ne peut pas être publié.'
-    );
+  if (mod.isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
   }
   const contactRes = filterContactInfo(mod.sanitizedText, { maskNames: true });
   const finalContent = contactRes.sanitizedText.trim().slice(0, 1200);
@@ -1551,11 +1598,16 @@ export async function addCommunityComment(
   authorPseudo = '',
   replyTo?: { parentCommentId: string; replyToAuthor: string; replyToSnippet: string }
 ): Promise<{ id: string; sanitizedText: string; wasFiltered: boolean; warningMessage: string | null }> {
-  const mod = moderateText(content.trim().slice(0, 500));
-  if (mod.containsSevereThreat) {
-    throw new Error(
-      'Ce commentaire contient des propos graves ou menaçants et ne peut pas être publié.'
-    );
+  const rawClean = content.trim().slice(0, 500);
+  checkRateLimit(`comm_c_${authorId}`, {
+    max: 12,
+    windowMs: 60_000,
+    cooldownMessage: 'Veuillez patienter avant de commenter à nouveau.',
+  });
+  checkDuplicateText(`comm_c_${authorId}_${postId}`, rawClean);
+  const mod = moderateText(rawClean);
+  if (mod.isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
   }
   const contactRes = filterContactInfo(mod.sanitizedText, { maskNames: true });
   const finalContent = contactRes.sanitizedText.trim().slice(0, 500);
@@ -1633,11 +1685,25 @@ export async function createPrayerRequest(params: {
   category: PrayerCategory;
   isAnonymous: boolean;
 }): Promise<string> {
-  const filteredTitle = filterContactInfo(params.title.trim().slice(0, 120), {
+  const rawTitle = params.title.trim().slice(0, 120);
+  const rawContent = params.content.trim().slice(0, 1000);
+  checkRateLimit(`prayer_${params.authorId}`, {
+    max: 5,
+    windowMs: 60_000,
+    cooldownMessage: 'Veuillez patienter avant de déposer une autre demande de prière.',
+  });
+  checkDuplicateText(`prayer_${params.authorId}`, rawContent);
+  if (rawTitle && moderateText(rawTitle).isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
+  }
+  if (moderateText(rawContent).isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
+  }
+  const filteredTitle = filterContactInfo(rawTitle, {
     blockedNames: params.isAnonymous && params.firstName ? [params.firstName] : [],
     maskNames: params.isAnonymous,
   }).sanitizedText.trim().slice(0, 120);
-  const filteredContent = filterContactInfo(params.content.trim().slice(0, 1000), {
+  const filteredContent = filterContactInfo(rawContent, {
     blockedNames: params.isAnonymous && params.firstName ? [params.firstName] : [],
     maskNames: params.isAnonymous,
   }).sanitizedText.trim().slice(0, 1000);
@@ -1734,11 +1800,19 @@ export async function updatePrayerRequest(
     isAnonymous: boolean;
   }
 ): Promise<void> {
-  const filteredTitle = filterContactInfo(params.title.trim().slice(0, 120), {
+  const rawTitle = params.title.trim().slice(0, 120);
+  const rawContent = params.content.trim().slice(0, 1000);
+  if (rawTitle && moderateText(rawTitle).isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
+  }
+  if (moderateText(rawContent).isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
+  }
+  const filteredTitle = filterContactInfo(rawTitle, {
     blockedNames: params.isAnonymous && params.firstName ? [params.firstName] : [],
     maskNames: params.isAnonymous,
   }).sanitizedText.trim().slice(0, 120);
-  const filteredContent = filterContactInfo(params.content.trim().slice(0, 1000), {
+  const filteredContent = filterContactInfo(rawContent, {
     blockedNames: params.isAnonymous && params.firstName ? [params.firstName] : [],
     maskNames: params.isAnonymous,
   }).sanitizedText.trim().slice(0, 1000);
@@ -1800,7 +1874,17 @@ export async function addPrayerComment(
   replyTo?: { parentCommentId: string; replyToAuthor: string; replyToSnippet: string },
   authorPseudo = ''
 ): Promise<string> {
-  const filteredContent = filterContactInfo(content.trim().slice(0, 500), {
+  const rawClean = content.trim().slice(0, 500);
+  checkRateLimit(`prayer_c_${authorId}`, {
+    max: 12,
+    windowMs: 60_000,
+    cooldownMessage: 'Veuillez patienter avant de commenter à nouveau.',
+  });
+  checkDuplicateText(`prayer_c_${authorId}_${requestId}`, rawClean);
+  if (moderateText(rawClean).isBlocked) {
+    throw new Error(BLOCKED_COMMUNITY_MESSAGE);
+  }
+  const filteredContent = filterContactInfo(rawClean, {
     maskNames: true,
   }).sanitizedText.trim().slice(0, 500);
   try {
@@ -1918,13 +2002,75 @@ export async function markNotificationRead(notificationId: string): Promise<void
   }
 }
 
+async function deleteDocsSafely(refs: Array<ReturnType<typeof doc>>): Promise<void> {
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + CHUNK_SIZE)) {
+      batch.delete(ref);
+    }
+    await batch.commit().catch(() => {
+      // Best-effort cleanup for optional/already-deleted records
+    });
+  }
+}
+
 export async function deleteAccountData(uid: string): Promise<void> {
   try {
+    // 1. Delete user-owned personal subcollections (bible_progress, bible_items, dismissed_notices)
+    const refsToDelete: Array<ReturnType<typeof doc>> = [];
+    const subCollections = ['bible_progress', 'bible_items', 'dismissed_notices'];
+    for (const sub of subCollections) {
+      const snap = await getDocs(collection(db, 'users', uid, sub)).catch(() => null);
+      if (snap) snap.docs.forEach((d) => refsToDelete.push(d.ref));
+    }
+
+    // 2. Delete user-owned waiting bottles & queue entries (keep accepted encounters intact for the other participant)
+    const bottlesSnap = await getDocs(
+      query(collection(db, 'bottles'), where('senderId', '==', uid), limit(100))
+    ).catch(() => null);
+    if (bottlesSnap) {
+      for (const d of bottlesSnap.docs) {
+        const status = d.data()?.status;
+        if (status === 'waiting' || status === 'expired') {
+          refsToDelete.push(d.ref);
+          refsToDelete.push(doc(db, 'bottle_queue', d.id));
+        }
+      }
+    }
+
+    // 3. Delete user-owned notifications, blocks, community posts/comments, prayer requests/comments
+    const ownedQueries = [
+      query(collection(db, 'notifications'), where('userId', '==', uid), limit(150)),
+      query(collection(db, 'blocked_users'), where('blockerId', '==', uid), limit(150)),
+      query(collection(db, 'community_posts'), where('authorId', '==', uid), limit(100)),
+      query(collection(db, 'community_comments'), where('authorId', '==', uid), limit(150)),
+      query(collection(db, 'prayer_requests'), where('authorId', '==', uid), limit(100)),
+      query(collection(db, 'prayer_comments'), where('authorId', '==', uid), limit(150)),
+    ];
+    for (const q of ownedQueries) {
+      const snap = await getDocs(q).catch(() => null);
+      if (snap) snap.docs.forEach((d) => refsToDelete.push(d.ref));
+    }
+
+    if (refsToDelete.length > 0) {
+      await deleteDocsSafely(refsToDelete);
+    }
+
+    // 4. Delete root user profile document (encounters/messages shared with another member & reports are preserved)
     await deleteDoc(doc(db, 'users', uid));
+
+    // 5. Delete Firebase Auth account
     if (auth.currentUser) {
       await auth.currentUser.delete();
     }
   } catch (error) {
+    const code = (error as { code?: string })?.code || '';
+    if (code === 'auth/requires-recent-login') {
+      throw new Error(
+        'Par sécurité, reconnectez-vous puis relancez la suppression de votre compte. Vos données personnelles Firestore ont déjà été effacées.'
+      );
+    }
     handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
   }
 }

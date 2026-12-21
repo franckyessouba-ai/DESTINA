@@ -9,6 +9,7 @@ import {
   Globe,
   HeartHandshake,
   HelpCircle,
+  LayoutGrid,
   LogOut,
   MessageCircle,
   Share2,
@@ -38,6 +39,7 @@ interface AppMenuDrawerProps {
   onOpenInstall?: () => void;
   onOpenHelp?: () => void;
   onOpenAdmin?: () => void;
+  onOpenCreations?: () => void;
 }
 
 const PRIORITY_LANGS: LanguageCode[] = ['fr', 'en', 'zh', 'pt', 'ar', 'es'];
@@ -58,6 +60,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
   onOpenInstall,
   onOpenHelp,
   onOpenAdmin,
+  onOpenCreations,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
   const { ui, x } = useUI();
@@ -371,6 +374,24 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               </div>
             )}
           </div>
+
+          {onOpenCreations && (
+            <div className="px-2">
+              <button
+                type="button"
+                onClick={() => handleItemClick(onOpenCreations)}
+                className="flex w-full min-h-[46px] items-center justify-between gap-3 rounded-2xl border border-[#A9C5DC]/18 bg-white/[0.05] px-3.5 text-left transition hover:border-[#D4AF37]/45 group"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <LayoutGrid className="h-4.5 w-4.5 text-[#D4AF37] shrink-0" />
+                  <span className="text-sm font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
+                    Mes créations
+                  </span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-[#A9C5DC]/50 group-hover:text-[#D4AF37] shrink-0 transition-colors" />
+              </button>
+            </div>
+          )}
 
           <hr className="border-[#A9C5DC]/12 mx-2" />
 

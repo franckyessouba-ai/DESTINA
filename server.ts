@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { filterContactInfo } from './src/lib/contactFilter.ts';
+import { moderateText } from './src/lib/moderationFilter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,6 +26,14 @@ const audioAi = process.env.GEMINI_API_KEY
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)');
+    next();
+  });
 
   // Speech-to-text transcription fallback for browsers without native SpeechRecognition
   app.post('/api/transcribe-audio', express.json({ limit: '4mb' }), async (req, res) => {
@@ -87,7 +96,7 @@ async function startServer() {
     res.json({ status: 'ok', service: 'destina', serverTimeMs: Date.now() });
   });
 
-  // Authoritative server time for the 96-hour encounter countdown
+  // Authoritative server time for the 7-day encounter countdown
   app.get('/api/time', (_req, res) => {
     const now = Date.now();
     res.setHeader('Cache-Control', 'no-store');
@@ -109,6 +118,28 @@ async function startServer() {
     }
     const result = filterContactInfo(rawText, { blockedNames, maskNames });
     res.json(result);
+  });
+
+  // Server-side content moderation check with lightweight in-memory rate limit
+  const modRateBuckets = new Map<string, number[]>();
+  app.post('/api/moderate-content', (req, res) => {
+    const ip = req.ip || 'unknown';
+    const now = Date.now();
+    const recent = (modRateBuckets.get(ip) || []).filter((t) => now - t < 60_000);
+    if (recent.length >= 60) {
+      res.status(429).json({ error: 'Trop de requêtes. Veuillez patienter un instant.' });
+      return;
+    }
+    recent.push(now);
+    modRateBuckets.set(ip, recent);
+    const rawText = typeof req.body?.text === 'string' ? req.body.text : '';
+    const allowContactInfo = Boolean(req.body?.allowContactInfo);
+    if (!rawText || rawText.length > 2500) {
+      res.status(400).json({ error: 'Texte invalide ou trop long.' });
+      return;
+    }
+    const mod = moderateText(rawText, { allowContactInfo });
+    res.json(mod);
   });
 
   // Server-side Gemini analysis of bottle theme + message content to decide opposite-sex vs open-to-all routing

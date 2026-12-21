@@ -5,12 +5,14 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Cookie,
   Copy,
   Download,
   ExternalLink,
   Globe,
   HelpCircle,
   Info,
+  LayoutGrid,
   LogOut,
   MessageSquarePlus,
   PlusSquare,
@@ -40,6 +42,8 @@ import {
 import { SUPPORTED_LANGUAGES, TRANSLATIONS, type LanguageCode } from '../data/translations';
 import { useUI } from '../context/LanguageContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { requestOpenConsentBanner } from '../lib/consent';
+import type { LegalPageKind } from './LegalPages';
 
 type PlusSubView =
   | 'menu'
@@ -83,6 +87,8 @@ interface MySpaceScreenProps {
   currentLang?: LanguageCode;
   onSelectLang?: (lang: LanguageCode) => void;
   onNavigate?: (screen: AppScreen) => void;
+  onOpenLegal?: (kind: LegalPageKind) => void;
+  onOpenCreations?: () => void;
   initialSubView?: { view: PlusSubView; tick: number };
 }
 
@@ -163,6 +169,8 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   onSendFeedback,
   currentLang = 'fr',
   onSelectLang,
+  onOpenLegal,
+  onOpenCreations,
   initialSubView,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.fr;
@@ -1046,6 +1054,46 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         </div>
       </section>
 
+      {onOpenCreations && (
+        <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 overflow-hidden shadow-xl">
+          <MenuRow
+            icon={<LayoutGrid className="h-5 w-5" />}
+            title="Mes créations"
+            subtitle="Autres applications indépendantes du créateur de Destina"
+            onClick={onOpenCreations}
+          />
+        </section>
+      )}
+
+      {/* Legal & Privacy Preferences */}
+      <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
+        <MenuRow
+          icon={<Cookie className="h-5 w-5" />}
+          title="Préférences cookies & statistiques"
+          subtitle="Accepter ou refuser les mesures d’audience anonymes"
+          onClick={requestOpenConsentBanner}
+        />
+        {onOpenLegal && (
+          <>
+            <MenuRow
+              icon={<Scale className="h-5 w-5" />}
+              title="Mentions légales"
+              onClick={() => onOpenLegal('mentions-legales')}
+            />
+            <MenuRow
+              icon={<Shield className="h-5 w-5" />}
+              title="Politique de confidentialité"
+              onClick={() => onOpenLegal('confidentialite')}
+            />
+            <MenuRow
+              icon={<ShieldCheck className="h-5 w-5" />}
+              title="Conditions générales d’utilisation (CGU)"
+              onClick={() => onOpenLegal('cgu')}
+            />
+          </>
+        )}
+      </section>
+
       {/* Session */}
       <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
         <MenuRow
@@ -1077,7 +1125,11 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
           <div className="w-full max-w-sm rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6 shadow-2xl">
             <h2 className="font-display text-2xl text-white">{ui.spaceDeleteAccount} ?</h2>
             <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">
-              {x.plusDeleteConfirmDesc}
+              Votre profil, vos bouteilles en attente, vos notifications, vos blocages, vos
+              publications, vos demandes de prière et vos données bibliques personnelles seront
+              supprimés de Firestore, puis votre compte d’authentification sera effacé. Les
+              conversations déjà partagées avec d’autres membres et les signalements de sécurité
+              peuvent être conservés par respect pour les autres utilisateurs et obligations légales.
             </p>
             <div className="mt-5 flex items-center gap-3">
               <button

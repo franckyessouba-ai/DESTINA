@@ -1,0 +1,20 @@
+# Robots.txt pour Destina
+# Remplacez https://destina.app par votre domaine de production final dans sitemap.xml et ci-dessous.
+
+User-agent: *
+Allow: /
+Allow: /welcome
+Allow: /home
+Allow: /bible
+Allow: /mentions-legales
+Allow: /confidentialite
+Allow: /cgu
+Allow: /mes-creations
+
+Disallow: /bottle
+Disallow: /chat
+Disallow: /admin
+Disallow: /space
+Disallow: /api/
+
+Sitemap: https://destina.app/sitemap.xml

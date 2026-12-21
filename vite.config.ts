@@ -52,7 +52,7 @@ export default defineConfig(() => {
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /\/assets\//, /\/src\/assets\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\/auth\//, /\/assets\//, /\/src\/assets\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/assets/aistudio/**', 'assets/aistudio/**', '**/*.map'],
           runtimeCaching: [

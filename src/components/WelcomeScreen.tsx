@@ -1,7 +1,7 @@
 import React from 'react';
-import { ArrowRight, BookOpen, Compass, MailOpen, Send } from 'lucide-react';
-import { useOnlineStatus } from '../hooks/usePWAInstall';
+import { ArrowRight, BookOpen, Compass, LogIn } from 'lucide-react';
 import { getDailyVerse } from '../types/destina';
+import type { LegalPageKind } from './LegalPages';
 import { OceanBackdrop } from './OceanBackdrop';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -9,6 +9,8 @@ interface WelcomeScreenProps {
   onStartAuth: (intent: 'launch' | 'receive' | 'general') => void;
   onEnterDemo: () => void;
   onEnterOfflineHome: (targetScreen?: 'home' | 'bible') => void;
+  onOpenLegal?: (kind: LegalPageKind) => void;
+  onOpenCreations?: () => void;
 }
 
 const OCEAN_IMG = '/src/assets/images/destina_ocean_night_1797354531528.jpg';
@@ -18,24 +20,26 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onStartAuth,
   onEnterDemo,
   onEnterOfflineHome,
+  onOpenLegal,
+  onOpenCreations,
 }) => {
   const verse = getDailyVerse();
-  const isOnline = useOnlineStatus();
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0A1633] text-white flex flex-col">
       <OceanBackdrop imageSrc={OCEAN_IMG} intensity="hero" />
 
       {/* Top minimal bar */}
-      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-8 px-6 py-5">
+      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 py-5">
         <span className="font-display text-2xl font-semibold tracking-[0.18em] text-[#D4AF37] whitespace-nowrap shrink-0">
           DESTINA
         </span>
         <div className="flex items-center gap-3 shrink-0">
           <PWAInstallButton compact />
           <button
+            type="button"
             onClick={() => onStartAuth('general')}
-            className="min-h-[44px] px-4 py-2 text-sm font-medium text-[#A9C5DC] transition hover:text-white whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-4 py-2 text-sm font-medium text-[#A9C5DC] transition hover:text-white whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-lg"
           >
             Connexion
           </button>
@@ -44,7 +48,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
 
       {/* Main split hero */}
       <main className="relative z-10 mx-auto flex flex-1 w-full max-w-6xl flex-col lg:flex-row lg:items-center gap-10 lg:gap-16 px-6 pb-12 pt-4 lg:pt-8">
-        {/* Left: Philosophy, slogan & CTAs */}
+        {/* Left: Philosophy, slogan & the 2 clear choices (Cases 2 & 4) */}
         <section className="flex-1 flex flex-col justify-center">
           <p className="text-xs tracking-[0.16em] text-[#D4AF37]/90 uppercase">
             Une bouteille · Une rencontre · Une histoire
@@ -60,51 +64,35 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             rencontre sincère se produire, dans la foi, la pudeur et le respect.
           </p>
 
-          {/* Primary actions */}
+          {/* The 2 explicit primary actions for both online & offline unauthenticated users */}
           <div className="mt-8 flex flex-col sm:flex-row gap-3">
-            {!isOnline ? (
-              <button
-                onClick={() => onEnterOfflineHome('home')}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.98]"
-              >
-                <BookOpen className="h-4 w-4 shrink-0" />
-                <span>Accéder hors ligne (Accueil & Bible)</span>
-              </button>
-            ) : (
-              <>
-                <button
-                  onClick={() => onStartAuth('launch')}
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.98]"
-                >
-                  <Send className="h-4 w-4 shrink-0" />
-                  <span>Lancer une bouteille</span>
-                </button>
-                <button
-                  onClick={() => onStartAuth('receive')}
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl border border-[#A9C5DC]/30 bg-[#142B50]/65 px-6 py-3 text-sm font-medium text-white backdrop-blur-sm transition hover:border-[#D4AF37]/60 hover:bg-[#142B50]"
-                >
-                  <MailOpen className="h-4 w-4 shrink-0 text-[#D4AF37]" />
-                  <span>Recevoir une bouteille</span>
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              onClick={() => onEnterOfflineHome('bible')}
+              className="inline-flex min-h-[50px] items-center justify-center gap-2.5 rounded-xl bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Continuer sans compte - Lire la Bible en offline</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onStartAuth('general')}
+              className="inline-flex min-h-[50px] items-center justify-center gap-2.5 rounded-xl border border-[#A9C5DC]/35 bg-[#142B50]/75 px-6 py-3 text-sm font-semibold text-white backdrop-blur-sm transition hover:border-[#D4AF37]/70 hover:bg-[#142B50] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+            >
+              <LogIn className="h-4 w-4 shrink-0 text-[#D4AF37]" aria-hidden="true" />
+              <span>Se connecter / S’inscrire</span>
+            </button>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
             <button
-              onClick={() => onEnterOfflineHome('bible')}
-              className="inline-flex min-h-[44px] w-fit items-center gap-2 text-sm text-[#E5CA70] transition hover:text-white"
-            >
-              <BookOpen className="h-4 w-4 shrink-0" />
-              <span>Lire la Bible (accessible hors ligne)</span>
-            </button>
-            <button
+              type="button"
               onClick={onEnterDemo}
-              className="inline-flex min-h-[44px] w-fit items-center gap-2 text-sm text-[#A9C5DC] transition hover:text-[#D4AF37]"
+              className="inline-flex min-h-[44px] w-fit items-center gap-2 text-sm text-[#A9C5DC] transition hover:text-[#D4AF37] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-lg"
             >
-              <Compass className="h-4 w-4 shrink-0" />
+              <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Explorer en mode démonstration</span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </button>
           </div>
 
@@ -125,7 +113,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             <div>
               <span className="text-xs font-semibold text-[#D4AF37] tabular-nums">03</span>
               <p className="mt-1 text-sm text-white/95 leading-snug">
-                D’abord la foi et le respect mutuel.
+                D’abord la foi et le respect mutuel (7 jours).
               </p>
             </div>
           </div>
@@ -138,6 +126,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               <img
                 src={BOTTLE_IMG}
                 alt="Bouteille en verre contenant un message flottant sur un océan nocturne"
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="aspect-[4/3] w-full object-cover"
               />
@@ -152,13 +142,48 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         </section>
       </main>
 
-      <footer className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-6 pt-2 flex items-center justify-center sm:justify-end gap-2.5 text-[11px] text-[#A9C5DC]/65">
-        <span>Une création</span>
-        <img
-          src="/seilah-logo.png"
-          alt="SEILAH — marque déposée"
-          className="h-4.5 w-auto object-contain opacity-70 mix-blend-screen"
-        />
+      <footer className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-6 pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-[#A9C5DC]/75">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <button
+            type="button"
+            onClick={() => onOpenLegal?.('mentions-legales')}
+            className="hover:text-[#E5CA70] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded"
+          >
+            Mentions légales
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenLegal?.('confidentialite')}
+            className="hover:text-[#E5CA70] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded"
+          >
+            Confidentialité
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenLegal?.('cgu')}
+            className="hover:text-[#E5CA70] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded"
+          >
+            CGU
+          </button>
+          {onOpenCreations && (
+            <button
+              type="button"
+              onClick={onOpenCreations}
+              className="hover:text-[#E5CA70] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded"
+            >
+              Mes créations
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span>Une création</span>
+          <img
+            src="/seilah-logo.png"
+            alt="SEILAH — marque déposée"
+            loading="lazy"
+            className="h-4.5 w-auto object-contain opacity-70 mix-blend-screen"
+          />
+        </div>
       </footer>
     </div>
   );

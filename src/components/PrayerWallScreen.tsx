@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Ban,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -55,6 +56,7 @@ interface PrayerWallScreenProps {
   ) => Promise<void>;
   onDeleteComment?: (req: PrayerRequest, comment: PrayerComment) => Promise<void>;
   onReportRequest: (req: PrayerRequest) => void;
+  onBlockRequest?: (req: PrayerRequest) => Promise<void>;
 }
 
 export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
@@ -72,8 +74,10 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
   onAddComment,
   onDeleteComment,
   onReportRequest,
+  onBlockRequest,
 }) => {
   const { ui, x } = useUI();
+  const [confirmBlockReq, setConfirmBlockReq] = useState<PrayerRequest | null>(null);
   const [filter, setFilter] = useState<'Toutes' | PrayerCategory>('Toutes');
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [openStatusMenuId, setOpenStatusMenuId] = useState<string | null>(null);
@@ -353,6 +357,17 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                           <Trash2 className="h-4 w-4" />
                         </button>
                       )
+                    )}
+                    {!isMine && onBlockRequest && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBlockReq(req)}
+                        aria-label="Bloquer cet utilisateur"
+                        title="Bloquer cet utilisateur"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-[#A9C5DC]/70 hover:bg-rose-500/15 hover:text-rose-300"
+                      >
+                        <Ban className="h-4 w-4" />
+                      </button>
                     )}
                     <button
                       type="button"
@@ -734,6 +749,38 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
               </label>
             </div>
           </form>
+        </div>
+      )}
+
+      {confirmBlockReq && onBlockRequest && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#060D20]/82 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-rose-400/30 bg-[#142B50] p-6">
+            <h2 className="font-display text-2xl text-white">Bloquer cet utilisateur ?</h2>
+            <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">
+              Ses contenus ne vous seront plus proposés et aucune rencontre ne pourra avoir lieu
+              entre vos deux comptes. Il ne recevra aucune notification.
+            </p>
+            <div className="mt-5 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmBlockReq(null)}
+                className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 text-xs font-medium text-[#A9C5DC] hover:text-white"
+              >
+                {x.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = confirmBlockReq;
+                  setConfirmBlockReq(null);
+                  await onBlockRequest(target);
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-rose-500 text-xs font-semibold text-white hover:bg-rose-400"
+              >
+                Bloquer
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

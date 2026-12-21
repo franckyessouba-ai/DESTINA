@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Ban,
   Check,
   Clock,
   Flag,
@@ -53,6 +54,7 @@ interface AnonymousChatScreenProps {
   onSubmitDecision: (decision: 'accept' | 'continue_anonymous' | 'decline') => Promise<void>;
   onLeaveEarly: () => Promise<void>;
   onReportEncounter: () => void;
+  onBlockUser?: () => Promise<void>;
   onSimulateDay4?: () => void;
 }
 
@@ -77,6 +79,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   onSubmitDecision,
   onLeaveEarly,
   onReportEncounter,
+  onBlockUser,
   onSimulateDay4,
 }) => {
   const { ui, x, lang } = useUI();
@@ -86,6 +89,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const [sending, setSending] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmBlock, setConfirmBlock] = useState(false);
   const [deciding, setDeciding] = useState(false);
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -356,10 +360,22 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
             type="button"
             onClick={onReportEncounter}
             aria-label={ui.chatReport}
+            title={ui.chatReport}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A9C5DC] transition hover:bg-white/5 hover:text-[#D4AF37]"
           >
             <Flag className="h-4.5 w-4.5" />
           </button>
+          {onBlockUser && (
+            <button
+              type="button"
+              onClick={() => setConfirmBlock(true)}
+              aria-label="Bloquer ce correspondant"
+              title="Bloquer ce correspondant"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#A9C5DC] transition hover:bg-rose-500/15 hover:text-rose-300"
+            >
+              <Ban className="h-4.5 w-4.5" />
+            </button>
+          )}
           {!isRevealed && (
             <button
               type="button"
@@ -801,6 +817,38 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
                 className="flex-1 min-h-[44px] rounded-xl bg-rose-500 text-xs font-semibold text-white hover:bg-rose-400"
               >
                 {ui.chatLeave}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Block user confirmation modal */}
+      {confirmBlock && onBlockUser && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#060D20]/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-rose-400/30 bg-[#142B50] p-6">
+            <h2 className="font-display text-2xl text-white">Bloquer ce correspondant ?</h2>
+            <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">
+              Le blocage est immédiat et empêche tout futur échange ou nouvelle rencontre entre vos
+              deux comptes. Cette personne ne recevra aucune notification.
+            </p>
+            <div className="mt-5 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmBlock(false)}
+                className="flex-1 min-h-[44px] rounded-xl border border-[#A9C5DC]/25 text-xs font-medium text-[#A9C5DC] hover:text-white"
+              >
+                {x.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setConfirmBlock(false);
+                  await onBlockUser();
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-rose-500 text-xs font-semibold text-white hover:bg-rose-400"
+              >
+                Bloquer
               </button>
             </div>
           </div>

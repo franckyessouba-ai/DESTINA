@@ -5,8 +5,10 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  Download,
   GraduationCap,
   Library,
+  RefreshCw,
   Sparkles,
 } from 'lucide-react';
 import { parseBibleReference } from '../data/bibleBooks';
@@ -24,6 +26,12 @@ import {
   saveLocalBibleItems,
   saveLocalBibleProgress,
 } from '../services/bibleFirestoreService';
+import {
+  getBibleSyncState,
+  retryBibleOfflineSync,
+  subscribeBibleSync,
+  type BibleSyncState,
+} from '../services/bibleOfflineSync';
 import type {
   BibleProgressState,
   BibleReferenceTarget,
@@ -89,6 +97,11 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
   );
   const [, setSyncing] = useState(false);
   const [sessionTranslation, setSessionTranslation] = useState<string | null>(null);
+  const [offlineSync, setOfflineSync] = useState<BibleSyncState>(() => getBibleSyncState());
+
+  useEffect(() => {
+    return subscribeBibleSync(setOfflineSync);
+  }, []);
 
   useEffect(() => {
     if (!subMenuOpen) return;
@@ -450,7 +463,7 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
         {/* Single compact Section dropdown button (closed by default) */}
         <div
           ref={subMenuRef}
-          className="relative flex items-center justify-between border-t border-[#A9C5DC]/15 bg-[#0A1633]/85 px-4 py-2.5 rounded-b-3xl"
+          className="relative flex flex-wrap items-center justify-between gap-2 border-t border-[#A9C5DC]/15 bg-[#0A1633]/85 px-4 py-2.5 rounded-b-3xl"
         >
           <div className="relative">
             <button
@@ -505,6 +518,35 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
               </div>
             )}
           </div>
+
+          {offlineSync.status === 'downloading' && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="inline-flex items-center gap-2 text-[11px] text-[#E5CA70]"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0 animate-pulse" aria-hidden="true" />
+              <span>Téléchargement de la Bible pour lecture hors-ligne... {offlineSync.percent} %</span>
+            </div>
+          )}
+          {offlineSync.status === 'complete' && (
+            <div
+              role="status"
+              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300"
+            >
+              <span>Bible disponible hors-ligne ✓</span>
+            </div>
+          )}
+          {offlineSync.status === 'error' && (
+            <button
+              type="button"
+              onClick={() => void retryBibleOfflineSync()}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-2.5 text-[11px] font-medium text-amber-200 transition hover:bg-amber-400/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+            >
+              <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Réessayer le téléchargement</span>
+            </button>
+          )}
         </div>
       </header>
 
