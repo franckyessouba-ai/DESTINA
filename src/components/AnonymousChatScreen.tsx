@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   Ban,
   Check,
-  Clock,
   Flag,
   LogOut,
   MessageCircle,
@@ -21,10 +20,10 @@ import { useUI } from '../context/LanguageContext';
 import { useVoiceDictation } from '../hooks/useVoiceDictation';
 import { DestinaWaitAnimation } from './DestinaWaitAnimation';
 import {
+  HOURS_144_MS,
   HOURS_168_MS,
   formatTime,
   getAnonymousTag,
-  getCountdownState,
   getGenderSymbol,
   getPartnerGenderForEncounter,
   type ChatMessage,
@@ -122,12 +121,15 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
     (encounter.round || 1) > 1
       ? Math.max(encounter.startedAtMs, encounter.endsAtMs - HOURS_168_MS)
       : encounter.startedAtMs;
-  const countdown = getCountdownState(
-    cycleStartMs,
-    encounter.endsAtMs,
-    serverNowMs,
-    encounter.revealOpensAtMs
-  );
+  const minRevealAtMs = cycleStartMs + HOURS_144_MS;
+  const effectiveRevealAtMs =
+    encounter.revealOpensAtMs && encounter.revealOpensAtMs >= minRevealAtMs
+      ? encounter.revealOpensAtMs
+      : minRevealAtMs;
+  const isRevealWindowOpen =
+    encounter.status === 'active' &&
+    cycleStartMs > 0 &&
+    serverNowMs >= effectiveRevealAtMs;
   const otherUid =
     encounter.participantA === currentUid ? encounter.participantB : encounter.participantA;
   const partnerGender = getPartnerGenderForEncounter(encounter, currentUid);
@@ -345,17 +347,6 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
               <span className="hidden sm:inline">{x.chatProfileBtn}</span>
             </button>
           )}
-          {isDemoMode && !isRevealed && !countdown.isRevealWindow && onSimulateDay4 && (
-            <button
-              type="button"
-              onClick={onSimulateDay4}
-              aria-label="Test reveal"
-              className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/10 px-3 text-[11px] font-medium text-[#E5CA70] hover:bg-[#D4AF37]/20"
-            >
-              <Clock className="h-3.5 w-3.5" />
-              <span>{x.chatRevealAccept}</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={onReportEncounter}
@@ -389,11 +380,8 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
         </div>
       </header>
 
-      {/* Revelation / Continuation / Stop Prompt when reveal window opens */}
-      {!isRevealed &&
-        (countdown.isRevealWindow ||
-          countdown.isExpired ||
-          (encounter.status === 'active' && countdown.dayNumber >= countdown.totalDays)) && (
+      {/* Revelation / Continuation / Stop Prompt — strictly from the start of the 7th day (144h) */}
+      {!isRevealed && isRevealWindowOpen && (
           <div className="shrink-0 border-b border-[#D4AF37]/25 bg-[#10264C] px-4 py-3.5 sm:px-5">
             <div className="flex items-start gap-3">
               <Sparkles className="h-5 w-5 text-[#D4AF37] shrink-0 mt-0.5" />

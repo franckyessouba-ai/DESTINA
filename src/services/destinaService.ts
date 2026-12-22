@@ -740,6 +740,44 @@ export async function declineBottle(user: DestinaUser, bottle: IncomingBottle): 
 
 // --- Encounters & Chat ---
 export function parseEncounterDoc(id: string, d: Record<string, any>): EncounterRecord {
+  const round = typeof d.round === 'number' && d.round >= 1 ? d.round : 1;
+  const fallbackNow = Date.now();
+  const createdMs = d.createdAt instanceof Timestamp ? d.createdAt.toMillis() : typeof d.createdAt === 'number' ? d.createdAt : 0;
+  const rawStartedMs =
+    d.startedAt instanceof Timestamp
+      ? d.startedAt.toMillis()
+      : typeof d.startedAt === 'number'
+      ? d.startedAt
+      : 0;
+  const rawEndsMs =
+    d.endsAt instanceof Timestamp
+      ? d.endsAt.toMillis()
+      : typeof d.endsAt === 'number'
+      ? d.endsAt
+      : 0;
+  const rawRevealMs =
+    d.revealOpensAt instanceof Timestamp
+      ? d.revealOpensAt.toMillis()
+      : typeof d.revealOpensAt === 'number'
+      ? d.revealOpensAt
+      : 0;
+
+  const startedAtMs =
+    rawStartedMs > 0
+      ? rawStartedMs
+      : createdMs > 0
+      ? createdMs
+      : rawEndsMs > 0
+      ? rawEndsMs - HOURS_168_MS
+      : fallbackNow;
+
+  const minCycleEndsMs = round > 1 && rawEndsMs > 0 ? rawEndsMs : startedAtMs + HOURS_168_MS;
+  const endsAtMs = Math.max(rawEndsMs, minCycleEndsMs);
+  const cycleStartMs =
+    round > 1 ? Math.max(startedAtMs, endsAtMs - HOURS_168_MS) : startedAtMs;
+  const minRevealMs = cycleStartMs + HOURS_144_MS;
+  const revealOpensAtMs = Math.max(rawRevealMs, minRevealMs);
+
   return {
     id,
     bottleId: d.bottleId,
@@ -754,11 +792,11 @@ export function parseEncounterDoc(id: string, d: Record<string, any>): Encounter
     status: d.status,
     decisionA: d.decisionA || 'pending',
     decisionB: d.decisionB || 'pending',
-    round: typeof d.round === 'number' ? d.round : 1,
+    round,
     closedBy: d.closedBy || '',
-    startedAtMs: toMs(d.startedAt),
-    revealOpensAtMs: toMs(d.revealOpensAt),
-    endsAtMs: toMs(d.endsAt),
+    startedAtMs,
+    revealOpensAtMs,
+    endsAtMs,
   };
 }
 

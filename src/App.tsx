@@ -1290,7 +1290,7 @@ export default function App() {
     const msgQuery = query(
       collection(db, 'encounters', currentSelectedEncId, 'messages'),
       orderBy('createdAt', 'asc'),
-      limit(120)
+      limit(300)
     );
     const msgUnsub = onSnapshot(
       msgQuery,
@@ -3284,7 +3284,7 @@ export default function App() {
     );
   }
 
-  // Case 1 & 3 minimal loader: only "Destina..." until auth session check resolves
+  // Case 1 & 3 minimal loader: only "DESTINA" until auth session check resolves
   if (!authReady) {
     return (
       <div
@@ -3294,7 +3294,7 @@ export default function App() {
       >
         <OceanBackdrop imageSrc={OCEAN_IMG} intensity="subtle" />
         <p className="relative z-10 font-display text-4xl sm:text-5xl font-semibold tracking-[0.22em] text-[#D4AF37] animate-pulse">
-          Destina...
+          DESTINA
         </p>
       </div>
     );
