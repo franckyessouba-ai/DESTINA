@@ -29,6 +29,7 @@ import {
 import { useUI } from '../context/LanguageContext';
 import { WALLPAPER_COLLECTIONS, getWallpaperById } from '../data/wallpapers';
 import { DestinaWaitAnimation } from './DestinaWaitAnimation';
+import { AIWritingBar } from './AIWritingBar';
 
 interface CommunityWallScreenProps {
   currentUid: string;
@@ -745,6 +746,14 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                       ? 'placeholder-slate-500 font-medium'
                       : 'placeholder-white/55'
                   } ${activeWallpaper.id !== 'solid-midnight' ? 'text-center font-semibold' : ''}`}
+                />
+                <AIWritingBar
+                  surface="community"
+                  value={newContent}
+                  onApplyText={(nextText) => setNewContent(nextText.slice(0, 1200))}
+                  userKey={currentUid}
+                  maxLength={1200}
+                  className="mt-2"
                 />
               </div>
 

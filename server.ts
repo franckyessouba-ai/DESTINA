@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { filterContactInfo } from './src/lib/contactFilter.ts';
 import { moderateText } from './src/lib/moderationFilter.ts';
+import { handleDestinaAiRequest } from './server/destinaAiHandler.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -101,6 +102,18 @@ async function startServer() {
     const now = Date.now();
     res.setHeader('Cache-Control', 'no-store');
     res.json({ serverTimeMs: now, iso: new Date(now).toISOString() });
+  });
+
+  // Destina IA — global assistant & writing/biblical helper (server-side Gemini API, store: false)
+  app.post('/api/destina-ai', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const forwarded = req.headers['x-forwarded-for'];
+    const ipHeader = Array.isArray(forwarded) ? forwarded[0] : forwarded || req.ip;
+    const result = await handleDestinaAiRequest(req.body, ipHeader);
+    if (result.status === 429 && 'retryAfterSec' in result.body && result.body.retryAfterSec) {
+      res.setHeader('Retry-After', String(result.body.retryAfterSec));
+    }
+    res.status(result.status).json(result.body);
   });
 
   // Server-side contact & identity filtering (names, phone numbers, social networks, links, emails)

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useUI } from '../context/LanguageContext';
 import { useVoiceDictation } from '../hooks/useVoiceDictation';
+import { AIWritingBar } from './AIWritingBar';
 import {
   BOTTLE_CATEGORIES,
   formatRelativeDate,
@@ -695,6 +696,14 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
                           : x.writeModalPlaceholder
                       }
                       className="w-full rounded-2xl border border-[#A9C5DC]/20 bg-[#08132B]/90 p-4 text-sm text-white placeholder-[#A9C5DC]/45 leading-relaxed focus:border-[#D4AF37] focus:outline-none"
+                    />
+                    <AIWritingBar
+                      surface="bottle"
+                      value={content}
+                      onApplyText={(nextText) => setContent(nextText.slice(0, MAX_LEN))}
+                      userKey={user.uid}
+                      maxLength={MAX_LEN}
+                      className="mt-2"
                     />
                   </div>
 

@@ -21,6 +21,8 @@ import { ReportModal } from './components/ReportModal';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { logSafeAnalyticsEvent } from './lib/firebase';
 import { startBibleOfflineSync } from './services/bibleOfflineSync';
+import { DestinaAIAssistant } from './components/DestinaAIAssistant';
+import type { DestinaPageContext } from './data/destinaKnowledge';
 
 const AdminScreen = lazy(() =>
   import('./components/AdminScreen').then((m) => ({ default: m.AdminScreen }))
@@ -3246,6 +3248,7 @@ export default function App() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#0A1633] flex items-center justify-center"><ScreenLoadingFallback /></div>}>
         <CreationsScreen onBack={closeCreationsPage} />
+        <DestinaAIAssistant pageContext="creations" />
         <CookieConsentBanner onOpenPrivacy={() => { setCreationsOpen(false); openLegalPage('confidentialite'); }} />
       </Suspense>
     );
@@ -3260,6 +3263,7 @@ export default function App() {
           onBack={closeLegalPage}
           onNavigateLegal={openLegalPage}
         />
+        <DestinaAIAssistant pageContext="legal" />
         <CookieConsentBanner onOpenPrivacy={() => openLegalPage('confidentialite')} />
       </>
     );
@@ -3426,6 +3430,7 @@ export default function App() {
           onOpenLegal={openLegalPage}
           onOpenCreations={openCreationsPage}
         />
+        <DestinaAIAssistant pageContext="welcome" />
         <CookieConsentBanner onOpenPrivacy={() => openLegalPage('confidentialite')} />
       </>
     );
@@ -4004,6 +4009,17 @@ export default function App() {
       <CommunityRulesModal
         open={showRulesModal}
         onConfirm={() => setShowRulesModal(false)}
+      />
+
+      {/* Destina IA — global assistant aware of current screen context */}
+      <DestinaAIAssistant
+        pageContext={
+          (chatOpen && screen === 'bottle'
+            ? 'chat'
+            : screen) as DestinaPageContext
+        }
+        userKey={userProfile?.uid}
+        hideFloatingButton={chatOpen && screen === 'bottle'}
       />
 
       {/* Consent-gated analytics banner */}

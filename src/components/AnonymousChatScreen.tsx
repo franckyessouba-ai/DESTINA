@@ -19,6 +19,7 @@ import {
 import { useUI } from '../context/LanguageContext';
 import { useVoiceDictation } from '../hooks/useVoiceDictation';
 import { DestinaWaitAnimation } from './DestinaWaitAnimation';
+import { AIWritingBar } from './AIWritingBar';
 import {
   HOURS_144_MS,
   HOURS_168_MS,
@@ -83,6 +84,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
 }) => {
   const { ui, x, lang } = useUI();
   const [draft, setDraft] = useState('');
+  const [showAiTools, setShowAiTools] = useState(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [sending, setSending] = useState(false);
@@ -598,7 +600,50 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
           </div>
         )}
 
+        {showAiTools && (
+          <div className="mb-2 rounded-xl border border-[#D4AF37]/25 bg-[#08132B]/92 p-2.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-[#E5CA70]">
+                Destina IA · Aide à la rédaction
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAiTools(false)}
+                aria-label="Fermer l’aide à la rédaction"
+                className="p-0.5 text-[#A9C5DC]/70 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <AIWritingBar
+              surface="chat"
+              value={draft}
+              onApplyText={(nextText) => {
+                setDraft(nextText.slice(0, 1200));
+                setShowAiTools(false);
+                window.setTimeout(() => textareaRef.current?.focus(), 40);
+              }}
+              userKey={currentUid}
+              maxLength={1200}
+            />
+          </div>
+        )}
+
         <div className="flex items-end gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAiTools((v) => !v)}
+            aria-expanded={showAiTools}
+            aria-label="Aide à la rédaction Destina IA"
+            title="Destina IA : corriger, reformuler ou rédiger"
+            className={`h-[46px] w-[42px] shrink-0 flex items-center justify-center rounded-2xl border transition active:scale-95 ${
+              showAiTools
+                ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-[#F2CE5B]'
+                : 'border-[#A9C5DC]/25 bg-[#12264A] text-[#D4AF37] hover:border-[#D4AF37]/60'
+            }`}
+          >
+            <Sparkles className="h-4.5 w-4.5" />
+          </button>
           <div className="flex-1 relative">
             <textarea
               ref={textareaRef}

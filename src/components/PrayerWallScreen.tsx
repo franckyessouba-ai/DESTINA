@@ -23,6 +23,7 @@ import {
   type PrayerRequest,
   type PrayerStatus,
 } from '../types/destina';
+import { AIWritingBar } from './AIWritingBar';
 
 interface PrayerWallScreenProps {
   currentUid: string;
@@ -719,6 +720,14 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                   onChange={(e) => setContent(e.target.value)}
                   placeholder={x.prayerDescPlaceholder}
                   className="w-full rounded-2xl border border-[#A9C5DC]/25 bg-[#0A1633] p-3.5 text-sm text-white placeholder-[#A9C5DC]/45 leading-relaxed focus:border-[#D4AF37] focus:outline-none resize-none"
+                />
+                <AIWritingBar
+                  surface="prayer"
+                  value={content}
+                  onApplyText={(nextText) => setContent(nextText.slice(0, 1000))}
+                  userKey={currentUid}
+                  maxLength={1000}
+                  className="mt-2"
                 />
               </div>
 
