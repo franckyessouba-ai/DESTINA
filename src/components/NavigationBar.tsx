@@ -217,7 +217,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
                   >
                     <Icon
                       className={`h-5 w-5 transition-colors duration-200 ${
-                        active ? 'text-[#F2CE5B] drop-shadow-[0_0_8px_rgba(242,206,91,0.55)]' : ''
+                        active ? 'text-[#F2CE5B]' : ''
                       }`}
                     />
                     {badgeCount > 0 ? (
@@ -234,7 +234,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
                   <span
                     className={`mt-0.5 text-[10px] whitespace-nowrap transition-all duration-200 ${
                       active
-                        ? 'font-bold text-[#F2CE5B] drop-shadow-[0_2px_6px_rgba(212,175,55,0.45)]'
+                        ? 'font-bold text-[#F2CE5B]'
                         : 'font-medium text-[#8FA5BF]/55'
                     }`}
                   >
@@ -243,7 +243,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="mt-0.5 h-1 w-4 rounded-full bg-[#F2CE5B] shadow-[0_0_10px_rgba(242,206,91,0.85)]"
+                      className="mt-0.5 h-0.5 w-4 rounded-full bg-[#F2CE5B]"
                     />
                   )}
                 </button>

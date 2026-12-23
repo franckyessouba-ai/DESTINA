@@ -14,8 +14,12 @@
 :root {
   color-scheme: dark;
   --bg-midnight: #0A1633;
+  --surface-card: #102244;
   --surface-ocean: #142B50;
+  --surface-deep: #08132B;
+  --border-hairline: rgba(169, 197, 220, 0.16);
   --border-subtle: rgba(169, 197, 220, 0.16);
+  --border-gold: rgba(212, 175, 55, 0.28);
   --accent-gold: #D4AF37;
   --text-mist: #A9C5DC;
 }
@@ -288,7 +292,7 @@ body {
 }
 
 .destina-nav-glow {
-  box-shadow: 0 6px 18px rgba(212, 175, 55, 0.6);
+  box-shadow: 0 4px 12px rgba(212, 175, 55, 0.28);
 }
 
 .animate-destina-hold-fill {

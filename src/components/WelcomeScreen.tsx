@@ -50,7 +50,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
       <main className="relative z-10 mx-auto flex flex-1 w-full max-w-6xl flex-col lg:flex-row lg:items-center gap-10 lg:gap-16 px-6 pb-12 pt-4 lg:pt-8">
         {/* Left: Philosophy, slogan & the 2 clear choices (Cases 2 & 4) */}
         <section className="flex-1 flex flex-col justify-center">
-          <p className="text-xs tracking-[0.16em] text-[#D4AF37]/90 uppercase">
+          <p className="text-sm text-[#D4AF37]">
             Une bouteille · Une rencontre · Une histoire
           </p>
           <h1
@@ -97,32 +97,23 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           </div>
 
           {/* 3 foundational rules */}
-          <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-5 border-t border-[#A9C5DC]/15 pt-6">
-            <div>
-              <span className="text-xs font-semibold text-[#D4AF37] tabular-nums">01</span>
-              <p className="mt-1 text-sm text-white/95 leading-snug">
-                Pas de photo au début, juste les mots.
-              </p>
-            </div>
-            <div>
-              <span className="text-xs font-semibold text-[#D4AF37] tabular-nums">02</span>
-              <p className="mt-1 text-sm text-white/95 leading-snug">
-                Pas de swipe, c’est la mer qui rapproche.
-              </p>
-            </div>
-            <div>
-              <span className="text-xs font-semibold text-[#D4AF37] tabular-nums">03</span>
-              <p className="mt-1 text-sm text-white/95 leading-snug">
-                D’abord la foi et le respect mutuel (7 jours).
-              </p>
-            </div>
+          <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-6 border-t border-[#A9C5DC]/16 pt-6">
+            <p className="text-sm text-white/95 leading-snug">
+              Pas de photo au début, juste les mots.
+            </p>
+            <p className="text-sm text-white/95 leading-snug">
+              Pas de swipe, c’est la mer qui rapproche.
+            </p>
+            <p className="text-sm text-white/95 leading-snug">
+              D’abord la foi et le respect mutuel (7 jours).
+            </p>
           </div>
         </section>
 
         {/* Right: Floating glass bottle & Verse of the day */}
         <section className="flex-1 flex flex-col items-center lg:items-end justify-center gap-6">
-          <div className="relative w-full max-w-md animate-destina-float">
-            <div className="overflow-hidden rounded-3xl border border-[#D4AF37]/25 bg-[#142B50]/60 shadow-2xl shadow-black/40">
+          <div className="relative w-full max-w-md">
+            <div className="overflow-hidden rounded-2xl border border-[#D4AF37]/28 bg-[#102244]">
               <img
                 src={BOTTLE_IMG}
                 alt="Bouteille en verre contenant un message flottant sur un océan nocturne"
@@ -131,8 +122,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                 referrerPolicy="no-referrer"
                 className="aspect-[4/3] w-full object-cover"
               />
-              <div className="p-5 bg-gradient-to-t from-[#0A1633] via-[#142B50]/95 to-[#142B50]/90">
-                <p className="text-xs text-[#D4AF37] tracking-wide">Verset du jour · {verse.reference}</p>
+              <div className="p-5 bg-[#102244]">
+                <p className="text-xs text-[#D4AF37]">Verset du jour · {verse.reference}</p>
                 <p className="mt-2 font-display text-xl italic leading-snug text-white/95">
                   « {verse.text} »
                 </p>

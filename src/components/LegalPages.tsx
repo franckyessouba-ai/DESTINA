@@ -62,7 +62,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
           <span>Retour</span>
         </button>
 
-        <article className="rounded-3xl border border-[#A9C5DC]/20 bg-[#102244]/90 p-6 shadow-2xl backdrop-blur-md sm:p-8">
+        <article className="rounded-2xl border border-[#A9C5DC]/20 bg-[#102244]/90 p-6 shadow-lg backdrop-blur-md sm:p-8">
           <header className="border-b border-[#A9C5DC]/15 pb-5">
             <div className="flex items-center gap-3 text-[#D4AF37]">
               <Icon className="h-6 w-6 shrink-0" aria-hidden="true" />
@@ -333,11 +333,11 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({ onGoHome }) => {
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center justify-center bg-[#0A1633] px-6 text-center text-white">
       <OceanBackdrop imageSrc={OCEAN_IMG} intensity="subtle" />
-      <div className="relative z-10 w-full max-w-md rounded-3xl border border-[#D4AF37]/25 bg-[#102244]/85 p-8 shadow-2xl backdrop-blur-md">
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-[#D4AF37]/25 bg-[#102244]/85 p-8 shadow-lg backdrop-blur-md">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/10 text-[#D4AF37]">
           <Compass className="h-7 w-7" aria-hidden="true" />
         </div>
-        <p className="mt-4 text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+        <p className="mt-4 text-xs font-semibold text-[#D4AF37]">
           Erreur 404
         </p>
         <h1 className="mt-2 font-display text-3xl font-semibold text-white">

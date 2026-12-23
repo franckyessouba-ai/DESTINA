@@ -278,7 +278,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
       {/* Prayer stream */}
       <div className="space-y-4">
         {filtered.length === 0 ? (
-          <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/65 py-12 px-6 text-center text-sm text-[#A9C5DC]">
+          <div className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/65 py-12 px-6 text-center text-sm text-[#A9C5DC]">
             {x.prayerNoRequests}
           </div>
         ) : (
@@ -291,7 +291,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
             return (
               <article
                 key={req.id}
-                className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/85 p-5 sm:p-6 shadow-xl"
+                className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/85 p-5 sm:p-6"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#A9C5DC]">
@@ -513,15 +513,15 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                           return (
                             <div
                               key={c.id}
-                              className={isReply ? 'ml-5 sm:ml-7 border-l-2 border-[#D4AF37]/25 pl-3 pt-1' : ''}
+                              className={isReply ? 'ml-5 sm:ml-7 border-l border-[#A9C5DC]/20 pl-3 pt-1' : ''}
                             >
                               <div className="rounded-xl bg-[#0A1633]/65 px-3.5 py-2.5">
                                 <div className="flex items-center justify-between gap-2 text-[11px] text-[#A9C5DC]">
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <span className="font-medium text-white">{authorLabel}</span>
                                     {isMyComment && (
-                                      <span className="rounded-full bg-[#D4AF37]/20 px-1.5 py-0.5 text-[9px] font-semibold text-[#E5CA70]">
-                                        {x.meLabel}
+                                      <span className="text-[11px] font-medium text-[#E5CA70]">
+                                        ({x.meLabel})
                                       </span>
                                     )}
                                     <span aria-hidden="true">·</span>
@@ -540,7 +540,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                                 </div>
 
                                 {c.replyToAuthor && (
-                                  <div className="mt-1 mb-1 rounded-lg bg-[#142B50]/65 px-2.5 py-1 text-[11px] text-[#A9C5DC]/85 border-l-2 border-[#D4AF37]/60">
+                                  <div className="mt-1 mb-1 rounded-lg bg-[#142B50]/65 px-2.5 py-1 text-[11px] text-[#A9C5DC]/85 border border-white/[0.06]">
                                     <span className="font-semibold text-[#E5CA70]">
                                       ↳ {x.wallReplyingTo} {c.replyToAuthor}
                                     </span>

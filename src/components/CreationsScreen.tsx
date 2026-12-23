@@ -32,7 +32,7 @@ const CreationCard: React.FC<{
         delay: shouldReduceMotion ? 0 : index * 0.06,
         ease: [0.16, 1, 0.3, 1],
       }}
-      className="group flex h-full flex-col overflow-hidden rounded-3xl border border-[#A9C5DC]/18 bg-[#102244]/85 backdrop-blur-sm transition-colors duration-200 hover:border-[#D4AF37]/45"
+      className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/85 transition-colors duration-200 hover:border-[#D4AF37]/45"
     >
       {/* Visual header (4:3) with graceful fallback */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#08132B]">
@@ -47,7 +47,7 @@ const CreationCard: React.FC<{
             className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#0E1E3F] via-[#0A1633] to-[#162C54] p-6 text-center">
+          <div className="flex h-full w-full flex-col items-center justify-center bg-[#08132B] p-6 text-center">
             <LayoutGrid className="h-9 w-9 text-[#D4AF37]/75" aria-hidden="true" />
             <span className="mt-3 font-display text-xl text-white/90">{item.name}</span>
           </div>
@@ -60,14 +60,8 @@ const CreationCard: React.FC<{
 
       {/* Card body */}
       <div className="flex flex-1 flex-col p-6 pt-3">
-        <p className="text-xs text-[#D4AF37]/90">
+        <p className="text-xs text-[#D4AF37]">
           {statusLabel}
-          {item.isTemporaryIllustration && (
-            <>
-              <span aria-hidden="true"> · </span>
-              <span className="text-[#A9C5DC]/75">Illustration temporaire</span>
-            </>
-          )}
         </p>
 
         <h2 className="mt-2 font-display text-2xl font-semibold leading-tight text-white">
@@ -118,9 +112,8 @@ export const CreationsScreen: React.FC<CreationsScreenProps> = ({ onBack }) => {
         </button>
 
         <header className="max-w-2xl">
-          <p className="text-xs tracking-[0.16em] text-[#D4AF37]">Destina · Écosystème</p>
           <h1
-            className="mt-2 font-display text-4xl font-semibold leading-[1.1] text-white sm:text-5xl"
+            className="font-display text-4xl font-semibold leading-[1.1] text-white sm:text-5xl"
             style={{ textWrap: 'balance' }}
           >
             Mes créations
@@ -145,11 +138,12 @@ export const CreationsScreen: React.FC<CreationsScreenProps> = ({ onBack }) => {
           ))}
         </section>
 
-        <footer className="mt-12 border-t border-[#A9C5DC]/15 pt-6 text-xs leading-relaxed text-[#A9C5DC]/75">
+        <footer className="mt-12 border-t border-[#A9C5DC]/16 pt-6 text-xs leading-relaxed text-[#A9C5DC]/75">
           <p>
             Ces applications sont des créations numériques indépendantes de Destina. Elles s’ouvrent
             dans un nouvel onglet sur leurs adresses respectives et disposent de leur propre
-            fonctionnement.
+            fonctionnement. Les visuels présentés sont des illustrations sobres temporaires en
+            attente de captures réelles.
           </p>
         </footer>
       </div>

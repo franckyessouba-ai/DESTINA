@@ -371,7 +371,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
     <div className="space-y-4 pb-8">
       {/* Compact Header with Carnet dropdown button (closed by default) */}
       <header className="relative z-20 flex items-center justify-between gap-3">
-        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white tracking-tight truncate">
+        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white truncate">
           {ui.bottleTitle}
         </h1>
 
@@ -476,7 +476,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
             </p>
           </div>
         ) : (
-          <div className="rounded-3xl border border-[#A9C5DC]/16 bg-[#102244]/88 divide-y divide-[#A9C5DC]/12 overflow-hidden shadow-xl">
+          <div className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/88 divide-y divide-white/[0.06] overflow-hidden">
             {encounters.map((enc) => {
               const isRevealed = enc.status === 'revealed';
               const partnerName = getPartnerNameForEncounter(enc);

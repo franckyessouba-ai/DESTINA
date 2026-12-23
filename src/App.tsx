@@ -3517,7 +3517,7 @@ export default function App() {
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-85">
+                    <p className="text-xs font-medium opacity-85">
                       {topNotice.scope === 'individual' ? 'Message personnel · Administration' : 'Annonce DESTINA'}
                       {activeAdminNotices.length > 1 ? ` · ${activeAdminNotices.length} non lus` : ''}
                     </p>
@@ -3877,7 +3877,7 @@ export default function App() {
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#E5CA70]">
+                    <p className="text-xs font-medium text-[#E5CA70]">
                       {isCongrats
                         ? 'Félicitations · Administration'
                         : isWarn

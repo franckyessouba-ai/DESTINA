@@ -203,7 +203,7 @@ export const AdventistStudiesTab: React.FC<{
             </div>
             <div className="space-y-1">
               <h3 className="text-xs font-semibold text-[#A9C5DC]">{bui.spiritualConclusion}</h3>
-              <p className="text-sm italic leading-relaxed text-white/90">{active.conclusion}</p>
+              <p className="text-sm leading-relaxed text-white/90">{active.conclusion}</p>
             </div>
           </div>
 
@@ -393,8 +393,8 @@ export const MeditationsTab: React.FC<{
               <p className="text-white/90 leading-relaxed">{m.application}</p>
             </div>
             {m.prayer && (
-              <p className="text-xs italic text-[#A9C5DC] leading-relaxed">
-                {bui.prayerLabel}: {m.prayer}
+              <p className="text-xs text-[#A9C5DC] leading-relaxed">
+                <span className="font-medium text-[#E5CA70]">{bui.prayerLabel}:</span> {m.prayer}
               </p>
             )}
           </article>
@@ -636,7 +636,7 @@ export const EGWLibraryTab: React.FC<{
         {books.map((b) => (
           <article
             key={b.id}
-            className="flex flex-col justify-between gap-4 rounded-3xl border border-[#A9C5DC]/18 bg-[#142B50]/78 p-5"
+            className="flex flex-col justify-between gap-4 rounded-2xl border border-[#A9C5DC]/18 bg-[#142B50]/78 p-5"
           >
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs text-[#D4AF37]">

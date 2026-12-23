@@ -185,15 +185,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Main Focal Editorial Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Left: Ocean & Bottle Launchpad */}
-        <section className="lg:col-span-7 overflow-hidden rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 flex flex-col shadow-xl">
+        <section className="lg:col-span-7 overflow-hidden rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/85 flex flex-col">
           <div className="relative h-48 sm:h-56 overflow-hidden">
             <img
               src={BOTTLE_IMG}
               alt="Bouteille flottant sur l'océan nocturne"
               referrerPolicy="no-referrer"
-              className="h-full w-full object-cover animate-destina-float"
+              className="h-full w-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#102244] via-[#102244]/25 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#102244] via-[#102244]/20 to-transparent" />
           </div>
 
           <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
@@ -244,7 +244,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Right: Daily Verse & Quick Shortcuts */}
         <div className="lg:col-span-5 flex flex-col gap-4">
           {/* Verse of the day */}
-          <div className="rounded-3xl border border-[#D4AF37]/25 bg-[#102244]/82 p-5 sm:p-6 space-y-3 shadow-xl">
+          <div className="rounded-2xl border border-[#D4AF37]/28 bg-[#102244]/85 p-5 sm:p-6 space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-[#D4AF37] font-semibold">
                 {t.dailyVerse || 'Verset du jour'} · {verse.reference}
@@ -257,30 +257,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </p>
 
             {verseExpanded && (
-              <div className="space-y-3 border-t border-[#A9C5DC]/14 pt-3 text-xs leading-relaxed text-[#E8EEF5]">
+              <div className="space-y-3.5 border-t border-[#A9C5DC]/16 pt-3.5 text-xs leading-relaxed text-[#E8EEF5]">
                 <div>
-                  <p className="text-[11px] uppercase tracking-wider text-[#D4AF37] font-medium">
+                  <p className="text-xs text-[#D4AF37] font-semibold">
                     {ui.meditationHeading}
                   </p>
                   <p className="mt-1 text-[#A9C5DC]">{verse.meditation}</p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wider text-[#D4AF37] font-medium">
+                  <p className="text-xs text-[#D4AF37] font-semibold">
                     {ui.explanationHeading}
                   </p>
                   <p className="mt-1 text-[#A9C5DC]">{verse.explanation}</p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wider text-[#D4AF37] font-medium">
+                  <p className="text-xs text-[#D4AF37] font-semibold">
                     {ui.applicationHeading}
                   </p>
                   <p className="mt-1 text-[#A9C5DC]">{verse.application}</p>
                 </div>
-                <div className="rounded-2xl border border-[#D4AF37]/20 bg-[#08132B]/70 p-3">
-                  <p className="text-[11px] uppercase tracking-wider text-[#D4AF37] font-medium">
+                <div className="border-t border-[#A9C5DC]/16 pt-3">
+                  <p className="text-xs text-[#D4AF37] font-semibold">
                     {ui.prayerHeading}
                   </p>
-                  <p className="mt-1 italic text-white/90">{verse.prayer}</p>
+                  <p className="mt-1 text-white/90">{verse.prayer}</p>
                 </div>
               </div>
             )}
@@ -346,7 +346,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
 
           {/* Clean Grouped Shortcuts Card */}
-          <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
+          <div className="rounded-2xl border border-[#A9C5DC]/16 bg-[#102244]/85 divide-y divide-[#A9C5DC]/12 overflow-hidden">
             <button
               type="button"
               onClick={() => (onOpenBible ? onOpenBible('reader') : onNavigate('bible'))}

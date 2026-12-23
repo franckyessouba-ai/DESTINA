@@ -333,7 +333,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
       </header>
 
       {/* Quick composer bar */}
-      <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/85 p-3 shadow-xl space-y-2.5">
+      <div className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/85 p-3 space-y-2.5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/30 bg-[#08132B] text-[#D4AF37]">
             <UserRound className="h-5 w-5" />
@@ -445,7 +445,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
               <article
                 key={post.id}
                 data-post-id={post.id}
-                className="relative rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/88 shadow-xl overflow-visible"
+                className="relative rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/88 overflow-visible"
               >
                 {/* Card Header */}
                 <div className="flex items-center justify-between gap-3 px-4 py-3.5">
@@ -806,7 +806,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                   <div className="max-h-56 overflow-y-auto space-y-3 pr-1">
                     {WALLPAPER_COLLECTIONS.map((col) => (
                       <div key={col.title} className="space-y-1.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#A9C5DC]/80">
+                        <p className="text-xs font-medium text-[#A9C5DC]/85">
                           {col.title}
                         </p>
                         <div className="grid grid-cols-3 gap-2">
@@ -929,7 +929,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                     const nestedReplies = isReply ? [] : repliesByParent.get(c.id) || [];
 
                     return (
-                      <div key={c.id} className={isReply ? 'ml-7 sm:ml-9 border-l-2 border-[#D4AF37]/25 pl-3 pt-1' : ''}>
+                      <div key={c.id} className={isReply ? 'ml-7 sm:ml-9 border-l border-[#A9C5DC]/20 pl-3 pt-1' : ''}>
                         <div className="flex items-start gap-2.5">
                           <div
                             className={`flex shrink-0 items-center justify-center rounded-full border border-[#A9C5DC]/25 bg-[#0A1633] text-[#A9C5DC] mt-0.5 ${
@@ -944,8 +944,8 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#A9C5DC]/80">
                                   <span className="font-semibold text-white">{authorLabel}</span>
                                   {isMyComment && (
-                                    <span className="rounded-full bg-[#D4AF37]/20 px-1.5 py-0.5 text-[9px] font-semibold text-[#E5CA70]">
-                                      {x.meLabel}
+                                    <span className="text-[11px] font-medium text-[#E5CA70]">
+                                      ({x.meLabel})
                                     </span>
                                   )}
                                   <span aria-hidden="true">·</span>
@@ -964,7 +964,7 @@ export const CommunityWallScreen: React.FC<CommunityWallScreenProps> = ({
                               </div>
 
                               {c.replyToAuthor && (
-                                <div className="mt-1 mb-1 rounded-lg bg-[#0A1633]/65 px-2.5 py-1 text-[11px] text-[#A9C5DC]/85 border-l-2 border-[#D4AF37]/60">
+                                <div className="mt-1 mb-1 rounded-lg bg-[#0A1633]/65 px-2.5 py-1 text-[11px] text-[#A9C5DC]/85 border border-white/[0.06]">
                                   <span className="font-semibold text-[#E5CA70]">
                                     ↳ {x.wallReplyingTo} {c.replyToAuthor}
                                   </span>

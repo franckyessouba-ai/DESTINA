@@ -139,10 +139,10 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             <button
               type="button"
               onClick={() => handleItemClick(() => onNavigate('bible'))}
-              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] transition text-left group"
+              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-white/[0.06] transition text-left group"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500/18 text-amber-300 border border-amber-500/25">
-                <BookOpen className="h-5 w-5" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#142B50] text-[#D4AF37]">
+                <BookOpen className="h-4.5 w-4.5" />
               </div>
               <span className="flex-1 text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
                 {ui.navBible || 'Lire la Bible'}
@@ -153,10 +153,10 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             <button
               type="button"
               onClick={() => handleItemClick(() => onNavigate('bottle'))}
-              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] transition text-left group"
+              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-white/[0.06] transition text-left group"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cyan-500/18 text-cyan-300 border border-cyan-500/25">
-                <Compass className="h-5 w-5" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#142B50] text-[#D4AF37]">
+                <Compass className="h-4.5 w-4.5" />
               </div>
               <span className="flex-1 text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
                 {t.bottles || 'Bouteilles à la mer'}
@@ -168,10 +168,10 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => handleItemClick(() => onNavigate('chat'))}
-                className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] transition text-left group"
+                className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-white/[0.06] transition text-left group"
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-500/18 text-sky-300 border border-sky-500/25">
-                  <MessageCircle className="h-5 w-5" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#142B50] text-[#D4AF37]">
+                  <MessageCircle className="h-4.5 w-4.5" />
                 </div>
                 <span className="flex-1 text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
                   {ui.navActiveEncounter}
@@ -183,10 +183,10 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             <button
               type="button"
               onClick={() => handleItemClick(() => onNavigate('community'))}
-              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] transition text-left group"
+              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-white/[0.06] transition text-left group"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-500/18 text-blue-300 border border-blue-500/25">
-                <Users className="h-5 w-5" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#142B50] text-[#D4AF37]">
+                <Users className="h-4.5 w-4.5" />
               </div>
               <span className="flex-1 text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
                 {t.community || 'Communauté'}
@@ -197,10 +197,10 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             <button
               type="button"
               onClick={() => handleItemClick(() => onNavigate('prayers'))}
-              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] transition text-left group"
+              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-white/[0.06] transition text-left group"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-500/18 text-purple-300 border border-purple-500/25">
-                <HeartHandshake className="h-5 w-5" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#142B50] text-[#D4AF37]">
+                <HeartHandshake className="h-4.5 w-4.5" />
               </div>
               <span className="flex-1 text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
                 {t.prayers || 'Mur de prière'}
@@ -211,10 +211,10 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             <button
               type="button"
               onClick={handleShare}
-              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] transition text-left group"
+              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-white/[0.06] transition text-left group"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#D4AF37]/20 text-[#E5CA70] border border-[#D4AF37]/30">
-                <Share2 className="h-5 w-5" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/16 text-[#E5CA70]">
+                <Share2 className="h-4.5 w-4.5" />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-[15px] font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
@@ -228,11 +228,9 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             </button>
           </div>
 
-          <hr className="border-[#A9C5DC]/12 mx-2" />
-
-          {/* Section: COMPTE */}
-          <div className="space-y-1">
-            <h3 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/65 mb-2">
+          {/* Section: Compte */}
+          <div className="space-y-1 pt-2 border-t border-white/[0.06]">
+            <h3 className="px-3 text-xs font-semibold text-[#A9C5DC]/75 mb-2">
               {x.accountSection}
             </h3>
 
@@ -246,7 +244,7 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
               }
               className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] transition text-left group"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/90 group-hover:bg-[#D4AF37]/20 group-hover:text-[#D4AF37] transition-colors">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/90 group-hover:bg-[#D4AF37]/18 group-hover:text-[#D4AF37] transition-colors">
                 <Sliders className="h-4.5 w-4.5" />
               </div>
               <span className="flex-1 text-sm font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
@@ -263,9 +261,9 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   else onNavigate('space');
                 })
               }
-              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] transition text-left group"
+              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-white/[0.06] transition text-left group"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/90 group-hover:bg-[#D4AF37]/20 group-hover:text-[#D4AF37] transition-colors">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/90 group-hover:bg-[#D4AF37]/18 group-hover:text-[#D4AF37] transition-colors">
                 <Download className="h-4.5 w-4.5" />
               </div>
               <span className="flex-1 text-sm font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
@@ -282,9 +280,9 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                   else onNavigate('space');
                 })
               }
-              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-white/[0.06] transition text-left group"
+              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-white/[0.06] transition text-left group"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/90 group-hover:bg-[#D4AF37]/20 group-hover:text-[#D4AF37] transition-colors">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-white/90 group-hover:bg-[#D4AF37]/18 group-hover:text-[#D4AF37] transition-colors">
                 <HelpCircle className="h-4.5 w-4.5" />
               </div>
               <span className="flex-1 text-sm font-medium text-white group-hover:text-[#D4AF37] transition-colors truncate">
@@ -302,9 +300,9 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
                     else onNavigate('admin');
                   })
                 }
-                className="flex w-full items-center gap-3.5 px-3 py-2.5 mt-1 rounded-2xl hover:bg-[#D4AF37]/15 transition text-left group border border-[#D4AF37]/30 bg-[#D4AF37]/10"
+                className="flex w-full items-center gap-3.5 px-3 py-2.5 mt-1 rounded-xl hover:bg-[#D4AF37]/15 transition text-left group border border-[#D4AF37]/30 bg-[#D4AF37]/10"
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#D4AF37] text-[#0A1633]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37] text-[#0A1633]">
                   <Shield className="h-4.5 w-4.5" />
                 </div>
                 <div className="flex-1 min-w-0 flex items-center gap-2">
@@ -322,10 +320,8 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             )}
           </div>
 
-          <hr className="border-[#A9C5DC]/12 mx-2" />
-
-          {/* Section: LANGUE (compact collapsible dropdown) */}
-          <div className="px-2">
+          {/* Section: Langue (compact collapsible dropdown) */}
+          <div className="px-2 pt-3 border-t border-white/[0.06]">
             <button
               type="button"
               onClick={() => setLangMenuOpen((v) => !v)}
@@ -393,16 +389,14 @@ export const AppMenuDrawer: React.FC<AppMenuDrawerProps> = ({
             </div>
           )}
 
-          <hr className="border-[#A9C5DC]/12 mx-2" />
-
           {/* Déconnexion */}
-          <div className="pb-4">
+          <div className="pb-4 pt-2 border-t border-white/[0.06]">
             <button
               type="button"
               onClick={() => handleItemClick(() => void onSignOut())}
-              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-2xl hover:bg-rose-500/12 text-rose-300 transition text-left"
+              className="flex w-full items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-rose-500/12 text-rose-300 transition text-left"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/25">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/14 text-rose-300">
                 <LogOut className="h-4.5 w-4.5" />
               </div>
               <span className="text-sm font-semibold text-rose-200 truncate">

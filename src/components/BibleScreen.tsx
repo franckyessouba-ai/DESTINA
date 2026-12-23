@@ -438,8 +438,8 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
   return (
     <div className="space-y-5 pb-10">
       {/* Serene Hero Banner */}
-      <header className="relative overflow-visible rounded-3xl border border-[#D4AF37]/25 bg-[#0F2142]">
-        <div className="relative h-36 sm:h-44 overflow-hidden rounded-t-3xl">
+      <header className="relative overflow-visible rounded-2xl border border-[#D4AF37]/25 bg-[#0F2142]">
+        <div className="relative h-36 sm:h-44 overflow-hidden rounded-t-2xl">
           <img
             src={BIBLE_HERO_IMG}
             alt={bui.heroImgAlt}
@@ -448,7 +448,7 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0A1633] via-[#0A1633]/60 to-[#0A1633]/25" />
           <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
-            <p className="text-[11px] uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
+            <p className="text-xs text-[#D4AF37] font-medium">
               {ui.bibleHeroKicker}
             </p>
             <h1 className="mt-0.5 font-display text-3xl sm:text-4xl font-semibold text-white">
@@ -463,7 +463,7 @@ export const BibleScreen: React.FC<BibleScreenProps> = ({
         {/* Single compact Section dropdown button (closed by default) */}
         <div
           ref={subMenuRef}
-          className="relative flex flex-wrap items-center justify-between gap-2 border-t border-[#A9C5DC]/15 bg-[#0A1633]/85 px-4 py-2.5 rounded-b-3xl"
+          className="relative flex flex-wrap items-center justify-between gap-2 border-t border-[#A9C5DC]/15 bg-[#0A1633]/85 px-4 py-2.5 rounded-b-2xl"
         >
           <div className="relative">
             <button

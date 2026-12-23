@@ -877,7 +877,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
       )}
 
       {/* Partager DESTINA */}
-      <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 overflow-hidden shadow-xl">
+      <section className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/82 overflow-hidden">
         <button
           type="button"
           onClick={() => {
@@ -896,7 +896,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
           className="flex w-full min-h-[64px] items-center justify-between gap-3.5 px-4 py-3 text-left transition hover:bg-white/[0.035] active:bg-white/[0.06] group"
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#D4AF37]/20 text-[#E5CA70] border border-[#D4AF37]/30 group-hover:scale-105 transition-transform">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D4AF37]/16 text-[#E5CA70]">
               <Share2 className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -912,12 +912,12 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         </button>
       </section>
 
-      {/* Section COMPTE */}
+      {/* Section Compte */}
       <section className="space-y-2">
-        <h2 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
+        <h2 className="px-3 text-xs font-semibold text-[#A9C5DC]/80">
           {x.accountSection}
         </h2>
-        <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
+        <div className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-white/[0.06] overflow-hidden">
           <MenuRow
             icon={<Sliders className="h-5 w-5" />}
             title={ui.plusProfileItem}
@@ -949,12 +949,12 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         </div>
       </section>
 
-      {/* Section AIDE & INFORMATIONS */}
+      {/* Section Aide & informations */}
       <section className="space-y-2">
-        <h2 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
+        <h2 className="px-3 text-xs font-semibold text-[#A9C5DC]/80">
           {x.helpSection}
         </h2>
-        <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
+        <div className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-white/[0.06] overflow-hidden">
           <MenuRow
             icon={<HelpCircle className="h-5 w-5" />}
             title={ui.plusHelpItem}
@@ -991,9 +991,9 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         </div>
       </section>
 
-      {/* Section LANGUE — single compact dropdown closed by default */}
+      {/* Section Langue — single compact dropdown closed by default */}
       <section className="space-y-2" ref={langMenuRef}>
-        <h2 className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#A9C5DC]/70">
+        <h2 className="px-3 text-xs font-semibold text-[#A9C5DC]/80">
           {x.languageSection}
         </h2>
         <div className="relative">
@@ -1001,7 +1001,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
             type="button"
             onClick={() => setLangMenuOpen((v) => !v)}
             aria-expanded={langMenuOpen}
-            className="flex w-full min-h-[58px] items-center justify-between gap-3 rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 px-4 py-3 text-left shadow-xl transition hover:border-[#D4AF37]/45"
+            className="flex w-full min-h-[58px] items-center justify-between gap-3 rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/82 px-4 py-3 text-left transition hover:border-[#D4AF37]/45"
           >
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#163160] text-[#E5CA70]">
@@ -1022,7 +1022,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
           </button>
 
           {langMenuOpen && (
-            <div className="mt-2 rounded-3xl border border-[#D4AF37]/28 bg-[#0D1D3B]/98 p-2 shadow-2xl divide-y divide-[#A9C5DC]/8 max-h-72 overflow-y-auto">
+            <div className="mt-2 rounded-2xl border border-[#D4AF37]/28 bg-[#0D1D3B]/98 p-2 shadow-lg divide-y divide-white/[0.06] max-h-72 overflow-y-auto">
               {orderedLanguages.map((l) => {
                 const active = l.code === currentLang;
                 return (
@@ -1055,7 +1055,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
       </section>
 
       {onOpenCreations && (
-        <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 overflow-hidden shadow-xl">
+        <section className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/82 overflow-hidden">
           <MenuRow
             icon={<LayoutGrid className="h-5 w-5" />}
             title="Mes créations"
@@ -1066,7 +1066,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
       )}
 
       {/* Legal & Privacy Preferences */}
-      <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
+      <section className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-white/[0.06] overflow-hidden">
         <MenuRow
           icon={<Cookie className="h-5 w-5" />}
           title="Préférences cookies & statistiques"
@@ -1095,7 +1095,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
       </section>
 
       {/* Session */}
-      <section className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-[#A9C5DC]/10 overflow-hidden shadow-xl">
+      <section className="rounded-2xl border border-[#A9C5DC]/14 bg-[#102244]/82 divide-y divide-white/[0.06] overflow-hidden">
         <MenuRow
           icon={<LogOut className="h-5 w-5" />}
           title={isDemoMode ? x.plusExitDemo : t.signOut || 'Déconnexion'}
@@ -1122,7 +1122,7 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
           }}
           className="fixed inset-0 z-[70] flex items-center justify-center bg-[#060D20]/82 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-sm rounded-3xl border border-[#A9C5DC]/20 bg-[#142B50] p-6 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-[#A9C5DC]/20 bg-[#142B50] p-6 shadow-xl">
             <h2 className="font-display text-2xl text-white">{ui.spaceDeleteAccount} ?</h2>
             <p className="mt-2 text-xs text-[#A9C5DC] leading-relaxed">
               Votre profil, vos bouteilles en attente, vos notifications, vos blocages, vos
