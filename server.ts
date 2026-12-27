@@ -183,7 +183,7 @@ async function startServer() {
 
     try {
       const interaction = await ai.interactions.create({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-3.5-flash-lite',
         system_instruction:
           "Tu es le moteur de routage de DESTINA, une application chrétienne de bouteilles à la mer. " +
           "Ton rôle est d'analyser À LA FOIS le thème choisi et le contenu du message pour déterminer si cette bouteille doit être envoyée exclusivement au sexe opposé ('opposite') ou si n'importe quel sexe peut la recevoir et y répondre ('all'). " +
@@ -192,9 +192,6 @@ async function startServer() {
           "2) Choisis 'all' si le thème et le contenu concernent la prière, un conseil de vie/foi, un témoignage, une réflexion biblique, un encouragement, l'amitié, la communication générale ou une discussion ouverte à tous (sauf si le message lui-même exprime clairement une démarche sentimentale ou vise exclusivement le sexe opposé). " +
           "Réponds uniquement en JSON valide avec `audience` ('opposite' ou 'all') et `reason` (courte phrase claire en français de 60 à 140 caractères expliquant le choix).",
         input: `Sexe de l'auteur : ${senderGender}\nThème sélectionné : ${category}\nMessage : """${content.slice(0, 600)}"""`,
-        generation_config: {
-          thinking_level: 'low',
-        },
         response_format: {
           type: 'text',
           mime_type: 'application/json',

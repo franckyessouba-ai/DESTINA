@@ -8,12 +8,13 @@ import {
 } from '../src/data/destinaKnowledge.ts';
 
 /**
- * Modèle Gemini utilisé : 'gemini-helium'
+ * Modèle Gemini utilisé : 'gemini-3.5-flash-lite'
  * Choisi depuis la liste officielle @google/genai pour les tâches texte courantes
- * (correction, reformulation, guidage, explications bibliques simples),
- * compatible avec le niveau gratuit de Gemini API (sans nécessiter de modèle payant).
+ * (conversation généraliste, correction, reformulation, guidage, explications bibliques).
+ * Ultra-rapide (~1 s) et compatible avec le niveau gratuit de Gemini API.
  */
-export const DESTINA_AI_MODEL = 'gemini-helium';
+export const DESTINA_AI_MODEL = 'gemini-3.5-flash-lite';
+const UPSTREAM_TIMEOUT_MS = 20_000;
 
 const MAX_MESSAGE_CHARS = 1500;
 const MAX_HISTORY_ITEMS = 6;
@@ -341,6 +342,22 @@ function parseApiError(err: unknown): { status: number; body: DestinaAiErrorResp
     };
   }
 
+  if (
+    lower.includes('timeout') ||
+    lower.includes('aborted') ||
+    lower.includes('deadline')
+  ) {
+    return {
+      status: 504,
+      body: {
+        ok: false,
+        code: 'unavailable',
+        error:
+          'La réponse de Destina IA a pris trop de temps. Réessayez dans un instant.',
+      },
+    };
+  }
+
   return {
     status: 502,
     body: {
@@ -464,14 +481,12 @@ export async function handleDestinaAiRequest(
     return parts.join('\n');
   })();
 
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const interaction = await ai.interactions.create({
+    const requestPromise = ai.interactions.create({
       model: DESTINA_AI_MODEL,
       system_instruction: systemInstruction,
       input: composedInput,
-      generation_config: {
-        thinking_level: 'low',
-      },
       ...(isStructuredWriting
         ? {
             response_format: {
@@ -503,6 +518,12 @@ export async function handleDestinaAiRequest(
         : {}),
       store: false,
     });
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('destina_ai_upstream_timeout')), UPSTREAM_TIMEOUT_MS);
+    });
+
+    const interaction = await Promise.race([requestPromise, timeoutPromise]);
 
     const rawOutput = interaction.output_text?.trim();
     if (!rawOutput) {
@@ -582,5 +603,7 @@ export async function handleDestinaAiRequest(
     const parsedErr = parseApiError(err);
     console.error('Destina IA error:', parsedErr.body.code, err instanceof Error ? err.message : err);
     return parsedErr;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
 }
