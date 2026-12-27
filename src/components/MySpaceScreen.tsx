@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -43,11 +44,13 @@ import { SUPPORTED_LANGUAGES, TRANSLATIONS, type LanguageCode } from '../data/tr
 import { useUI } from '../context/LanguageContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { requestOpenConsentBanner } from '../lib/consent';
+import { getBrowserNotifPermission, requestBrowserNotifPermission } from '../lib/browserNotifications';
 import type { LegalPageKind } from './LegalPages';
 
 type PlusSubView =
   | 'menu'
   | 'profile'
+  | 'notifications'
   | 'language'
   | 'install'
   | 'blocked'
@@ -78,6 +81,11 @@ interface MySpaceScreenProps {
     shareConfessionDefault: boolean;
     shareAgeDefault: boolean;
     notificationsEnabled: boolean;
+    msgNotifEnabled?: boolean;
+    communityNotifEnabled?: boolean;
+    prayerNotifEnabled?: boolean;
+    dailyVerseNotifEnabled?: boolean;
+    dailyVerseTime?: string;
   }) => Promise<void>;
   onUnblock: (blockedId: string) => Promise<void>;
   onOpenAdmin: () => void;
@@ -230,6 +238,12 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     user.notificationsEnabled
   );
+  const [msgNotifEnabled, setMsgNotifEnabled] = useState(user.msgNotifEnabled ?? true);
+  const [communityNotifEnabled, setCommunityNotifEnabled] = useState(user.communityNotifEnabled ?? true);
+  const [prayerNotifEnabled, setPrayerNotifEnabled] = useState(user.prayerNotifEnabled ?? true);
+  const [dailyVerseNotifEnabled, setDailyVerseNotifEnabled] = useState(user.dailyVerseNotifEnabled ?? true);
+  const [dailyVerseTime, setDailyVerseTime] = useState(user.dailyVerseTime || '07:00');
+  const [browserPerm, setBrowserPerm] = useState<string>(getBrowserNotifPermission());
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [pseudoError, setPseudoError] = useState<string | null>(null);
@@ -266,6 +280,11 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
         shareConfessionDefault,
         shareAgeDefault,
         notificationsEnabled,
+        msgNotifEnabled,
+        communityNotifEnabled,
+        prayerNotifEnabled,
+        dailyVerseNotifEnabled,
+        dailyVerseTime,
       });
       setSaved(true);
     } finally {
@@ -496,6 +515,146 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
             {saving ? ui.spaceSaving : ui.spaceSaveBtn}
           </button>
         </form>
+      </div>
+    );
+  }
+
+  // --- SUB-VIEW: NOTIFICATIONS ---
+  if (subView === 'notifications') {
+    return (
+      <div className="space-y-5 pb-8 max-w-2xl">
+        {renderSubHeader('Notifications & Alertes', 'Gérez vos push, messages, communauté et verset quotidien')}
+        <div className="rounded-3xl border border-[#A9C5DC]/14 bg-[#102244]/82 p-5 sm:p-7 space-y-6">
+          <div className="flex items-center justify-between p-4 rounded-2xl border border-[#A9C5DC]/14 bg-[#08132B]/60">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Notifications système du navigateur</h2>
+              <p className="mt-0.5 text-xs text-[#A9C5DC]">
+                Statut actuel : <strong className="text-[#E5CA70]">{browserPerm === 'granted' ? 'Autorisées' : browserPerm === 'denied' ? 'Bloquées' : 'Non demandées'}</strong>
+              </p>
+            </div>
+            {browserPerm !== 'granted' && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const p = await requestBrowserNotifPermission();
+                  setBrowserPerm(p);
+                  if (p === 'granted') {
+                    setNotificationsEnabled(true);
+                  }
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#D4AF37] text-xs font-semibold text-[#0A1633]"
+              >
+                Activer
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-4 border-t border-[#A9C5DC]/12 pt-4">
+            <label className="flex items-center justify-between gap-4 text-sm text-white cursor-pointer">
+              <div>
+                <p className="font-medium">Bouteilles & Messages privés</p>
+                <p className="text-xs text-[#A9C5DC]">Recevoir une alerte à l'arrivée d'une bouteille ou d'un message</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={msgNotifEnabled}
+                onChange={(e) => setMsgNotifEnabled(e.target.checked)}
+                className="h-5 w-5 rounded accent-[#D4AF37]"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-4 text-sm text-white cursor-pointer">
+              <div>
+                <p className="font-medium">Mur Communautaire</p>
+                <p className="text-xs text-[#A9C5DC]">Alertes sur les réactions et commentaires de vos publications</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={communityNotifEnabled}
+                onChange={(e) => setCommunityNotifEnabled(e.target.checked)}
+                className="h-5 w-5 rounded accent-[#D4AF37]"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-4 text-sm text-white cursor-pointer">
+              <div>
+                <p className="font-medium">Mur de Prière</p>
+                <p className="text-xs text-[#A9C5DC]">Alertes lorsque quelqu'un prie pour votre requête</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={prayerNotifEnabled}
+                onChange={(e) => setPrayerNotifEnabled(e.target.checked)}
+                className="h-5 w-5 rounded accent-[#D4AF37]"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-4 text-sm text-white cursor-pointer">
+              <div>
+                <p className="font-medium">Rappel du Verset Quotidien</p>
+                <p className="text-xs text-[#A9C5DC]">Notification quotidienne avec la pensée biblique du jour</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={dailyVerseNotifEnabled}
+                onChange={(e) => setDailyVerseNotifEnabled(e.target.checked)}
+                className="h-5 w-5 rounded accent-[#D4AF37]"
+              />
+            </label>
+
+            {dailyVerseNotifEnabled && (
+              <div className="pl-4 border-l-2 border-[#D4AF37]/30 space-y-1.5 pt-1">
+                <label className="block text-xs text-[#A9C5DC]">Heure du rappel quotidien</label>
+                <input
+                  type="time"
+                  value={dailyVerseTime}
+                  onChange={(e) => setDailyVerseTime(e.target.value)}
+                  className="w-full sm:w-48 min-h-[42px] rounded-xl border border-[#A9C5DC]/20 bg-[#08132B] px-3.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                />
+                <p className="text-[11px] text-[#A9C5DC]/65">Fuseau horaire local (ex. Afrique/Libreville, Paris, etc.)</p>
+              </div>
+            )}
+          </div>
+
+          {saved && (
+            <p className="flex items-center gap-1.5 text-xs text-emerald-300">
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Préférences de notification enregistrées.</span>
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              setSaved(false);
+              try {
+                await onSavePreferences({
+                  firstName,
+                  wallPseudo: wallPseudo.trim(),
+                  country,
+                  confession,
+                  preferredConfession,
+                  shareConfessionDefault,
+                  shareAgeDefault,
+                  notificationsEnabled: msgNotifEnabled || communityNotifEnabled || prayerNotifEnabled || dailyVerseNotifEnabled,
+                  msgNotifEnabled,
+                  communityNotifEnabled,
+                  prayerNotifEnabled,
+                  dailyVerseNotifEnabled,
+                  dailyVerseTime,
+                });
+                setSaved(true);
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="w-full min-h-[46px] rounded-xl bg-[#D4AF37] text-sm font-semibold text-[#0A1633] transition hover:bg-[#E5CA70]"
+          >
+            {saving ? 'Enregistrement…' : 'Enregistrer mes notifications'}
+          </button>
+        </div>
       </div>
     );
   }
@@ -923,6 +1082,12 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
             title={ui.plusProfileItem}
             subtitle={x.plusProfileSub}
             onClick={() => setSubView('profile')}
+          />
+          <MenuRow
+            icon={<Bell className="h-5 w-5" />}
+            title="Notifications & alertes"
+            subtitle="Gérez vos push, messages, communauté et verset quotidien"
+            onClick={() => setSubView('notifications')}
           />
           <MenuRow
             icon={<Download className="h-5 w-5" />}

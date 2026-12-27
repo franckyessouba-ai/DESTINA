@@ -24,7 +24,8 @@ export async function requestBrowserNotifPermission(): Promise<BrowserNotifPermi
 export async function showDeviceNotification(
   title: string,
   body: string,
-  tag?: string
+  tag?: string,
+  onClickUrl?: string
 ): Promise<void> {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
@@ -34,6 +35,7 @@ export async function showDeviceNotification(
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
     tag,
+    data: { url: onClickUrl || window.location.href },
   };
 
   try {
@@ -49,9 +51,16 @@ export async function showDeviceNotification(
   }
 
   try {
-    new Notification(title, options);
+    const notif = new Notification(title, options);
+    if (onClickUrl) {
+      notif.onclick = () => {
+        window.focus();
+        window.location.href = onClickUrl;
+        notif.close();
+      };
+    }
   } catch {
-    // Ignore restricted environments (e.g., certain mobile webviews)
+    // Ignore restricted environments
   }
 }
 

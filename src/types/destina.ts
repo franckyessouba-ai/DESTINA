@@ -153,6 +153,11 @@ export interface DestinaUser {
   shareAgeDefault: boolean;
   preferredConfession: PreferredConfession;
   notificationsEnabled: boolean;
+  msgNotifEnabled?: boolean;
+  communityNotifEnabled?: boolean;
+  prayerNotifEnabled?: boolean;
+  dailyVerseNotifEnabled?: boolean;
+  dailyVerseTime?: string;
   status: UserStatus;
   activeEncounterId: string;
   activeEncounterIds?: string[];

@@ -711,6 +711,32 @@ export default function App() {
     return () => unsub();
   }, [authReady, isDemoMode, isAdmin, userProfile?.uid, userProfile?.notificationsEnabled, showToast]);
 
+  // Daily verse background notification scheduler
+  useEffect(() => {
+    if (!authReady || (!isDemoMode && !userProfile) || userProfile?.dailyVerseNotifEnabled === false) return;
+    const interval = window.setInterval(() => {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const timeStr = `${hh}:${mm}`;
+      const targetTime = userProfile?.dailyVerseTime || '07:00';
+      if (timeStr === targetTime) {
+        const todayStr = now.toISOString().slice(0, 10);
+        const lastSent = localStorage.getItem('destina_last_verse_notif_date');
+        if (lastSent !== todayStr) {
+          localStorage.setItem('destina_last_verse_notif_date', todayStr);
+          void showDeviceNotification(
+            'Verset du jour — DESTINA',
+            '« Laisse Dieu écrire la rencontre. » Découvrez votre verset et méditation du jour.',
+            'daily-verse',
+            '#bible'
+          );
+        }
+      }
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, [authReady, isDemoMode, userProfile?.dailyVerseNotifEnabled, userProfile?.dailyVerseTime]);
+
   // Startup connection check & Auth listener (resilient offline & on slow 4G)
   useEffect(() => {
     const isCurrentlyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -2895,6 +2921,11 @@ export default function App() {
     shareConfessionDefault: boolean;
     shareAgeDefault: boolean;
     notificationsEnabled: boolean;
+    msgNotifEnabled?: boolean;
+    communityNotifEnabled?: boolean;
+    prayerNotifEnabled?: boolean;
+    dailyVerseNotifEnabled?: boolean;
+    dailyVerseTime?: string;
   }) => {
     if (!userProfile) return;
     const genderChanged = isDemoMode && updates.gender && updates.gender !== userProfile.gender;

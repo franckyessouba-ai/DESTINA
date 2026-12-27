@@ -415,7 +415,6 @@ export function selectRelevantKnowledge(
 ): KnowledgeSection[] {
   const norm = normalizeText(userMessage);
 
-  // Pour les modes d'aide à la rédaction courts, n'inclure que la section cible
   if (mode === 'draft_bottle') {
     return DESTINA_KNOWLEDGE_SECTIONS.filter((s) => s.id === 'bottles' || s.id === 'moderation').slice(0, 2);
   }
@@ -451,19 +450,44 @@ export function selectRelevantKnowledge(
     return DESTINA_KNOWLEDGE_SECTIONS.filter((s) => s.id === 'bible');
   }
 
+  // Check if the user is asking about Destina app features or navigation
+  const destinaTriggerKeywords = [
+    'destina',
+    'bouteille',
+    'carnet',
+    'mur',
+    'priere',
+    'revelation',
+    'compte',
+    'profil',
+    'connexion',
+    'inscription',
+    '7 jours',
+    'sept jours',
+    'bloquer',
+    'signaler',
+    'admin',
+    'creations',
+    'application',
+    'menu',
+  ];
+  const isAskingAboutDestina = destinaTriggerKeywords.some((kw) => norm.includes(normalizeText(kw)));
+
+  if (!isAskingAboutDestina && pageContext !== 'admin' && pageContext !== 'bottle' && pageContext !== 'revelation') {
+    // General question: do not force Destina app docs into prompt, let Gemini answer with general knowledge
+    return [];
+  }
+
   const scored = DESTINA_KNOWLEDGE_SECTIONS.map((section) => {
     let score = 0;
     if (section.pages.includes(pageContext)) {
-      score += 2;
+      score += 1;
     }
     for (const kw of section.keywords) {
       const nkw = normalizeText(kw);
       if (nkw && norm.includes(nkw)) {
-        score += nkw.includes(' ') ? 5 : 3;
+        score += nkw.includes(' ') ? 4 : 2;
       }
-    }
-    if (section.id === 'mission' && norm.length < 40) {
-      score += 1;
     }
     return { section, score };
   });
@@ -471,9 +495,6 @@ export function selectRelevantKnowledge(
   scored.sort((a, b) => b.score - a.score);
   const selected = scored.filter((item) => item.score > 0).slice(0, maxSections).map((item) => item.section);
 
-  if (selected.length === 0) {
-    return DESTINA_KNOWLEDGE_SECTIONS.filter((s) => s.id === 'mission');
-  }
   return selected;
 }
 
