@@ -564,6 +564,7 @@ export default function App() {
   >({});
   const [chatSeenMap, setChatSeenMap] = useState<Record<string, number>>({});
   const [myDecision, setMyDecision] = useState<RevelationDecision>('pending');
+  const [myDecisionLoading, setMyDecisionLoading] = useState(false);
   const [revealedData, setRevealedData] = useState<RevealedEncounter | null>(null);
   const [revealedByEncounterId, setRevealedByEncounterId] = useState<
     Record<string, RevealedEncounter>
@@ -1340,13 +1341,26 @@ export default function App() {
         handleListenerErrorSafe(err, OperationType.LIST, `encounters/${currentSelectedEncId}/messages`)
     );
 
+    let activeDecisionFetch = true;
+    setMyDecision('pending');
+    setMyDecisionLoading(true);
     void getMyDecision(
       currentSelectedEncId,
       userProfile.uid,
       selectedEncounter?.round || 1
-    ).then(setMyDecision);
+    )
+      .then((dec) => {
+        if (activeDecisionFetch) setMyDecision(dec);
+      })
+      .catch(() => {
+        if (activeDecisionFetch) setMyDecision('pending');
+      })
+      .finally(() => {
+        if (activeDecisionFetch) setMyDecisionLoading(false);
+      });
 
     return () => {
+      activeDecisionFetch = false;
       encUnsub();
       msgUnsub();
     };
@@ -2397,11 +2411,7 @@ export default function App() {
       showToast('Rencontre clôturée sans révélation. Exclusion permanente enregistrée.', 'info');
     } else {
       setMyDecision(decision);
-      showToast(
-        decision === 'continue_anonymous'
-          ? 'Votre choix de continuer en anonymat (+7 jours) est enregistré. En attente de l’autre participant.'
-          : 'Votre décision confidentielle a bien été enregistrée.'
-      );
+      showToast('Choix enregistré. En attente de l’autre personne.');
     }
   };
 
@@ -3618,6 +3628,7 @@ export default function App() {
                 chatOpen={chatOpen || screen === 'chat'}
                 chatMessages={messages}
                 myDecision={myDecision}
+                decisionLoading={isDemoMode ? false : myDecisionLoading}
                 revealedByEncounterId={revealedByEncounterId}
                 lastMessagesByEncounter={lastMessagesByEncounter}
                 unreadEncounterIds={unreadEncounterIds}

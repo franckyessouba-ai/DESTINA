@@ -281,7 +281,7 @@ const FR_EXTRAS: UIExtras = {
   chatRevealAccept: 'Révéler mon prénom',
   chatRevealContinue: 'Continuer anonymement',
   chatRevealDecline: 'Laisser partir',
-  chatDecisionSaved: 'Décision enregistrée. En attente de l’autre participant.',
+  chatDecisionSaved: 'Choix enregistré. En attente de l’autre personne.',
   chatProfileBtn: 'Profil',
   chatLeaveTitle: 'Quitter cette rencontre ?',
   chatLeaveDesc: 'Cette rencontre sera clôturée définitivement sans révélation mutuelle.',

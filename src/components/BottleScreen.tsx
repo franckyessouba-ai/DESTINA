@@ -57,6 +57,7 @@ interface BottleScreenProps {
   chatOpen: boolean;
   chatMessages: ChatMessage[];
   myDecision: RevelationDecision;
+  decisionLoading?: boolean;
   revealedByEncounterId: Record<string, RevealedEncounter>;
   lastMessagesByEncounter: Record<string, ChatMessage | undefined>;
   unreadEncounterIds: Set<string>;
@@ -111,6 +112,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
   chatOpen,
   chatMessages,
   myDecision,
+  decisionLoading = false,
   revealedByEncounterId,
   lastMessagesByEncounter,
   unreadEncounterIds,
@@ -563,6 +565,7 @@ export const BottleScreen: React.FC<BottleScreenProps> = ({
             onTypingChange={onTypingChange}
             messages={chatMessages}
             myDecision={myDecision}
+            decisionLoading={decisionLoading}
             serverNowMs={serverNowMs}
             isDemoMode={isDemoMode}
             onBack={onCloseChat}

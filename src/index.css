@@ -295,9 +295,37 @@ body {
   box-shadow: 0 4px 12px rgba(212, 175, 55, 0.28);
 }
 
+@keyframes destina-modal-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes destina-modal-zoom {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .animate-destina-hold-fill {
   transform-origin: left center;
   animation: destina-hold-fill 550ms linear forwards;
+}
+
+.animate-destina-modal-fade {
+  animation: destina-modal-fade 180ms ease-out forwards;
+}
+
+.animate-destina-modal-zoom {
+  animation: destina-modal-zoom 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -315,7 +343,9 @@ body {
   .animate-destina-arrow-1,
   .animate-destina-arrow-2,
   .destina-nav-btn-active,
-  .animate-destina-hold-fill {
+  .animate-destina-hold-fill,
+  .animate-destina-modal-fade,
+  .animate-destina-modal-zoom {
     animation: none !important;
   }
   .destina-nav-btn {

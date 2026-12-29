@@ -1016,6 +1016,19 @@ export async function getMyDecision(
   }
 }
 
+function isRuleRejectionError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error || '').toLowerCase();
+  return (
+    code === 'permission-denied' ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('permission-denied')
+  );
+}
+
 export async function submitRevelationDecision(params: {
   encounter: EncounterRecord;
   uid: string;
@@ -1026,39 +1039,34 @@ export async function submitRevelationDecision(params: {
   const currentRound = encounter.round || 1;
   const encRef = doc(db, 'encounters', encounter.id);
   const myDecRef = doc(db, 'encounters', encounter.id, 'decisions', uid);
-  const otherUid = encounter.participantA === uid ? encounter.participantB : encounter.participantA;
-  const otherDecRef = doc(db, 'encounters', encounter.id, 'decisions', otherUid);
   const userRef = doc(db, 'users', uid);
 
+  const computeRemainingIds = (userData: Record<string, unknown>): string[] => {
+    const prevIds: string[] = Array.isArray(userData.activeEncounterIds)
+      ? userData.activeEncounterIds.filter(
+          (id: unknown): id is string => typeof id === 'string' && id.length > 0
+        )
+      : typeof userData.activeEncounterId === 'string' && userData.activeEncounterId
+      ? [userData.activeEncounterId]
+      : [];
+    return prevIds.filter((id) => id !== encounter.id);
+  };
+
   try {
-    let outcome: 'pending' | 'revealed' | 'continued' | 'closed' = 'pending';
-    await runTransaction(db, async (tx) => {
-      const [otherSnap, userSnap] = await Promise.all([tx.get(otherDecRef), tx.get(userRef)]);
-      const otherData = otherSnap.exists() ? otherSnap.data() : null;
-      const otherRound = otherData && typeof otherData.round === 'number' ? otherData.round : 1;
-      const otherDecision: RevelationDecision =
-        otherData && otherRound === currentRound
-          ? ((otherData.decision as RevelationDecision) || 'pending')
-          : 'pending';
+    // Decline closes immediately without ever reading the other participant's confidential decision
+    if (decision === 'decline') {
+      await runTransaction(db, async (tx) => {
+        const userSnap = await tx.get(userRef);
+        const userData = (userSnap.exists() ? userSnap.data() : {}) as Record<string, unknown>;
+        const remainingIds = computeRemainingIds(userData);
 
-      const userData = userSnap.exists() ? userSnap.data() : {};
-      const prevIds: string[] = Array.isArray(userData.activeEncounterIds)
-        ? userData.activeEncounterIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
-        : userData.activeEncounterId
-        ? [userData.activeEncounterId]
-        : [];
-      const remainingIds = prevIds.filter((id) => id !== encounter.id);
-
-      tx.set(myDecRef, {
-        encounterId: encounter.id,
-        userId: uid,
-        decision,
-        round: currentRound,
-        updatedAt: serverTimestamp(),
-      });
-
-      if (decision === 'decline') {
-        outcome = 'closed';
+        tx.set(myDecRef, {
+          encounterId: encounter.id,
+          userId: uid,
+          decision: 'decline',
+          round: currentRound,
+          updatedAt: serverTimestamp(),
+        });
         tx.update(encRef, {
           status: 'closed',
           closedBy: uid,
@@ -1078,8 +1086,47 @@ export async function submitRevelationDecision(params: {
           reason: 'no_mutual_revelation',
           createdAt: serverTimestamp(),
         });
-      } else if (decision === 'accept' && otherDecision === 'accept') {
-        outcome = 'revealed';
+      });
+      return 'closed';
+    }
+
+    // Step 1: Save MY confidential decision (allowed strictly for isOwner(userId))
+    await setDoc(myDecRef, {
+      encounterId: encounter.id,
+      userId: uid,
+      decision,
+      round: currentRound,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `encounters/${encounter.id}/decisions/${uid}`);
+  }
+
+  // Step 2: Attempt mutual finalization atomically. Firestore rules check getAfter()
+  // on both confidential decision documents server-side, without exposing the partner's choice to the client.
+  if (decision === 'accept') {
+    try {
+      let revealOutcome: 'revealed' | 'continued' | 'closed' | 'try_continue' = 'try_continue';
+      await runTransaction(db, async (tx) => {
+        const [encSnap, userSnap] = await Promise.all([tx.get(encRef), tx.get(userRef)]);
+        if (!encSnap.exists()) return;
+        const encData = encSnap.data();
+        if (encData.status === 'revealed') {
+          revealOutcome = 'revealed';
+          return;
+        }
+        if (encData.status === 'closed' || encData.status === 'expired') {
+          revealOutcome = 'closed';
+          return;
+        }
+        if ((typeof encData.round === 'number' ? encData.round : 1) > currentRound) {
+          revealOutcome = 'continued';
+          return;
+        }
+
+        const userData = (userSnap.exists() ? userSnap.data() : {}) as Record<string, unknown>;
+        const remainingIds = computeRemainingIds(userData);
+
         tx.update(encRef, {
           decisionA: 'accept',
           decisionB: 'accept',
@@ -1104,28 +1151,56 @@ export async function submitRevelationDecision(params: {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-      } else if (
-        (decision === 'continue_anonymous' &&
-          (otherDecision === 'continue_anonymous' || otherDecision === 'accept')) ||
-        (decision === 'accept' && otherDecision === 'continue_anonymous')
-      ) {
-        outcome = 'continued';
-        const baseNow = Math.max(serverNowMs || Date.now(), Date.now());
-        const nextRevealMs = Math.max(baseNow + HOURS_144_MS, (encounter.revealOpensAtMs || 0) + 60_000);
-        const nextEndsMs = Math.max(baseNow + HOURS_168_MS, (encounter.endsAtMs || 0) + 60_000);
-        tx.update(encRef, {
-          decisionA: 'pending',
-          decisionB: 'pending',
-          round: currentRound + 1,
-          revealOpensAt: Timestamp.fromMillis(nextRevealMs),
-          endsAt: Timestamp.fromMillis(nextEndsMs),
-          updatedAt: serverTimestamp(),
-        });
+        revealOutcome = 'revealed';
+      });
+      if (revealOutcome !== 'try_continue') return revealOutcome;
+    } catch (error) {
+      if (!isRuleRejectionError(error)) {
+        // Decision is already saved; stay safely in waiting state on transient conflict/network hiccup
+        return 'pending';
       }
+    }
+  }
+
+  try {
+    let contOutcome: 'pending' | 'revealed' | 'continued' | 'closed' = 'pending';
+    await runTransaction(db, async (tx) => {
+      const encSnap = await tx.get(encRef);
+      if (!encSnap.exists()) return;
+      const encData = encSnap.data();
+      if (encData.status === 'revealed') {
+        contOutcome = 'revealed';
+        return;
+      }
+      if (encData.status === 'closed' || encData.status === 'expired') {
+        contOutcome = 'closed';
+        return;
+      }
+      if ((typeof encData.round === 'number' ? encData.round : 1) > currentRound) {
+        contOutcome = 'continued';
+        return;
+      }
+
+      const baseNow = Math.max(serverNowMs || Date.now(), Date.now());
+      const nextRevealMs = Math.max(
+        baseNow + HOURS_144_MS,
+        (encounter.revealOpensAtMs || 0) + 60_000
+      );
+      const nextEndsMs = Math.max(baseNow + HOURS_168_MS, (encounter.endsAtMs || 0) + 60_000);
+      tx.update(encRef, {
+        decisionA: 'pending',
+        decisionB: 'pending',
+        round: currentRound + 1,
+        revealOpensAt: Timestamp.fromMillis(nextRevealMs),
+        endsAt: Timestamp.fromMillis(nextEndsMs),
+        updatedAt: serverTimestamp(),
+      });
+      contOutcome = 'continued';
     });
-    return outcome;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `encounters/${encounter.id}/decisions/${uid}`);
+    return contOutcome;
+  } catch {
+    // Either the partner has not decided yet (rule rejection) or transient conflict — my choice is safely saved
+    return 'pending';
   }
 }
 

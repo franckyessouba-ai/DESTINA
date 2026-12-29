@@ -722,7 +722,7 @@ service cloud.firestore {
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && (
-              // Action: reveal only when BOTH confidential decision docs say 'accept' AND 7th day window has opened
+              // Action: reveal only when BOTH confidential decision docs say 'accept' for the current round AND 7th day window has opened
               (incoming().status == 'revealed'
                 && request.time >= existing().revealOpensAt
                 && incoming().revealOpensAt == existing().revealOpensAt
@@ -731,8 +731,10 @@ service cloud.firestore {
                 && incoming().decisionB == 'accept'
                 && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantA)).data.decision == 'accept'
                 && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantB)).data.decision == 'accept'
+                && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantA)).data.get('round', 1) == existing().get('round', 1)
+                && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantB)).data.get('round', 1) == existing().get('round', 1)
                 && incoming().diff(existing()).affectedKeys().hasOnly(['decisionA', 'decisionB', 'status', 'updatedAt'])) ||
-              // Action: continue anonymously for another 7-day cycle when neither declines and at least one chooses continue_anonymous
+              // Action: continue anonymously for another 7-day cycle when neither declines and at least one chooses continue_anonymous in the current round
               (incoming().status == 'active'
                 && incoming().decisionA == 'pending'
                 && incoming().decisionB == 'pending'
@@ -740,6 +742,8 @@ service cloud.firestore {
                 && incoming().endsAt > existing().endsAt
                 && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantA)).data.decision in ['accept', 'continue_anonymous']
                 && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantB)).data.decision in ['accept', 'continue_anonymous']
+                && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantA)).data.get('round', 1) == existing().get('round', 1)
+                && getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantB)).data.get('round', 1) == existing().get('round', 1)
                 && (
                   getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantA)).data.decision == 'continue_anonymous' ||
                   getAfter(/databases/$(database)/documents/encounters/$(encounterId)/decisions/$(existing().participantB)).data.decision == 'continue_anonymous'
@@ -883,9 +887,9 @@ service cloud.firestore {
         && request.auth.uid in incoming().participants
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && get(/databases/$(database)/documents/encounters/$(encounterId)).data.decisionA == 'accept'
-        && get(/databases/$(database)/documents/encounters/$(encounterId)).data.decisionB == 'accept'
-        && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status == 'revealed';
+        && getAfter(/databases/$(database)/documents/encounters/$(encounterId)).data.decisionA == 'accept'
+        && getAfter(/databases/$(database)/documents/encounters/$(encounterId)).data.decisionB == 'accept'
+        && getAfter(/databases/$(database)/documents/encounters/$(encounterId)).data.status == 'revealed';
       allow update: if isValidId(encounterId) && isSignedIn()
         && isValidRevealedEncounter(incoming(), encounterId)
         && (

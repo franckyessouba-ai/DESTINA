@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
   Ban,
   Check,
   Flag,
+  Loader2,
   LogOut,
   MessageCircle,
   Mic,
@@ -37,6 +39,7 @@ interface AnonymousChatScreenProps {
   currentUid: string;
   messages: ChatMessage[];
   myDecision: RevelationDecision;
+  decisionLoading?: boolean;
   serverNowMs: number;
   isDemoMode: boolean;
   partnerDisplayName?: string;
@@ -65,6 +68,7 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   currentUid,
   messages,
   myDecision,
+  decisionLoading = false,
   serverNowMs,
   isDemoMode,
   partnerDisplayName,
@@ -91,7 +95,11 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
-  const [deciding, setDeciding] = useState(false);
+  const [decidingChoice, setDecidingChoice] = useState<
+    'accept' | 'continue_anonymous' | 'decline' | null
+  >(null);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
+  const deciding = decidingChoice !== null;
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -196,6 +204,8 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   useEffect(() => {
     setEditingMessage(null);
     setActionMenuMessage(null);
+    setDecisionError(null);
+    setDecidingChoice(null);
     clearHoldTimer();
     setDraft('');
     return () => {
@@ -289,13 +299,24 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
   };
 
   const handleDecision = async (choice: 'accept' | 'continue_anonymous' | 'decline') => {
-    setDeciding(true);
+    if (decidingChoice !== null) return;
+    setDecisionError(null);
+    setDecidingChoice(choice);
     try {
       await onSubmitDecision(choice);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.trim()
+          ? err.message.trim()
+          : 'Impossible d’enregistrer votre choix pour le moment. Merci de réessayer.';
+      setDecisionError(msg);
     } finally {
-      setDeciding(false);
+      setDecidingChoice(null);
     }
   };
+
+  const showChoiceModal =
+    !isRevealed && isRevealWindowOpen && !decisionLoading && myDecision === 'pending';
 
   const canEditActionMsg = actionMenuMessage
     ? Boolean(
@@ -382,53 +403,6 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
         </div>
       </header>
 
-      {/* Revelation / Continuation / Stop Prompt — strictly from the start of the 7th day (144h) */}
-      {!isRevealed && isRevealWindowOpen && (
-          <div className="shrink-0 border-b border-[#D4AF37]/25 bg-[#10264C] px-4 py-3.5 sm:px-5">
-            <div className="flex items-start gap-3">
-              <Sparkles className="h-5 w-5 text-[#D4AF37] shrink-0 mt-0.5" />
-              <div className="flex-1 min-w-0">
-                <p className="text-xs sm:text-sm font-medium text-white leading-relaxed">
-                  {x.chatRevealPrompt}
-                </p>
-                <p className="mt-1 text-[11px] text-[#A9C5DC]">
-                  {x.chatRevealConfidential}
-                </p>
-                {myDecision === 'pending' ? (
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={deciding}
-                      onClick={() => void handleDecision('accept')}
-                      className="min-h-[40px] rounded-xl bg-[#D4AF37] px-3.5 text-xs font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] disabled:opacity-50"
-                    >
-                      {x.chatRevealAccept}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deciding}
-                      onClick={() => void handleDecision('continue_anonymous')}
-                      className="min-h-[40px] rounded-xl border border-[#D4AF37]/45 bg-[#08132B]/70 px-3.5 text-xs font-semibold text-[#E5CA70] transition hover:bg-[#D4AF37]/15 disabled:opacity-50"
-                    >
-                      {x.chatRevealContinue}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deciding}
-                      onClick={() => void handleDecision('decline')}
-                      className="min-h-[40px] rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
-                    >
-                      {x.chatRevealDecline}
-                    </button>
-                  </div>
-                ) : (
-                  <p className="mt-2 text-xs text-[#E5CA70]">{x.chatDecisionSaved}</p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
       {/* Messages area */}
       <div className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 space-y-3.5">
         {/* Opening Bottle Message */}
@@ -513,6 +487,11 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
             <div className="rounded-2xl rounded-bl-sm border border-[#D4AF37]/25 bg-[#142B50] px-4 py-2.5 shadow-sm">
               <DestinaWaitAnimation variant="typing" label={x.chatTyping} />
             </div>
+          </div>
+        )}
+        {!isRevealed && isRevealWindowOpen && myDecision !== 'pending' && (
+          <div className="mx-auto max-w-sm rounded-xl border border-[#D4AF37]/25 bg-[#0A1633]/80 px-3.5 py-2.5 text-center text-xs text-[#E5CA70]">
+            Choix enregistré. En attente de l’autre personne.
           </div>
         )}
         <div ref={scrollEndRef} />
@@ -887,6 +866,84 @@ export const AnonymousChatScreen: React.FC<AnonymousChatScreenProps> = ({
           </div>
         </div>
       )}
+
+      {/* Centered non-dismissible choice modal rendered at document root via portal */}
+      {showChoiceModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="destina-choice-title"
+            className="fixed inset-0 z-[130] flex items-center justify-center bg-[#060D20]/75 p-4 backdrop-blur-sm animate-destina-modal-fade"
+          >
+            <div className="w-full max-w-[340px] rounded-2xl border border-[#D4AF37]/28 bg-[#0E2040] p-6 text-center shadow-2xl animate-destina-modal-zoom">
+              <div className="mx-auto mb-3.5 flex h-10 w-10 items-center justify-center rounded-xl bg-[#D4AF37]/15 text-[#D4AF37]">
+                <Sparkles className="h-5 w-5" aria-hidden="true" />
+              </div>
+
+              <h2
+                id="destina-choice-title"
+                className="font-display text-2xl font-semibold text-white leading-tight"
+              >
+                Le moment du choix
+              </h2>
+
+              <p className="mt-2.5 text-[13px] leading-relaxed text-[#A9C5DC]">
+                Souhaitez-vous vous dévoiler, prolonger anonymement ou arrêter là ? Votre choix
+                reste confidentiel jusqu’à la réponse mutuelle.
+              </p>
+
+              {decisionError && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-xl border border-rose-400/35 bg-rose-500/12 px-3 py-2 text-xs leading-relaxed text-rose-200"
+                >
+                  {decisionError}
+                </div>
+              )}
+
+              <div className="mt-5 flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  disabled={deciding}
+                  onClick={() => void handleDecision('accept')}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 text-[15px] font-semibold text-[#0A1633] transition hover:bg-[#E5CA70] active:scale-[0.985] disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {decidingChoice === 'accept' && (
+                    <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+                  )}
+                  <span>Révéler mon prénom</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={deciding}
+                  onClick={() => void handleDecision('continue_anonymous')}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/70 bg-transparent px-4 text-[15px] font-semibold text-[#E5CA70] transition hover:bg-[#D4AF37]/12 active:scale-[0.985] disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {decidingChoice === 'continue_anonymous' && (
+                    <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+                  )}
+                  <span>Continuer anonymement</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={deciding}
+                  onClick={() => void handleDecision('decline')}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-transparent px-4 text-[15px] font-medium text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200 active:scale-[0.985] disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {decidingChoice === 'decline' && (
+                    <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+                  )}
+                  <span>Laisser partir</span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
