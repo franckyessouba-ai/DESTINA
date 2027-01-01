@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LanguageCode } from '../data/translations';
+import { getIdTokenHeader } from '../lib/firebase';
 
 export type DictationStatus = 'idle' | 'listening' | 'transcribing';
 
@@ -237,9 +238,10 @@ export function useVoiceDictation({
         setStatus('transcribing');
         try {
           const audioBase64 = await blobToBase64(audioBlob);
+          const authHeaders = await getIdTokenHeader();
           const response = await fetch('/api/transcribe-audio', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
             body: JSON.stringify({
               audioBase64,
               mimeType: blobType,

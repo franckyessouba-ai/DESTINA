@@ -34,12 +34,6 @@ const META_BY_KIND: Record<
   },
 };
 
-const Placeholder: React.FC<{ label: string }> = ({ label }) => (
-  <span className="rounded bg-[#D4AF37]/15 px-1.5 py-0.5 font-medium text-[#E5CA70]">
-    [À compléter : {label}]
-  </span>
-);
-
 export const LegalPageView: React.FC<LegalPageViewProps> = ({
   kind,
   onBack,
@@ -72,9 +66,6 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               {meta.title}
             </h1>
             <p className="mt-2 text-sm text-[#A9C5DC]">{meta.subtitle}</p>
-            <p className="mt-2 text-xs text-[#A9C5DC]/75">
-              Dernière mise à jour : <Placeholder label="Date de publication officielle" />
-            </p>
           </header>
 
           <nav
@@ -108,19 +99,18 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                   </p>
                   <ul className="list-disc space-y-1.5 pl-5 text-[#A9C5DC]">
                     <li>
-                      Nom / Raison sociale : <Placeholder label="Nom de l’éditeur ou de la société" />
+                      Structure responsable : <strong className="text-[#E2EDF7]">SELAH | Solutions Numériques</strong>
                     </li>
                     <li>
-                      Statut juridique : <Placeholder label="Entreprise individuelle / SARL / Association / etc." />
-                    </li>
-                    <li>
-                      Adresse du siège : <Placeholder label="Adresse postale complète et pays" />
-                    </li>
-                    <li>
-                      Numéro d’immatriculation : <Placeholder label="RCCM / SIRET / NIF" />
-                    </li>
-                    <li>
-                      Directeur de la publication : <Placeholder label="Nom et prénom du responsable" />
+                      Page officielle :{' '}
+                      <a
+                        href="https://selah-gabon.vercel.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#E5CA70] underline decoration-[#D4AF37]/50 underline-offset-2 transition hover:text-white"
+                      >
+                        selah-gabon.vercel.com
+                      </a>
                     </li>
                   </ul>
                 </section>
@@ -129,19 +119,22 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                   <h2 className="font-display text-xl text-[#E5CA70]">2. Contact</h2>
                   <p className="text-[#A9C5DC]">
                     Pour toute question juridique, technique ou relative à vos données personnelles :{' '}
-                    <Placeholder label="Adresse e-mail de contact dédiée" />
+                    <a
+                      href="mailto:selahgabon@gmail.com"
+                      className="text-[#E5CA70] underline decoration-[#D4AF37]/50 underline-offset-2 transition hover:text-white"
+                    >
+                      selahgabon@gmail.com
+                    </a>
                   </p>
                 </section>
 
                 <section className="space-y-2">
                   <h2 className="font-display text-xl text-[#E5CA70]">3. Hébergement &amp; infrastructure</h2>
                   <ul className="list-disc space-y-1.5 pl-5 text-[#A9C5DC]">
-                    <li>
-                      Hébergeur Web : <Placeholder label="Vercel Inc. et/ou Google Firebase Hosting — vérifier votre hébergeur actif et son adresse" />
-                    </li>
+                    <li>Hébergeur Web : Vercel Inc.</li>
                     <li>
                       Base de données &amp; authentification : Google Cloud Firebase (Authentication &amp;
-                      Cloud Firestore) — <Placeholder label="Région de la base de données" />
+                      Cloud Firestore)
                     </li>
                   </ul>
                 </section>
@@ -245,7 +238,13 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                   <p className="text-[#A9C5DC]">
                     Vous disposez d’un droit d’accès, de rectification, de suppression et
                     d’opposition concernant vos données personnelles. Contact :{' '}
-                    <Placeholder label="Adresse e-mail DPO / confidentialité" />.
+                    <a
+                      href="mailto:selahgabon@gmail.com"
+                      className="text-[#E5CA70] underline decoration-[#D4AF37]/50 underline-offset-2 transition hover:text-white"
+                    >
+                      selahgabon@gmail.com
+                    </a>
+                    .
                   </p>
                   <button
                     type="button"
@@ -307,13 +306,6 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                     une conversation ou sur le mur de prière. En cas de non-respect des présentes CGU,
                     l’équipe de modération peut supprimer le contenu, avertir, suspendre ou supprimer
                     le compte concerné.
-                  </p>
-                </section>
-
-                <section className="space-y-2">
-                  <h2 className="font-display text-xl text-[#E5CA70]">6. Droit applicable &amp; juridiction</h2>
-                  <p className="text-[#A9C5DC]">
-                    Les présentes conditions sont régies par : <Placeholder label="Droit applicable et juridiction compétente" />.
                   </p>
                 </section>
               </>

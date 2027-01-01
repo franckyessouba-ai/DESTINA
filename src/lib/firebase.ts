@@ -3,6 +3,7 @@ import { browserLocalPersistence, getAuth, GoogleAuthProvider, setPersistence } 
 import {
   doc,
   enableNetwork,
+  getDoc,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
@@ -38,6 +39,23 @@ const databaseId = isDefaultPlaceholderDb
   : envDatabaseId;
 
 const app = initializeApp(firebaseConfig);
+
+// Optional Firebase App Check initialization (activates automatically once a reCAPTCHA site key is configured)
+const recaptchaSiteKey =
+  readEnv('VITE_RECAPTCHA_SITE_KEY') ||
+  ((defaultFirebaseConfig as { recaptchaSiteKey?: string }).recaptchaSiteKey || '').trim();
+if (typeof window !== 'undefined' && recaptchaSiteKey.length > 10) {
+  void import('firebase/app-check')
+    .then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
+      initializeAppCheck(app, {
+        provider: new ReCaptchaV3Provider(recaptchaSiteKey),
+        isTokenAutoRefreshEnabled: true,
+      });
+    })
+    .catch(() => {
+      // Keep running smoothly if App Check is not yet enabled in Firebase Console
+    });
+}
 
 let firestoreInstance: Firestore;
 try {
@@ -163,7 +181,15 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error:', JSON.stringify(errInfo));
+  if (env.DEV) {
+    if (env.DEV) {
+    console.error('Firestore Error:', JSON.stringify(errInfo));
+  } else {
+    console.error('Firestore Error:', operationType, path || '-', errInfo.error);
+  }
+  } else {
+    console.error('Firestore Error:', operationType, path || '-', errInfo.error);
+  }
   const rawMsg = error instanceof Error ? error.message : String(error);
   let friendly = 'Une erreur est survenue avec DESTINA. Veuillez réessayer.';
   const lower = rawMsg.toLowerCase();
@@ -261,7 +287,49 @@ export async function testConnection(): Promise<boolean> {
   return false;
 }
 
-export const ADMIN_EMAIL = '066509602f@gmail.com';
-export const isCurrentUserAdmin = (email?: string | null, emailVerified?: boolean | null): boolean => {
-  return Boolean(emailVerified && email && email.trim().toLowerCase() === ADMIN_EMAIL);
-};
+export async function getIdTokenHeader(): Promise<Record<string, string>> {
+  const user = auth.currentUser;
+  if (!user) return {};
+  try {
+    const token = await user.getIdToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function fetchCurrentUserAdminStatus(): Promise<{
+  isAdmin: boolean;
+  emailVerified: boolean;
+}> {
+  const user = auth.currentUser;
+  if (!user) return { isAdmin: false, emailVerified: false };
+
+  // 1. Check authoritative server endpoint (/api/auth-me) without exposing admin email in client JS
+  try {
+    const headers = await getIdTokenHeader();
+    if (headers.Authorization) {
+      const res = await fetch('/api/auth-me', { method: 'GET', headers });
+      if (res.ok) {
+        const data = (await res.json()) as { isAdmin?: boolean; emailVerified?: boolean };
+        if (data.isAdmin === true) {
+          return { isAdmin: true, emailVerified: Boolean(data.emailVerified) };
+        }
+      }
+    }
+  } catch {
+    // Fall back to Firestore admins/{uid} check below when offline
+  }
+
+  // 2. Check admins/{uid} collection (readable by owner or admin)
+  try {
+    const snap = await getDoc(doc(db, 'admins', user.uid));
+    if (snap.exists()) {
+      return { isAdmin: true, emailVerified: Boolean(user.emailVerified) };
+    }
+  } catch {
+    // Not an admin or offline
+  }
+
+  return { isAdmin: false, emailVerified: Boolean(user.emailVerified) };
+}

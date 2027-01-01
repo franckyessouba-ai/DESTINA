@@ -1,4 +1,5 @@
 import type { DestinaAiMode, DestinaPageContext } from '../data/destinaKnowledge';
+import { getIdTokenHeader } from '../lib/firebase';
 
 export interface DestinaAiChatMessage {
   id: string;
@@ -144,9 +145,10 @@ export async function askDestinaAi(params: AskDestinaAiParams): Promise<DestinaA
   const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
+    const authHeaders = await getIdTokenHeader();
     const response = await fetch('/api/destina-ai', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       signal: controller.signal,
       body: JSON.stringify({
         mode: params.mode,

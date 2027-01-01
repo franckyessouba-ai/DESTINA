@@ -5,6 +5,7 @@ import {
   type Gender,
   type TargetGender,
 } from '../types/destina';
+import { getIdTokenHeader } from './firebase';
 
 export interface BottleAudienceAnalysis {
   audience: BottleAudienceMode;
@@ -96,9 +97,10 @@ export async function analyzeBottleAudience(params: {
       ? window.setTimeout(() => controller.abort(), 5500)
       : null;
 
+    const authHeaders = await getIdTokenHeader();
     const res = await fetch('/api/analyze-bottle', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({
         category: params.category,
         content: params.content,

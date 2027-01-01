@@ -6,6 +6,12 @@ import { createServer as createViteServer } from 'vite';
 import { filterContactInfo } from './src/lib/contactFilter.ts';
 import { moderateText } from './src/lib/moderationFilter.ts';
 import { handleDestinaAiRequest } from './server/destinaAiHandler.ts';
+import {
+  checkSharedRateLimit,
+  isOriginAllowed,
+  verifyFirebaseIdToken,
+  type VerifiedFirebaseUser,
+} from './server/firebaseAuth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,8 +42,41 @@ async function startServer() {
     next();
   });
 
-  // Speech-to-text transcription fallback for browsers without native SpeechRecognition
+  // Enforce same-origin on all /api/* mutation/private endpoints
+  app.use('/api', (req, res, next) => {
+    if (!isOriginAllowed(req.headers.origin, req.headers.host, req.headers['x-forwarded-host'])) {
+      res.status(403).json({ error: 'Origine non autorisée.' });
+      return;
+    }
+    next();
+  });
+
+  const requireFirebaseAuth = async (
+    req: express.Request,
+    res: express.Response
+  ): Promise<VerifiedFirebaseUser | null> => {
+    const user = await verifyFirebaseIdToken(req.headers.authorization);
+    if (!user) {
+      res.status(401).json({ error: 'Authentification requise.' });
+      return null;
+    }
+    return user;
+  };
+
+  // Speech-to-text transcription fallback (authenticated + rate-limited per UID)
   app.post('/api/transcribe-audio', express.json({ limit: '4mb' }), async (req, res) => {
+    const user = await requireFirebaseAuth(req, res);
+    if (!user) return;
+    const rl = checkSharedRateLimit(`transcribe:${user.uid}`, {
+      windowMs: 10 * 60 * 1000,
+      windowMax: 15,
+      dayMax: 60,
+    });
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ error: 'Limite de transcription vocale atteinte. Patientez un instant.' });
+      return;
+    }
     const rawBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.trim() : '';
     const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'audio/webm';
     const langHint = typeof req.body?.lang === 'string' ? req.body.lang.trim() : 'fr';
@@ -104,20 +143,47 @@ async function startServer() {
     res.json({ serverTimeMs: now, iso: new Date(now).toISOString() });
   });
 
-  // Destina IA — global assistant & writing/biblical helper (server-side Gemini API, store: false)
+  // Server-verified role check (keeps admin email out of public client bundle)
+  app.get('/api/auth-me', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = await requireFirebaseAuth(req, res);
+    if (!user) return;
+    res.json({
+      ok: true,
+      uid: user.uid,
+      emailVerified: user.emailVerified,
+      isAdmin: user.isAdmin,
+    });
+  });
+
+  // Destina IA — global assistant & writing/biblical helper (authenticated + rate-limited per UID)
   app.post('/api/destina-ai', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    const user = await requireFirebaseAuth(req, res);
+    if (!user) return;
     const forwarded = req.headers['x-forwarded-for'];
     const ipHeader = Array.isArray(forwarded) ? forwarded[0] : forwarded || req.ip;
-    const result = await handleDestinaAiRequest(req.body, ipHeader);
+    const result = await handleDestinaAiRequest(req.body, ipHeader, user.uid);
     if (result.status === 429 && 'retryAfterSec' in result.body && result.body.retryAfterSec) {
       res.setHeader('Retry-After', String(result.body.retryAfterSec));
     }
     res.status(result.status).json(result.body);
   });
 
-  // Server-side contact & identity filtering (names, phone numbers, social networks, links, emails)
-  app.post('/api/filter-contact', (req, res) => {
+  // Server-side contact & identity filtering (authenticated + rate-limited per UID)
+  app.post('/api/filter-contact', async (req, res) => {
+    const user = await requireFirebaseAuth(req, res);
+    if (!user) return;
+    const rl = checkSharedRateLimit(`filter:${user.uid}`, {
+      windowMs: 60_000,
+      windowMax: 120,
+      dayMax: 2000,
+    });
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ error: 'Trop de requêtes. Veuillez patienter un instant.' });
+      return;
+    }
     const rawText = typeof req.body?.text === 'string' ? req.body.text : '';
     const blockedNames = Array.isArray(req.body?.blockedNames)
       ? req.body.blockedNames
@@ -133,18 +199,20 @@ async function startServer() {
     res.json(result);
   });
 
-  // Server-side content moderation check with lightweight in-memory rate limit
-  const modRateBuckets = new Map<string, number[]>();
-  app.post('/api/moderate-content', (req, res) => {
-    const ip = req.ip || 'unknown';
-    const now = Date.now();
-    const recent = (modRateBuckets.get(ip) || []).filter((t) => now - t < 60_000);
-    if (recent.length >= 60) {
+  // Server-side content moderation check (authenticated + rate-limited per UID)
+  app.post('/api/moderate-content', async (req, res) => {
+    const user = await requireFirebaseAuth(req, res);
+    if (!user) return;
+    const rl = checkSharedRateLimit(`moderate:${user.uid}`, {
+      windowMs: 60_000,
+      windowMax: 120,
+      dayMax: 2000,
+    });
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
       res.status(429).json({ error: 'Trop de requêtes. Veuillez patienter un instant.' });
       return;
     }
-    recent.push(now);
-    modRateBuckets.set(ip, recent);
     const rawText = typeof req.body?.text === 'string' ? req.body.text : '';
     const allowContactInfo = Boolean(req.body?.allowContactInfo);
     if (!rawText || rawText.length > 2500) {
@@ -155,8 +223,20 @@ async function startServer() {
     res.json(mod);
   });
 
-  // Server-side Gemini analysis of bottle theme + message content to decide opposite-sex vs open-to-all routing
+  // Server-side Gemini analysis of bottle theme + message content (authenticated + rate-limited per UID)
   app.post('/api/analyze-bottle', async (req, res) => {
+    const user = await requireFirebaseAuth(req, res);
+    if (!user) return;
+    const rl = checkSharedRateLimit(`analyze:${user.uid}`, {
+      windowMs: 10 * 60 * 1000,
+      windowMax: 15,
+      dayMax: 60,
+    });
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ error: 'Trop d’analyses demandées. Réessayez dans un instant.' });
+      return;
+    }
     const category = typeof req.body?.category === 'string' ? req.body.category.trim() : '';
     const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
     const senderGender =

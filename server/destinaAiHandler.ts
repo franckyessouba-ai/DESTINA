@@ -120,13 +120,12 @@ export interface DestinaAiErrorResponse {
   retryAfterSec?: number;
 }
 
-function getClientBucketKey(ipHeader: string | undefined, userKey: unknown): string {
+function getClientBucketKey(ipHeader: string | undefined, verifiedUid?: string): string {
+  if (verifiedUid && /^[a-zA-Z0-9_-]{4,128}$/.test(verifiedUid.trim())) {
+    return crypto.createHash('sha256').update(`uid|${verifiedUid.trim()}`).digest('hex').slice(0, 24);
+  }
   const ipPart = (ipHeader || 'unknown').split(',')[0]?.trim() || 'unknown';
-  const uidPart =
-    typeof userKey === 'string' && /^[a-zA-Z0-9_-]{4,64}$/.test(userKey.trim())
-      ? userKey.trim()
-      : 'anon';
-  return crypto.createHash('sha256').update(`${ipPart}|${uidPart}`).digest('hex').slice(0, 24);
+  return crypto.createHash('sha256').update(`ip|${ipPart}`).digest('hex').slice(0, 24);
 }
 
 function pruneBuckets(now: number) {
@@ -384,7 +383,8 @@ function getGeminiClient(): GoogleGenAI | null {
 
 export async function handleDestinaAiRequest(
   rawBody: DestinaAiRequestBody | undefined,
-  ipHeader: string | undefined
+  ipHeader: string | undefined,
+  verifiedUid?: string
 ): Promise<{ status: number; body: DestinaAiSuccessResponse | DestinaAiErrorResponse }> {
   const mode: DestinaAiMode =
     typeof rawBody?.mode === 'string' && ALLOWED_MODES.has(rawBody.mode as DestinaAiMode)
@@ -435,7 +435,7 @@ export async function handleDestinaAiRequest(
     };
   }
 
-  const bucketKey = getClientBucketKey(ipHeader, rawBody?.userKey);
+  const bucketKey = getClientBucketKey(ipHeader, verifiedUid);
   const promptHash = crypto
     .createHash('sha256')
     .update(`${mode}|${page}|${combinedText}`)

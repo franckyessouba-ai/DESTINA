@@ -113,12 +113,11 @@ import {
 } from './lib/browserNotifications';
 import { analyzeBottleAudience } from './lib/bottleAudience';
 import {
-  ADMIN_EMAIL,
   auth,
   db,
+  fetchCurrentUserAdminStatus,
   googleProvider,
   handleFirestoreError,
-  isCurrentUserAdmin,
   OperationType,
   testConnection,
 } from './lib/firebase';
@@ -156,6 +155,7 @@ import {
   fetchMyCommunityViewIds,
   fetchMyExclusionIds,
   fetchMyPrayerReactionIds,
+  fetchMyPrayerRequestIds,
   fetchMyRevealedEncounters,
   fetchNotifications,
   fetchPrayerComments,
@@ -579,6 +579,7 @@ export default function App() {
 
   const [prayerRequests, setPrayerRequests] = useState<PrayerRequest[]>([]);
   const [prayedIds, setPrayedIds] = useState<Set<string>>(new Set());
+  const [myPrayerIds, setMyPrayerIds] = useState<Set<string>>(new Set());
   const [commentsByPrayer, setCommentsByPrayer] = useState<Record<string, PrayerComment[]>>({});
 
   const [notifications, setNotifications] = useState<DestinaNotification[]>([]);
@@ -648,17 +649,22 @@ export default function App() {
   }, []);
 
   const [authVerifyTick, setAuthVerifyTick] = useState(0);
-  const isAdmin =
-    !isDemoMode &&
-    authVerifyTick >= 0 &&
-    isCurrentUserAdmin(fbUser?.email, fbUser?.emailVerified);
-  const adminEmailPendingVerification =
-    !isDemoMode &&
-    Boolean(
-      fbUser?.email &&
-        fbUser.email.trim().toLowerCase() === ADMIN_EMAIL &&
-        !fbUser.emailVerified
-    );
+  const [isAdmin, setIsAdmin] = useState(false);
+  const adminEmailPendingVerification = false;
+
+  useEffect(() => {
+    let active = true;
+    if (isDemoMode || !fbUser?.uid || authVerifyTick < 0) {
+      setIsAdmin(false);
+      return;
+    }
+    void fetchCurrentUserAdminStatus().then((res) => {
+      if (active) setIsAdmin(res.isAdmin);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isDemoMode, fbUser?.uid, fbUser?.emailVerified, authVerifyTick]);
   const [openReportsCount, setOpenReportsCount] = useState(0);
 
   // Real-time open reports alert listener (Admin only)
@@ -880,6 +886,7 @@ export default function App() {
         myViewIds,
         prayers,
         reactedPrayers,
+        ownedPrayerIds,
         notifs,
         blocks,
         exclusions,
@@ -892,6 +899,7 @@ export default function App() {
         fetchMyCommunityViewIds(profile.uid),
         fetchPrayerRequests(),
         fetchMyPrayerReactionIds(profile.uid),
+        fetchMyPrayerRequestIds(profile.uid),
         fetchNotifications(profile.uid),
         fetchBlockedUsers(profile.uid),
         fetchMyExclusionIds(profile.uid),
@@ -904,6 +912,7 @@ export default function App() {
       setViewedCommunityPostIds(myViewIds);
       setPrayerRequests(prayers.length > 0 ? prayers : DEMO_PRAYER_REQUESTS);
       setPrayedIds(reactedPrayers);
+      setMyPrayerIds(ownedPrayerIds);
       setNotifications(notifs);
       setBlockedIds(blocks);
       setExcludedUserIds(exclusions);
@@ -1462,6 +1471,7 @@ export default function App() {
     const bQuery = query(
       collection(db, 'bottle_queue'),
       where('status', '==', 'waiting'),
+      where('targetGender', 'in', ['tous', userGender]),
       limit(60)
     );
     const unsub = onSnapshot(
@@ -2791,11 +2801,14 @@ export default function App() {
       showToast('Votre demande a été déposée sur le mur de prière.');
       return;
     }
-    await createPrayerRequest({
+    const createdId = await createPrayerRequest({
       authorId: userProfile.uid,
       firstName: userProfile.firstName,
       ...payload,
     });
+    if (payload.isAnonymous && createdId) {
+      setMyPrayerIds((prev) => new Set(prev).add(createdId));
+    }
     const fresh = await fetchPrayerRequests();
     setPrayerRequests(fresh);
     showToast('Votre demande a été déposée sur le mur de prière.');
@@ -3071,7 +3084,15 @@ export default function App() {
   };
 
   const handleBlockFromPrayer = async (req: PrayerRequest) => {
-    if (!userProfile || !req.authorId || req.authorId === userProfile.uid) return;
+    if (
+      !userProfile ||
+      !req.authorId ||
+      req.isAnonymous ||
+      req.authorId.startsWith('anon_') ||
+      req.authorId === userProfile.uid
+    ) {
+      return;
+    }
     const otherUid = req.authorId;
     setBlockedIds((prev) => Array.from(new Set([...prev, otherUid])));
     setPrayerRequests((prev) => prev.filter((item) => item.authorId !== otherUid));
@@ -3734,6 +3755,7 @@ export default function App() {
                 isAdmin={isAdmin}
                 requests={prayerRequests}
                 prayedIds={prayedIds}
+                myPrayerIds={myPrayerIds}
                 commentsByRequest={commentsByPrayer}
                 onCreateRequest={handleCreatePrayer}
                 onUpdateRequest={handleUpdatePrayer}

@@ -30,6 +30,7 @@ interface PrayerWallScreenProps {
   isAdmin?: boolean;
   requests: PrayerRequest[];
   prayedIds: Set<string>;
+  myPrayerIds?: Set<string>;
   commentsByRequest: Record<string, PrayerComment[]>;
   onCreateRequest: (payload: {
     title: string;
@@ -65,6 +66,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
   isAdmin = false,
   requests,
   prayedIds,
+  myPrayerIds,
   commentsByRequest,
   onCreateRequest,
   onUpdateRequest,
@@ -284,7 +286,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
           </div>
         ) : (
           filtered.map((req) => {
-            const isMine = req.authorId === currentUid;
+            const isMine = req.authorId === currentUid || Boolean(myPrayerIds?.has(req.id));
             const hasPrayed = prayedIds.has(req.id);
             const comments = commentsByRequest[req.id] || [];
             const isExpanded = expandedId === req.id;
@@ -359,7 +361,7 @@ export const PrayerWallScreen: React.FC<PrayerWallScreenProps> = ({
                         </button>
                       )
                     )}
-                    {!isMine && onBlockRequest && (
+                    {!isMine && !req.isAnonymous && !req.authorId.startsWith('anon_') && onBlockRequest && (
                       <button
                         type="button"
                         onClick={() => setConfirmBlockReq(req)}

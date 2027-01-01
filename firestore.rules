@@ -12,6 +12,20 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isNotSanctioned() {
+      return isSignedIn() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status in ['suspended', 'banned'])
+      );
+    }
+
+    function isNotSanctioned() {
+      return isSignedIn() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status in ['suspended', 'banned'])
+      );
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -104,7 +118,7 @@ service cloud.firestore {
     // --- Validation Blueprints (Anti-Update-Gap) ---
     function isValidUser(data, userId) {
       return data.keys().hasAll(['uid', 'firstName', 'email', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'firstName', 'wallPseudo', 'email', 'gender', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'activeEncounterIds', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'termsAccepted', 'ageConfirmed18Plus', 'termsAcceptedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'firstName', 'wallPseudo', 'email', 'gender', 'birthDate', 'age', 'country', 'confession', 'status', 'activeEncounterId', 'activeEncounterIds', 'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession', 'notificationsEnabled', 'msgNotifEnabled', 'communityNotifEnabled', 'prayerNotifEnabled', 'dailyVerseNotifEnabled', 'dailyVerseTime', 'termsAccepted', 'ageConfirmed18Plus', 'termsAcceptedAt', 'createdAt', 'updatedAt'])
         && data.uid == userId
         && isValidId(data.uid)
         && (!('wallPseudo' in data) || (data.wallPseudo is string && data.wallPseudo.size() <= 32))
@@ -115,6 +129,11 @@ service cloud.firestore {
         && data.shareConfessionDefault is bool
         && data.shareAgeDefault is bool
         && data.notificationsEnabled is bool
+        && (!('msgNotifEnabled' in data) || data.msgNotifEnabled is bool)
+        && (!('communityNotifEnabled' in data) || data.communityNotifEnabled is bool)
+        && (!('prayerNotifEnabled' in data) || data.prayerNotifEnabled is bool)
+        && (!('dailyVerseNotifEnabled' in data) || data.dailyVerseNotifEnabled is bool)
+        && (!('dailyVerseTime' in data) || (data.dailyVerseTime is string && data.dailyVerseTime.size() <= 10))
         && (!('termsAccepted' in data) || data.termsAccepted is bool)
         && (!('ageConfirmed18Plus' in data) || data.ageConfirmed18Plus is bool)
         && (!('termsAcceptedAt' in data) || data.termsAcceptedAt is timestamp)
@@ -279,7 +298,7 @@ service cloud.firestore {
 
     function isValidCommunityPost(data) {
       return data.keys().hasAll(['authorId', 'category', 'content', 'reactionCount', 'commentCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['authorId', 'authorPseudo', 'category', 'content', 'wallpaperId', 'reactionCount', 'reactionCounts', 'commentCount', 'viewCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorId', 'authorPseudo', 'category', 'content', 'wallpaperId', 'reactionCount', 'reactionCounts', 'commentCount', 'lastCommentId', 'viewCount', 'createdAt', 'updatedAt'])
         && isValidId(data.authorId)
         && (!('authorPseudo' in data) || (data.authorPseudo is string && data.authorPseudo.size() <= 32))
         && isValidCommunityCategory(data.category)
@@ -288,6 +307,7 @@ service cloud.firestore {
         && data.reactionCount is int && data.reactionCount >= 0
         && (!('reactionCounts' in data) || isValidReactionCounts(data.reactionCounts))
         && data.commentCount is int && data.commentCount >= 0
+        && (!('lastCommentId' in data) || isValidId(data.lastCommentId))
         && (!('viewCount' in data) || (data.viewCount is int && data.viewCount >= 0))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -326,7 +346,7 @@ service cloud.firestore {
 
     function isValidPrayerRequest(data) {
       return data.keys().hasAll(['authorId', 'title', 'content', 'category', 'isAnonymous', 'displayName', 'status', 'prayerCount', 'commentCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['authorId', 'title', 'content', 'category', 'isAnonymous', 'displayName', 'status', 'prayerCount', 'commentCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorId', 'title', 'content', 'category', 'isAnonymous', 'displayName', 'status', 'prayerCount', 'commentCount', 'lastCommentId', 'createdAt', 'updatedAt'])
         && isValidId(data.authorId)
         && data.title is string && data.title.size() <= 120
         && isValidString(data.content, 5, 1000)
@@ -336,6 +356,7 @@ service cloud.firestore {
         && data.status in ['demande', 'en_cours', 'exaucee']
         && data.prayerCount is int && data.prayerCount >= 0
         && data.commentCount is int && data.commentCount >= 0
+        && (!('lastCommentId' in data) || isValidId(data.lastCommentId))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -363,11 +384,12 @@ service cloud.firestore {
 
     function isValidNotification(data) {
       return data.keys().hasAll(['userId', 'type', 'title', 'body', 'read', 'createdAt'])
-        && data.keys().hasOnly(['userId', 'type', 'title', 'body', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'title', 'body', 'relatedId', 'read', 'createdAt'])
         && isValidId(data.userId)
         && isValidNotificationType(data.type)
         && isValidString(data.title, 1, 120)
         && isValidString(data.body, 1, 300)
+        && (!('relatedId' in data) || isValidId(data.relatedId))
         && data.read is bool
         && data.createdAt is timestamp;
     }
@@ -486,6 +508,7 @@ service cloud.firestore {
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidUser(incoming(), userId)
+        && (!('email' in request.auth.token) || request.auth.token.email == null || incoming().email == request.auth.token.email)
         && incoming().status in ['available', 'onboarding']
         && incoming().activeEncounterId == ''
         && incoming().createdAt == request.time
@@ -505,7 +528,9 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'firstName', 'wallPseudo', 'gender', 'birthDate', 'age', 'country', 'confession',
               'shareConfessionDefault', 'shareAgeDefault', 'preferredConfession',
-              'notificationsEnabled', 'termsAccepted', 'ageConfirmed18Plus', 'termsAcceptedAt',
+              'notificationsEnabled', 'msgNotifEnabled', 'communityNotifEnabled',
+              'prayerNotifEnabled', 'dailyVerseNotifEnabled', 'dailyVerseTime',
+              'termsAccepted', 'ageConfirmed18Plus', 'termsAcceptedAt',
               'status', 'activeEncounterId', 'activeEncounterIds', 'updatedAt'
             ])
           )
@@ -556,13 +581,41 @@ service cloud.firestore {
           && incoming().dismissedAt == request.time;
         allow delete: if isValidId(userId) && isValidId(noticeId) && (isOwner(userId) || isAdmin());
       }
+
+      match /declined_bottles/{bottleId} {
+        allow get: if isValidId(userId) && isValidId(bottleId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidId(userId)
+          && isValidId(bottleId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['bottleId', 'userId', 'createdAt'])
+          && incoming().keys().hasOnly(['bottleId', 'userId', 'createdAt'])
+          && incoming().bottleId == bottleId
+          && incoming().userId == userId
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(bottleId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /prayer_request_owners/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId)
+        && isNotSanctioned()
+        && incoming().keys().hasAll(['requestId', 'ownerId', 'createdAt'])
+        && incoming().keys().hasOnly(['requestId', 'ownerId', 'createdAt'])
+        && incoming().requestId == requestId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(requestId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     match /bottles/{bottleId} {
       allow get: if isValidId(bottleId) && isSignedIn() && (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid || isAdmin());
       allow create: if isValidId(bottleId)
-        && isSignedIn()
+        && isNotSanctioned()
         && isValidBottle(incoming())
         && incoming().senderId == request.auth.uid
         && incoming().senderGender == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
@@ -578,7 +631,8 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
-            existing().senderId == request.auth.uid
+            isNotSanctioned()
+            && existing().senderId == request.auth.uid
             && incoming().senderId == existing().senderId
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
@@ -587,7 +641,8 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           ) ||
           (
-            existing().status == 'waiting'
+            isNotSanctioned()
+            && existing().status == 'waiting'
             && existing().senderId != request.auth.uid
             && incoming().senderId == existing().senderId
             && incoming().senderGender == existing().senderGender
@@ -612,10 +667,29 @@ service cloud.firestore {
     }
 
     match /bottle_queue/{queueId} {
-      allow get: if isValidId(queueId) && isSignedIn() && (existing().status == 'waiting' || existing().senderId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().status == 'waiting' || existing().senderId == request.auth.uid || isAdmin());
+      allow get: if isValidId(queueId) && isSignedIn() && (
+        isAdmin() ||
+        existing().senderId == request.auth.uid ||
+        (
+          existing().status == 'waiting'
+          && isEligibleBottleTarget(
+            existing().targetGender,
+            existing().senderGender,
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
+          )
+          && !isBlockedBetween(existing().senderId, request.auth.uid)
+        )
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().senderId == request.auth.uid ||
+        (
+          existing().status == 'waiting'
+          && existing().targetGender in ['tous', get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender]
+        )
+      );
       allow create: if isValidId(queueId)
-        && isSignedIn()
+        && isNotSanctioned()
         && isValidBottleQueue(incoming())
         && incoming().senderId == request.auth.uid
         && incoming().senderGender == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
@@ -629,7 +703,8 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
-            existing().status == 'waiting'
+            isNotSanctioned()
+            && existing().status == 'waiting'
             && incoming().senderGender == existing().senderGender
             && incoming().targetGender == existing().targetGender
             && incoming().bottleId == existing().bottleId
@@ -650,19 +725,9 @@ service cloud.firestore {
                   existing().senderGender,
                   get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
                 )
-                && (
-                  (
-                    incoming().status in ['taken', 'closed']
-                    && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-                  ) ||
-                  (
-                    incoming().status == 'waiting'
-                    && incoming().declinedBy is list
-                    && request.auth.uid in incoming().declinedBy
-                    && (!('declinedBy' in existing()) || incoming().declinedBy.size() >= existing().declinedBy.size())
-                    && incoming().diff(existing()).affectedKeys().hasOnly(['declinedBy', 'updatedAt'])
-                  )
-                )
+                && !isBlockedBetween(existing().senderId, request.auth.uid)
+                && incoming().status in ['taken', 'closed']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
               )
             )
           )
@@ -684,23 +749,34 @@ service cloud.firestore {
         isAdmin()
       );
       allow create: if isValidId(encounterId)
-        && isSignedIn()
+        && isNotSanctioned()
         && isValidEncounter(incoming())
         && incoming().participantB == request.auth.uid
         && incoming().status == 'active'
         && incoming().decisionA == 'pending'
         && incoming().decisionB == 'pending'
         && incoming().closedBy == ''
+        && incoming().get('round', 1) == 1
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && incoming().startedAt == request.time
+        && incoming().revealOpensAt >= request.time + duration.value(143, 'h')
+        && incoming().revealOpensAt <= request.time + duration.value(145, 'h')
+        && incoming().endsAt >= request.time + duration.value(167, 'h')
+        && incoming().endsAt <= request.time + duration.value(169, 'h')
         && exists(/databases/$(database)/documents/bottles/$(incoming().bottleId))
+        && get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.status == 'waiting'
+        && get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.senderId == incoming().participantA
+        && incoming().openingMessage == get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.content
+        && incoming().category == get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.category
+        && getAfter(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.status == 'accepted'
+        && getAfter(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.recipientId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.encounterId == encounterId
         && isEligibleBottleTarget(
           get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.targetGender,
           get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.senderGender,
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender
         )
-        && get(/databases/$(database)/documents/bottles/$(incoming().bottleId)).data.senderId == incoming().participantA
         && incoming().participantA != incoming().participantB
         && !isBlockedBetween(incoming().participantA, incoming().participantB);
       allow update: if isValidId(encounterId)
@@ -709,7 +785,8 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
-            existing().status == 'active'
+            isNotSanctioned()
+            && existing().status == 'active'
             && (
               existing().participantA == request.auth.uid ||
               existing().participantB == request.auth.uid ||
@@ -767,6 +844,7 @@ service cloud.firestore {
         allow create, update: if isValidId(encounterId)
           && isValidId(userId)
           && isOwner(userId)
+          && isNotSanctioned()
           && isValidEncounterDecision(incoming(), encounterId, userId)
           && incoming().updatedAt == request.time
           && (
@@ -793,7 +871,7 @@ service cloud.firestore {
             ('participants' in get(/databases/$(database)/documents/encounters/$(encounterId)).data && request.auth.uid in get(/databases/$(database)/documents/encounters/$(encounterId)).data.participants) ||
             isAdmin()
           );
-        allow create: if isValidId(encounterId) && isValidId(messageId) && isSignedIn()
+        allow create: if isValidId(encounterId) && isValidId(messageId) && isNotSanctioned()
           && isValidMessage(incoming(), encounterId)
           && !('editedAt' in incoming())
           && (!('isEdited' in incoming()) || incoming().isEdited == false)
@@ -807,7 +885,7 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/encounters/$(encounterId)).data.status in ['active', 'revealed'];
         allow update: if isValidId(encounterId) && isValidId(messageId) && (
           isAdmin() || (
-            isSignedIn()
+            isNotSanctioned()
             && (
               (
                 existing().senderId == request.auth.uid
@@ -867,6 +945,7 @@ service cloud.firestore {
         allow create, update: if isValidId(encounterId)
           && isValidId(userId)
           && isOwner(userId)
+          && isNotSanctioned()
           && isValidEncounterTyping(incoming(), encounterId, userId)
           && incoming().updatedAt == request.time
           && (
@@ -882,7 +961,7 @@ service cloud.firestore {
     match /revealed_encounters/{encounterId} {
       allow get: if isValidId(encounterId) && isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
       allow list: if isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
-      allow create: if isValidId(encounterId) && isSignedIn()
+      allow create: if isValidId(encounterId) && isNotSanctioned()
         && isValidRevealedEncounter(incoming(), encounterId)
         && request.auth.uid in incoming().participants
         && incoming().createdAt == request.time
@@ -895,7 +974,8 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
-            request.auth.uid == existing().participantA
+            isNotSanctioned()
+            && request.auth.uid == existing().participantA
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly(['firstNameA', 'sharedInfoA', 'updatedAt'])
@@ -913,7 +993,7 @@ service cloud.firestore {
     match /community_posts/{postId} {
       allow get: if isValidId(postId) && isSignedIn();
       allow list: if isSignedIn() && existing().reactionCount >= 0;
-      allow create: if isValidId(postId) && isSignedIn()
+      allow create: if isValidId(postId) && isNotSanctioned()
         && isValidCommunityPost(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().reactionCount == 0
@@ -926,7 +1006,8 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
-            existing().authorId == request.auth.uid
+            isNotSanctioned()
+            && existing().authorId == request.auth.uid
             && incoming().authorId == existing().authorId
             && incoming().reactionCount == existing().reactionCount
             && incoming().commentCount == existing().commentCount
@@ -935,7 +1016,8 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['authorPseudo', 'category', 'content', 'wallpaperId', 'updatedAt'])
           ) ||
           (
-            incoming().authorId == existing().authorId
+            isNotSanctioned()
+            && incoming().authorId == existing().authorId
             && incoming().category == existing().category
             && incoming().content == existing().content
             && incoming().createdAt == existing().createdAt
@@ -954,7 +1036,12 @@ service cloud.firestore {
                     && existsAfter(/databases/$(database)/documents/community_reactions/$(postId + '_' + request.auth.uid)))
                 )) ||
               (incoming().commentCount == existing().commentCount + 1
-                && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt'])) ||
+                && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'lastCommentId', 'updatedAt'])
+                && 'lastCommentId' in incoming()
+                && !exists(/databases/$(database)/documents/community_comments/$(incoming().lastCommentId))
+                && existsAfter(/databases/$(database)/documents/community_comments/$(incoming().lastCommentId))
+                && getAfter(/databases/$(database)/documents/community_comments/$(incoming().lastCommentId)).data.authorId == request.auth.uid
+                && getAfter(/databases/$(database)/documents/community_comments/$(incoming().lastCommentId)).data.postId == postId) ||
               (existing().authorId != request.auth.uid
                 && ((!('viewCount' in existing()) && incoming().viewCount == 1)
                   || ('viewCount' in existing() && incoming().viewCount == existing().viewCount + 1))
@@ -970,7 +1057,7 @@ service cloud.firestore {
     match /community_comments/{commentId} {
       allow get: if isValidId(commentId) && isSignedIn();
       allow list: if isSignedIn() && existing().postId is string;
-      allow create: if isValidId(commentId) && isSignedIn()
+      allow create: if isValidId(commentId) && isNotSanctioned()
         && isValidCommunityComment(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().createdAt == request.time
@@ -981,14 +1068,14 @@ service cloud.firestore {
     match /community_reactions/{reactionId} {
       allow get: if isValidId(reactionId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isValidId(reactionId) && isSignedIn()
+      allow create: if isValidId(reactionId) && isNotSanctioned()
         && isValidCommunityReaction(incoming())
         && incoming().userId == request.auth.uid
         && reactionId == incoming().postId + '_' + request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/community_posts/$(incoming().postId));
-      allow update: if isValidId(reactionId) && isSignedIn()
+      allow update: if isValidId(reactionId) && isNotSanctioned()
         && isValidCommunityReaction(incoming())
         && existing().userId == request.auth.uid
         && incoming().userId == existing().userId
@@ -1002,7 +1089,7 @@ service cloud.firestore {
     match /community_views/{viewId} {
       allow get: if isValidId(viewId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isValidId(viewId) && isSignedIn()
+      allow create: if isValidId(viewId) && isNotSanctioned()
         && isValidCommunityView(incoming())
         && incoming().userId == request.auth.uid
         && viewId == incoming().postId + '_' + request.auth.uid
@@ -1010,15 +1097,23 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/community_posts/$(incoming().postId))
         && get(/databases/$(database)/documents/community_posts/$(incoming().postId)).data.authorId != request.auth.uid;
       allow update: if false;
-      allow delete: if isValidId(viewId) && isAdmin();
+      allow delete: if isValidId(viewId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
     }
 
     match /prayer_requests/{requestId} {
       allow get: if isValidId(requestId) && isSignedIn();
       allow list: if isSignedIn() && existing().prayerCount >= 0;
-      allow create: if isValidId(requestId) && isSignedIn()
+      allow create: if isValidId(requestId) && isNotSanctioned()
         && isValidPrayerRequest(incoming())
-        && incoming().authorId == request.auth.uid
+        && (
+          incoming().authorId == request.auth.uid ||
+          (
+            incoming().isAnonymous == true
+            && incoming().authorId.matches('^anon_[a-zA-Z0-9]{12,32}$')
+            && getAfter(/databases/$(database)/documents/prayer_request_owners/$(requestId)).data.ownerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/prayer_request_owners/$(requestId)).data.requestId == requestId
+          )
+        )
         && incoming().prayerCount == 0
         && incoming().commentCount == 0
         && incoming().createdAt == request.time
@@ -1028,7 +1123,12 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
-            existing().authorId == request.auth.uid
+            isNotSanctioned()
+            && (
+              existing().authorId == request.auth.uid ||
+              (exists(/databases/$(database)/documents/prayer_request_owners/$(requestId))
+                && get(/databases/$(database)/documents/prayer_request_owners/$(requestId)).data.ownerId == request.auth.uid)
+            )
             && incoming().authorId == existing().authorId
             && incoming().prayerCount == existing().prayerCount
             && incoming().commentCount == existing().commentCount
@@ -1037,7 +1137,8 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'isAnonymous', 'displayName', 'status', 'updatedAt'])
           ) ||
           (
-            incoming().authorId == existing().authorId
+            isNotSanctioned()
+            && incoming().authorId == existing().authorId
             && incoming().content == existing().content
             && incoming().status == existing().status
             && incoming().createdAt == existing().createdAt
@@ -1048,17 +1149,27 @@ service cloud.firestore {
                 && !exists(/databases/$(database)/documents/prayer_reactions/$(requestId + '_' + request.auth.uid))
                 && existsAfter(/databases/$(database)/documents/prayer_reactions/$(requestId + '_' + request.auth.uid))) ||
               (incoming().commentCount == existing().commentCount + 1
-                && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']))
+                && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'lastCommentId', 'updatedAt'])
+                && 'lastCommentId' in incoming()
+                && !exists(/databases/$(database)/documents/prayer_comments/$(incoming().lastCommentId))
+                && existsAfter(/databases/$(database)/documents/prayer_comments/$(incoming().lastCommentId))
+                && getAfter(/databases/$(database)/documents/prayer_comments/$(incoming().lastCommentId)).data.authorId == request.auth.uid
+                && getAfter(/databases/$(database)/documents/prayer_comments/$(incoming().lastCommentId)).data.requestId == requestId)
             )
           )
         );
-      allow delete: if isValidId(requestId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+      allow delete: if isValidId(requestId) && isSignedIn() && (
+        isAdmin() ||
+        existing().authorId == request.auth.uid ||
+        (exists(/databases/$(database)/documents/prayer_request_owners/$(requestId))
+          && get(/databases/$(database)/documents/prayer_request_owners/$(requestId)).data.ownerId == request.auth.uid)
+      );
     }
 
     match /prayer_comments/{commentId} {
       allow get: if isValidId(commentId) && isSignedIn();
       allow list: if isSignedIn() && existing().requestId is string;
-      allow create: if isValidId(commentId) && isSignedIn()
+      allow create: if isValidId(commentId) && isNotSanctioned()
         && isValidPrayerComment(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().createdAt == request.time
@@ -1069,22 +1180,45 @@ service cloud.firestore {
     match /prayer_reactions/{reactionId} {
       allow get: if isValidId(reactionId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isValidId(reactionId) && isSignedIn()
+      allow create: if isValidId(reactionId) && isNotSanctioned()
         && isValidPrayerReaction(incoming())
         && incoming().userId == request.auth.uid
         && reactionId == incoming().requestId + '_' + request.auth.uid
         && incoming().createdAt == request.time
         && exists(/databases/$(database)/documents/prayer_requests/$(incoming().requestId));
-      allow delete: if isValidId(reactionId) && isAdmin();
+      allow delete: if isValidId(reactionId) && isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
     }
 
     match /notifications/{notificationId} {
       allow get: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow create: if isValidId(notificationId) && isSignedIn()
+      allow create: if isValidId(notificationId) && isNotSanctioned()
         && isValidNotification(incoming())
         && incoming().read == false
-        && incoming().createdAt == request.time;
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          incoming().userId == request.auth.uid ||
+          (
+            incoming().type == 'bottle_accepted'
+            && 'relatedId' in incoming()
+            && getAfter(/databases/$(database)/documents/encounters/$(incoming().relatedId)).data.participantA == incoming().userId
+            && getAfter(/databases/$(database)/documents/encounters/$(incoming().relatedId)).data.participantB == request.auth.uid
+          ) ||
+          (
+            incoming().type == 'new_message'
+            && 'relatedId' in incoming()
+            && get(/databases/$(database)/documents/encounters/$(incoming().relatedId)).data.status in ['active', 'revealed']
+            && request.auth.uid in get(/databases/$(database)/documents/encounters/$(incoming().relatedId)).data.participants
+            && incoming().userId in get(/databases/$(database)/documents/encounters/$(incoming().relatedId)).data.participants
+          ) ||
+          (
+            incoming().type == 'prayer_received'
+            && 'relatedId' in incoming()
+            && get(/databases/$(database)/documents/prayer_requests/$(incoming().relatedId)).data.authorId == incoming().userId
+            && existsAfter(/databases/$(database)/documents/prayer_reactions/$(incoming().relatedId + '_' + request.auth.uid))
+          )
+        );
       allow update: if isValidId(notificationId) && isSignedIn()
         && isValidNotification(incoming())
         && existing().userId == request.auth.uid
@@ -1097,7 +1231,7 @@ service cloud.firestore {
     match /reports/{reportId} {
       allow get: if isValidId(reportId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isValidId(reportId) && isSignedIn()
+      allow create: if isValidId(reportId) && isNotSanctioned()
         && isValidReport(incoming())
         && incoming().reporterId == request.auth.uid
         && incoming().status == 'open'
@@ -1109,7 +1243,7 @@ service cloud.firestore {
     match /blocked_users/{blockId} {
       allow get: if isValidId(blockId) && isSignedIn() && (existing().blockerId == request.auth.uid || existing().blockedId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().blockerId == request.auth.uid || existing().blockedId == request.auth.uid || isAdmin());
-      allow create: if isValidId(blockId) && isSignedIn()
+      allow create: if isValidId(blockId) && isNotSanctioned()
         && isValidBlockedUser(incoming())
         && incoming().blockerId == request.auth.uid
         && blockId == incoming().blockerId + '_' + incoming().blockedId
@@ -1120,9 +1254,12 @@ service cloud.firestore {
     match /encounter_exclusions/{exclusionId} {
       allow get: if isValidId(exclusionId) && isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
       allow list: if isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
-      allow create: if isValidId(exclusionId) && isSignedIn()
+      allow create: if isValidId(exclusionId) && isNotSanctioned()
         && isValidExclusion(incoming())
         && request.auth.uid in incoming().participants
+        && incoming().userA in incoming().participants
+        && incoming().userB in incoming().participants
+        && (exclusionId == incoming().userA + '_' + incoming().userB || exclusionId == incoming().userB + '_' + incoming().userA)
         && incoming().createdAt == request.time;
       allow update, delete: if isValidId(exclusionId) && isAdmin();
     }

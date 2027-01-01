@@ -18,7 +18,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, getIdTokenHeader, handleFirestoreError, OperationType } from '../lib/firebase';
 import { analyzeBottleAudience } from '../lib/bottleAudience';
 import {
   filterContactInfo,
@@ -73,9 +73,10 @@ export async function runServerContactFilter(
   options?: ContactFilterOptions
 ): Promise<ContactFilterResult> {
   try {
+    const authHeaders = await getIdTokenHeader();
     const res = await fetch('/api/filter-contact', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({
         text,
         blockedNames: options?.blockedNames,
@@ -480,6 +481,7 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
     const q = query(
       collection(db, 'bottle_queue'),
       where('status', '==', 'waiting'),
+      where('targetGender', 'in', ['tous', userGender]),
       limit(60)
     );
     const exclQ = query(
@@ -489,12 +491,14 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
     );
     const blockQ = query(collection(db, 'blocked_users'), where('blockerId', '==', user.uid), limit(100));
     const blockedByQ = query(collection(db, 'blocked_users'), where('blockedId', '==', user.uid), limit(100));
+    const declinedQ = query(collection(db, 'users', user.uid, 'declined_bottles'), limit(150));
 
-    const [queueSnap, exclSnap, blockSnap, blockedBySnap] = await Promise.all([
+    const [queueSnap, exclSnap, blockSnap, blockedBySnap, declinedSnap] = await Promise.all([
       getDocs(q),
       getDocs(exclQ),
       getDocs(blockQ),
       getDocs(blockedByQ),
+      getDocs(declinedQ).catch(() => null),
     ]);
 
     const excludedUsers = new Set<string>();
@@ -507,6 +511,11 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
     blockSnap.forEach((docSnap) => excludedUsers.add(docSnap.data().blockedId));
     blockedBySnap.forEach((docSnap) => excludedUsers.add(docSnap.data().blockerId));
 
+    const privateDeclined = new Set<string>();
+    declinedSnap?.forEach((docSnap) => {
+      const bid = docSnap.data().bottleId;
+      if (typeof bid === 'string' && bid) privateDeclined.add(bid);
+    });
     const localDeclined = getLocallyDeclinedBottleIds(user.uid);
     const candidates: IncomingBottle[] = [];
     queueSnap.forEach((docSnap) => {
@@ -515,6 +524,7 @@ export async function findRandomEligibleBottle(user: DestinaUser): Promise<Incom
       if (excludedUsers.has(d.senderId)) return;
       if (
         localDeclined.has(d.bottleId) ||
+        privateDeclined.has(d.bottleId) ||
         (Array.isArray(d.declinedBy) && d.declinedBy.includes(user.uid))
       ) {
         return;
@@ -674,6 +684,7 @@ export async function acceptBottleAndCreateEncounter(
         type: 'bottle_accepted',
         title: 'Votre bouteille a trouvé un écho',
         body: "Une rencontre anonyme de 7 jours vient de s'ouvrir.",
+        relatedId: encounterRef.id,
         read: false,
         createdAt: serverTimestamp(),
       });
@@ -715,26 +726,15 @@ export function addLocallyDeclinedBottleId(uid: string, bottleId: string): void 
 
 export async function declineBottle(user: DestinaUser, bottle: IncomingBottle): Promise<void> {
   addLocallyDeclinedBottleId(user.uid, bottle.bottleId);
-  const queueRef = doc(db, 'bottle_queue', bottle.id);
   try {
-    await runTransaction(db, async (tx) => {
-      const qSnap = await tx.get(queueRef);
-      if (!qSnap.exists()) return;
-      const qData = qSnap.data();
-      if (qData.status !== 'waiting') return;
-      const prevDeclined = Array.isArray(qData.declinedBy)
-        ? qData.declinedBy.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
-        : [];
-      if (prevDeclined.includes(user.uid) || prevDeclined.length >= 100) {
-        return;
-      }
-      tx.update(queueRef, {
-        declinedBy: [...prevDeclined, user.uid],
-        updatedAt: serverTimestamp(),
-      });
+    // Store declined bottles privately per user instead of leaking UIDs inside bottle_queue.declinedBy
+    await setDoc(doc(db, 'users', user.uid, 'declined_bottles', bottle.bottleId), {
+      bottleId: bottle.bottleId,
+      userId: user.uid,
+      createdAt: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `bottle_queue/${bottle.id}`);
+    handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/declined_bottles/${bottle.bottleId}`);
   }
 }
 
@@ -912,6 +912,7 @@ export async function sendEncounterMessage(
           type: 'new_message',
           title: `Nouveau message · ${getAnonymousTag(senderId)}`,
           body: preview || 'Vous avez reçu un nouveau message dans votre conversation.',
+          relatedId: encounterId,
           read: false,
           createdAt: serverTimestamp(),
         }).catch(() => {
@@ -1743,6 +1744,7 @@ export async function addCommunityComment(
     batch.set(cRef, payload);
     batch.update(doc(db, 'community_posts', postId), {
       commentCount: increment(1),
+      lastCommentId: cRef.id,
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
@@ -1821,22 +1823,66 @@ export async function createPrayerRequest(params: {
     maskNames: params.isAnonymous,
   }).sanitizedText.trim().slice(0, 1000);
   try {
-    const ref = await addDoc(collection(db, 'prayer_requests'), {
+    const reqRef = doc(collection(db, 'prayer_requests'));
+    if (params.isAnonymous) {
+      // Generate a random non-correlatable authorId for anonymous prayers and keep real owner strictly private
+      const bytes = new Uint8Array(12);
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      const randHex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      const anonAuthorId = `anon_${randHex}`;
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'prayer_request_owners', reqRef.id), {
+        requestId: reqRef.id,
+        ownerId: params.authorId,
+        createdAt: serverTimestamp(),
+      });
+      batch.set(reqRef, {
+        authorId: anonAuthorId,
+        title: filteredTitle,
+        content: filteredContent,
+        category: params.category,
+        isAnonymous: true,
+        displayName: 'Anonymat',
+        status: 'demande',
+        prayerCount: 0,
+        commentCount: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return reqRef.id;
+    }
+
+    await setDoc(reqRef, {
       authorId: params.authorId,
       title: filteredTitle,
       content: filteredContent,
       category: params.category,
-      isAnonymous: params.isAnonymous,
-      displayName: params.isAnonymous ? 'Anonymat' : params.firstName.trim().slice(0, 60),
+      isAnonymous: false,
+      displayName: params.firstName.trim().slice(0, 60),
       status: 'demande',
       prayerCount: 0,
       commentCount: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return ref.id;
+    return reqRef.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, 'prayer_requests');
+  }
+}
+
+export async function fetchMyPrayerRequestIds(uid: string): Promise<Set<string>> {
+  try {
+    const q = query(collection(db, 'prayer_request_owners'), where('ownerId', '==', uid), limit(150));
+    const snap = await getDocs(q);
+    return new Set(snap.docs.map((d) => (d.data().requestId as string) || d.id));
+  } catch {
+    return new Set();
   }
 }
 
@@ -1873,13 +1919,14 @@ export async function togglePrayForRequest(
         prayerCount: increment(1),
         updatedAt: serverTimestamp(),
       });
-      if (authorId && authorId !== userId && !authorId.startsWith('demo_')) {
+      if (authorId && authorId !== userId && !authorId.startsWith('demo_') && !authorId.startsWith('anon_')) {
         const notifRef = doc(collection(db, 'notifications'));
         tx.set(notifRef, {
           userId: authorId,
           type: 'prayer_received',
           title: 'Quelqu’un prie pour toi',
           body: "Un membre de DESTINA s'est uni en prière pour ta demande.",
+          relatedId: requestId,
           read: false,
           createdAt: serverTimestamp(),
         });
@@ -2020,6 +2067,7 @@ export async function addPrayerComment(
     batch.set(cRef, payload);
     batch.update(doc(db, 'prayer_requests', requestId), {
       commentCount: increment(1),
+      lastCommentId: cRef.id,
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
@@ -2037,6 +2085,11 @@ export async function submitReport(params: {
   reason: string;
   details: string;
 }): Promise<void> {
+  checkRateLimit(`report_${params.reporterId}`, {
+    max: 5,
+    windowMs: 10 * 60_000,
+    cooldownMessage: 'Vous avez envoyé plusieurs signalements récemment. Merci de patienter un instant.',
+  });
   try {
     await addDoc(collection(db, 'reports'), {
       reporterId: params.reporterId,
@@ -2130,17 +2183,17 @@ async function deleteDocsSafely(refs: Array<ReturnType<typeof doc>>): Promise<vo
 
 export async function deleteAccountData(uid: string): Promise<void> {
   try {
-    // 1. Delete user-owned personal subcollections (bible_progress, bible_items, dismissed_notices)
+    // 1. Delete user-owned personal subcollections
     const refsToDelete: Array<ReturnType<typeof doc>> = [];
-    const subCollections = ['bible_progress', 'bible_items', 'dismissed_notices'];
+    const subCollections = ['bible_progress', 'bible_items', 'dismissed_notices', 'declined_bottles'];
     for (const sub of subCollections) {
       const snap = await getDocs(collection(db, 'users', uid, sub)).catch(() => null);
       if (snap) snap.docs.forEach((d) => refsToDelete.push(d.ref));
     }
 
-    // 2. Delete user-owned waiting bottles & queue entries (keep accepted encounters intact for the other participant)
+    // 2. Delete user-owned waiting/expired bottles & queue entries (keep accepted encounters intact for the other participant)
     const bottlesSnap = await getDocs(
-      query(collection(db, 'bottles'), where('senderId', '==', uid), limit(100))
+      query(collection(db, 'bottles'), where('senderId', '==', uid), limit(150))
     ).catch(() => null);
     if (bottlesSnap) {
       for (const d of bottlesSnap.docs) {
@@ -2152,25 +2205,47 @@ export async function deleteAccountData(uid: string): Promise<void> {
       }
     }
 
-    // 3. Delete user-owned notifications, blocks, community posts/comments, prayer requests/comments
-    const ownedQueries = [
-      query(collection(db, 'notifications'), where('userId', '==', uid), limit(150)),
-      query(collection(db, 'blocked_users'), where('blockerId', '==', uid), limit(150)),
-      query(collection(db, 'community_posts'), where('authorId', '==', uid), limit(100)),
-      query(collection(db, 'community_comments'), where('authorId', '==', uid), limit(150)),
-      query(collection(db, 'prayer_requests'), where('authorId', '==', uid), limit(100)),
-      query(collection(db, 'prayer_comments'), where('authorId', '==', uid), limit(150)),
-    ];
-    for (const q of ownedQueries) {
-      const snap = await getDocs(q).catch(() => null);
-      if (snap) snap.docs.forEach((d) => refsToDelete.push(d.ref));
+    // 3. Delete anonymous prayer ownership records & their linked prayer_requests
+    const ownerSnap = await getDocs(
+      query(collection(db, 'prayer_request_owners'), where('ownerId', '==', uid), limit(200))
+    ).catch(() => null);
+    if (ownerSnap) {
+      for (const d of ownerSnap.docs) {
+        const reqId = (d.data()?.requestId as string) || d.id;
+        refsToDelete.push(doc(db, 'prayer_requests', reqId));
+        refsToDelete.push(d.ref);
+      }
     }
+
+    // 4. Delete user-owned notifications, blocks, posts, comments, prayers, reactions, and views (loop to drain >200 docs)
+    const drainQuery = async (colName: string, field: string) => {
+      for (let round = 0; round < 5; round += 1) {
+        const snap = await getDocs(
+          query(collection(db, colName), where(field, '==', uid), limit(200))
+        ).catch(() => null);
+        if (!snap || snap.empty) break;
+        await deleteDocsSafely(snap.docs.map((d) => d.ref));
+        if (snap.size < 200) break;
+      }
+    };
 
     if (refsToDelete.length > 0) {
       await deleteDocsSafely(refsToDelete);
     }
 
-    // 4. Delete root user profile document (encounters/messages shared with another member & reports are preserved)
+    await Promise.all([
+      drainQuery('notifications', 'userId'),
+      drainQuery('blocked_users', 'blockerId'),
+      drainQuery('community_posts', 'authorId'),
+      drainQuery('community_comments', 'authorId'),
+      drainQuery('community_reactions', 'userId'),
+      drainQuery('community_views', 'userId'),
+      drainQuery('prayer_requests', 'authorId'),
+      drainQuery('prayer_comments', 'authorId'),
+      drainQuery('prayer_reactions', 'userId'),
+    ]);
+
+    // 5. Delete root user profile document (encounters/messages shared with another member & reports are preserved)
     await deleteDoc(doc(db, 'users', uid));
 
     // 5. Delete Firebase Auth account

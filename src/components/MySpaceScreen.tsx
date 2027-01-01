@@ -1239,23 +1239,12 @@ export const MySpaceScreen: React.FC<MySpaceScreenProps> = ({
           onClick={requestOpenConsentBanner}
         />
         {onOpenLegal && (
-          <>
-            <MenuRow
-              icon={<Scale className="h-5 w-5" />}
-              title="Mentions légales"
-              onClick={() => onOpenLegal('mentions-legales')}
-            />
-            <MenuRow
-              icon={<Shield className="h-5 w-5" />}
-              title="Politique de confidentialité"
-              onClick={() => onOpenLegal('confidentialite')}
-            />
-            <MenuRow
-              icon={<ShieldCheck className="h-5 w-5" />}
-              title="Conditions générales d’utilisation (CGU)"
-              onClick={() => onOpenLegal('cgu')}
-            />
-          </>
+          <MenuRow
+            icon={<Scale className="h-5 w-5" />}
+            title="Informations légales"
+            subtitle="Mentions légales, confidentialité et CGU"
+            onClick={() => onOpenLegal('mentions-legales')}
+          />
         )}
       </section>
 
